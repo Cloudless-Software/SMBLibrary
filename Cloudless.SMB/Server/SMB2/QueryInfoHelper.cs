@@ -36,7 +36,7 @@ internal class QueryInfoHelper
                 }
             }
 
-            FileInformation fileInformation;
+            FileInformation? fileInformation;
             NTStatus queryStatus;
             try
             {
@@ -61,7 +61,7 @@ internal class QueryInfoHelper
 
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information class: {2}. (FileId: {3})", share.Name, openFile.Path, request.FileInformationClass, request.FileId.Volatile);
             QueryInfoResponse response = new QueryInfoResponse();
-            response.SetFileInformation(fileInformation);
+            response.SetFileInformation(fileInformation!);
             if (response.OutputBuffer.Length > request.OutputBufferLength)
             {
                 response.Header.Status = NTStatus.STATUS_BUFFER_OVERFLOW;
@@ -79,7 +79,7 @@ internal class QueryInfoHelper
                     return new ErrorResponse(request.CommandName, NTStatus.STATUS_ACCESS_DENIED);
                 }
 
-                FileSystemInformation fileSystemInformation;
+                FileSystemInformation? fileSystemInformation;
                 NTStatus queryStatus = share.FileStore.GetFileSystemInformation(out fileSystemInformation, request.FileSystemInformationClass);
                 if (queryStatus != NTStatus.STATUS_SUCCESS)
                 {
@@ -89,7 +89,7 @@ internal class QueryInfoHelper
 
                 state.LogToServer(Severity.Information, "GetFileSystemInformation on '{0}' succeeded. Information class: {1}", share.Name, request.FileSystemInformationClass);
                 QueryInfoResponse response = new QueryInfoResponse();
-                response.SetFileSystemInformation(fileSystemInformation);
+                response.SetFileSystemInformation(fileSystemInformation!);
                 if (response.OutputBuffer.Length > request.OutputBufferLength)
                 {
                     response.Header.Status = NTStatus.STATUS_BUFFER_OVERFLOW;
@@ -117,7 +117,7 @@ internal class QueryInfoHelper
                 }
             }
 
-            SecurityDescriptor securityDescriptor;
+            SecurityDescriptor? securityDescriptor;
             NTStatus queryStatus = share.FileStore.GetSecurityInformation(out securityDescriptor, openFile.Handle, request.SecurityInformation);
             if (queryStatus != NTStatus.STATUS_SUCCESS)
             {
@@ -125,7 +125,7 @@ internal class QueryInfoHelper
                 return new ErrorResponse(request.CommandName, queryStatus);
             }
 
-            if (securityDescriptor.Length > request.OutputBufferLength)
+            if (securityDescriptor!.Length > request.OutputBufferLength)
             {
                 state.LogToServer(Severity.Information, "GetSecurityInformation on '{0}{1}' failed. Security information: 0x{2}, NTStatus: STATUS_BUFFER_TOO_SMALL. (FileId: {3})", share.Name, openFile.Path, request.SecurityInformation.ToString("X"), request.FileId.Volatile);
                 byte[] errorData = LittleEndianConverter.GetBytes((uint)securityDescriptor.Length);

@@ -103,6 +103,29 @@ changed as follows:
   ...) are marked nullable.
 - New tests: `ServerRequestTests` (4 integration tests: notify change on a file that is not open, SMB1 and SMB2;
   wait for a named pipe, with a valid and a short name).
+- File store fixes:
+  - SMB2 CREATE, SMB1 NT_CREATE_ANDX and SMB1 OPEN_ANDX: when the file opens but its information cannot be read,
+    the file is closed and the request fails with the file store's status. The server used to build the response
+    from missing information and throw.
+  - SMB1 QUERY_INFORMATION (and `SMB1FileStoreHelper.QueryInformation`) returns the file store's status when the
+    information cannot be read. It returned STATUS_SUCCESS with no information, and the server threw on the receive
+    thread, which ended the whole process.
+  - `SMB1FileStoreHelper.SetInformation2` returns the status of reading the file attributes when that fails.
+  - SMB1 NT_CANCEL and SMB2 CANCEL wait for a change notification that is still starting, and do not pass a missing
+    request to `INTFileStore.Cancel`.
+  - `NamedPipeStore.DeviceIOControl` refuses FSCTL_PIPE_TRANSCEIVE without a handle (STATUS_INVALID_HANDLE).
+  - A completed SMB2 change notification without a buffer is sent with an empty output buffer.
+- `INTFileStore`: the out values (`handle`, `data`, `result`, `ioRequest`, `output`) are nullable, and are set only
+  when the method succeeds. `DeviceIOControl` takes a nullable handle (FSCTL_PIPE_WAIT has none), and
+  `OnNotifyChangeCompleted` a nullable buffer. Implementations of `INTFileStore` built with nullable checks need
+  the same annotations.
+- `NTFileStoreHelper.GetNetworkOpenInformation(fileStore, handle)` now returns the status and gives the
+  information as an out value. The path overload returns null when the file cannot be opened or read.
+- `SMB2Header` read from a message without a signature has an all-zero signature instead of none.
+  `SecurityDescriptor` owner, group, SACL and DACL are nullable (they are optional in the descriptor).
+- Nullable reference checks are on for every file in `SMB2` and `NTFileStore`.
+- New tests in `ServerRequestTests` (2 more: create and query information when the file store cannot read the
+  file information).
 - New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
   the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO

@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -22,8 +24,8 @@ public class FileFullEAEntry
     public ExtendedAttributeFlags Flags;
     private byte EaNameLength;
     private ushort EaValueLength;
-    public string EaName; // 8-bit ASCII followed by a single terminating null character byte
-    public string EaValue; // 8-bit ASCII
+    public string EaName = String.Empty; // 8-bit ASCII followed by a single terminating null character byte
+    public string EaValue = String.Empty; // 8-bit ASCII
 
     public FileFullEAEntry()
     {

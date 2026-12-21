@@ -34,7 +34,7 @@ internal class ReadWriteResponseHelper
             }
         }
 
-        byte[] data;
+        byte[]? data;
         NTStatus readStatus = share.FileStore.ReadFile(out data, openFile.Handle, (long)request.Offset, (int)request.ReadLength);
         if (readStatus != NTStatus.STATUS_SUCCESS)
         {
@@ -42,7 +42,7 @@ internal class ReadWriteResponseHelper
             return new ErrorResponse(request.CommandName, readStatus);
         }
         ReadResponse response = new ReadResponse();
-        response.Data = data;
+        response.Data = data!;
         return response;
     }
 

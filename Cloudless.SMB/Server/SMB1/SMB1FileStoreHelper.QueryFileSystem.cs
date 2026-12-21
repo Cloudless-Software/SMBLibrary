@@ -29,7 +29,7 @@ internal partial class SMB1FileStoreHelper
             return NTStatus.STATUS_OS2_INVALID_LEVEL;
         }
 
-        FileSystemInformation fsInfo;
+        FileSystemInformation? fsInfo;
         NTStatus status = fileStore.GetFileSystemInformation(out fsInfo, informationClass);
         if (status != NTStatus.STATUS_SUCCESS)
         {

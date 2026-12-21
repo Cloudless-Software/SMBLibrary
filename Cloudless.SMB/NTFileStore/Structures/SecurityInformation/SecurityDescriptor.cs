@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -24,10 +26,10 @@ public class SecurityDescriptor
     // uint OffsetGroup;
     // uint OffsetSacl;
     // uint OffsetDacl;
-    public SID OwnerSid;
-    public SID GroupSid;
-    public ACL Sacl;
-    public ACL Dacl;
+    public SID? OwnerSid;
+    public SID? GroupSid;
+    public ACL? Sacl;
+    public ACL? Dacl;
 
     public SecurityDescriptor()
     {

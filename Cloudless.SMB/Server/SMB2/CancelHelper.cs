@@ -30,7 +30,19 @@ internal class CancelHelper
                     return null;
                 }
                 OpenFileObject? openFile = session.GetOpenFileObject(context.FileID);
-                NTStatus status = share.FileStore.Cancel(context.IORequest);
+                object? ioRequest;
+                // ChangeNotifyHelper sets IORequest while it holds this lock
+                lock (context)
+                {
+                    ioRequest = context.IORequest;
+                }
+                if (ioRequest == null)
+                {
+                    // The file store did not start the request, so there is nothing to cancel.
+                    // [MS-SMB2] If the target request is not successfully canceled [..] no response is sent.
+                    return null;
+                }
+                NTStatus status = share.FileStore.Cancel(ioRequest);
                 if (openFile != null)
                 {
                     state.LogToServer(Severity.Information, "Cancel: Requested cancel on '{0}{1}'. NTStatus: {2}, AsyncID: {3}.", share.Name, openFile.Path, status, context.AsyncID);

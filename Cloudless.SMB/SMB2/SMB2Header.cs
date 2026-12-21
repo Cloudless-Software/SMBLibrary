@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 public class SMB2Header
@@ -65,6 +67,10 @@ public class SMB2Header
         if ((Flags & SMB2PacketHeaderFlags.Signed) > 0)
         {
             Signature = ByteReader.ReadBytes(buffer, offset + 48, SignatureLength);
+        }
+        else
+        {
+            Signature = new byte[SignatureLength];
         }
     }
 

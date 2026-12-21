@@ -33,7 +33,7 @@ internal class CreateHelper
             }
         }
 
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         // GetFileInformation/FileNetworkOpenInformation requires FILE_READ_ATTRIBUTES
         AccessMask desiredAccess = request.DesiredAccess | (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES;
@@ -45,10 +45,10 @@ internal class CreateHelper
         }
 
         FileAccess fileAccess = NTFileStoreHelper.ToFileAccess(desiredAccess);
-        FileID? fileID = session.AddOpenFile(request.Header.TreeID, share.Name, path, handle, fileAccess);
+        FileID? fileID = session.AddOpenFile(request.Header.TreeID, share.Name, path, handle!, fileAccess);
         if (fileID == null)
         {
-            share.FileStore.CloseFile(handle);
+            share.FileStore.CloseFile(handle!);
             state.LogToServer(Severity.Verbose, "Create: Opening '{0}{1}' failed. Too many open files.", share.Name, path);
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_TOO_MANY_OPENED_FILES);
         }
@@ -62,8 +62,16 @@ internal class CreateHelper
         }
         else
         {
-            FileNetworkOpenInformation fileInfo = NTFileStoreHelper.GetNetworkOpenInformation(share.FileStore, handle);
-            CreateResponse response = CreateResponseFromFileSystemEntry(fileInfo, fileID.Value, fileStatus);
+            NTStatus queryStatus = NTFileStoreHelper.GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, share.FileStore, handle!);
+            if (queryStatus != NTStatus.STATUS_SUCCESS)
+            {
+                // Before, the response was built from missing file information, which threw
+                state.LogToServer(Severity.Verbose, "Create: Querying '{0}{1}' failed. NTStatus: {2}.", share.Name, path, queryStatus);
+                session.RemoveOpenFile(fileID.Value);
+                share.FileStore.CloseFile(handle!);
+                return new ErrorResponse(request.CommandName, queryStatus);
+            }
+            CreateResponse response = CreateResponseFromFileSystemEntry(fileInfo!, fileID.Value, fileStatus);
             return response;
         }
     }

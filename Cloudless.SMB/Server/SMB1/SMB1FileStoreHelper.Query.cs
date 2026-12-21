@@ -18,7 +18,7 @@ internal partial class SMB1FileStoreHelper
 {
     public static NTStatus GetFileInformation(out QueryInformation? result, INTFileStore fileStore, string path, QueryInformationLevel informationLevel, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
         if (openStatus != NTStatus.STATUS_SUCCESS)
@@ -26,14 +26,14 @@ internal partial class SMB1FileStoreHelper
             result = null;
             return openStatus;
         }
-        NTStatus returnStatus = GetFileInformation(out result, fileStore, handle, informationLevel);
-        fileStore.CloseFile(handle);
+        NTStatus returnStatus = GetFileInformation(out result, fileStore, handle!, informationLevel);
+        fileStore.CloseFile(handle!);
         return returnStatus;
     }
 
     public static NTStatus GetFileInformation(out FileInformation? result, INTFileStore fileStore, string path, FileInformationClass informationClass, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
         if (openStatus != NTStatus.STATUS_SUCCESS)
@@ -41,8 +41,8 @@ internal partial class SMB1FileStoreHelper
             result = null;
             return openStatus;
         }
-        NTStatus returnStatus = fileStore.GetFileInformation(out result, handle, informationClass);
-        fileStore.CloseFile(handle);
+        NTStatus returnStatus = fileStore.GetFileInformation(out result, handle!, informationClass);
+        fileStore.CloseFile(handle!);
         return returnStatus;
     }
 
@@ -59,7 +59,7 @@ internal partial class SMB1FileStoreHelper
             return NTStatus.STATUS_OS2_INVALID_LEVEL;
         }
 
-        FileInformation fileInformation;
+        FileInformation? fileInformation;
         NTStatus status = fileStore.GetFileInformation(out fileInformation, handle, informationClass);
         if (status != NTStatus.STATUS_SUCCESS)
         {

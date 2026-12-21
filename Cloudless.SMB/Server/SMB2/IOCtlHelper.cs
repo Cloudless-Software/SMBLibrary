@@ -59,7 +59,7 @@ internal class IOCtlHelper
         }
 
         int maxOutputLength = (int)request.MaxOutputResponse;
-        byte[] output;
+        byte[]? output;
         NTStatus status = share.FileStore.DeviceIOControl(handle, request.CtlCode, request.Input, out output, maxOutputLength);
         if (status != NTStatus.STATUS_SUCCESS && status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
@@ -72,7 +72,7 @@ internal class IOCtlHelper
         response.Header.Status = status;
         response.CtlCode = request.CtlCode;
         response.FileId = request.FileId;
-        response.Output = output;
+        response.Output = output!;
         return response;
     }
 }

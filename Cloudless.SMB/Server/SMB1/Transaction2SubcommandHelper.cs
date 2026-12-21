@@ -148,7 +148,7 @@ internal class Transaction2SubcommandHelper
         Transaction2QueryFSInformationResponse response = new Transaction2QueryFSInformationResponse();
         if (subcommand.IsPassthroughInformationLevel)
         {
-            FileSystemInformation fileSystemInfo;
+            FileSystemInformation? fileSystemInfo;
             NTStatus status = share.FileStore.GetFileSystemInformation(out fileSystemInfo, subcommand.FileSystemInformationClass);
             if (status != NTStatus.STATUS_SUCCESS)
             {
@@ -312,7 +312,7 @@ internal class Transaction2SubcommandHelper
         Transaction2QueryFileInformationResponse response = new Transaction2QueryFileInformationResponse();
         if (subcommand.IsPassthroughInformationLevel && subcommand.FileInformationClass != FileInformationClass.FileAllInformation)
         {
-            FileInformation fileInfo;
+            FileInformation? fileInfo;
             NTStatus status = share.FileStore.GetFileInformation(out fileInfo, openFile.Handle, subcommand.FileInformationClass);
             if (status != NTStatus.STATUS_SUCCESS)
             {

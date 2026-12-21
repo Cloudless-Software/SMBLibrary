@@ -42,7 +42,7 @@ internal class NotifyChangeHelper
         }
     }
 
-    private static void OnNotifyChangeCompleted(NTStatus status, byte[] buffer, object context)
+    private static void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, object context)
     {
         SMB1AsyncContext asyncContext = (SMB1AsyncContext)context;
         // Wait until the 'Monitoring started' will be written to the log

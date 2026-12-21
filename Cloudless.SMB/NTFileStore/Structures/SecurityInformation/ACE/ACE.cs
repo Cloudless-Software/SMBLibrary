@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -15,7 +17,7 @@ namespace Cloudless.SMB;
 /// </summary>
 public abstract class ACE
 {
-    public AceHeader Header;
+    public AceHeader Header = new AceHeader();
 
     public abstract void WriteBytes(byte[] buffer, ref int offset);
 

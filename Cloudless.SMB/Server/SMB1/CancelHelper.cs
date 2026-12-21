@@ -20,7 +20,18 @@ internal class CancelHelper
         SMB1AsyncContext? context = state.GetAsyncContext(header.UID, header.TID, header.PID, header.MID);
         if (context != null)
         {
-            NTStatus status = share.FileStore.Cancel(context.IORequest);
+            object? ioRequest;
+            // NotifyChange sets IORequest while it holds this lock
+            lock (context)
+            {
+                ioRequest = context.IORequest;
+            }
+            if (ioRequest == null)
+            {
+                // The file store did not start the request, so there is nothing to cancel
+                return;
+            }
+            NTStatus status = share.FileStore.Cancel(ioRequest);
             OpenFileObject? openFile = session.GetOpenFileObject(context.FileID);
             if (openFile != null)
             {

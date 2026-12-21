@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 public partial class NTFileStoreHelper
@@ -116,34 +118,30 @@ public partial class NTFileStoreHelper
         return result;
     }
 
-    public static FileNetworkOpenInformation GetNetworkOpenInformation(INTFileStore fileStore, string path, SecurityContext securityContext)
+    public static FileNetworkOpenInformation? GetNetworkOpenInformation(INTFileStore fileStore, string path, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
         if (openStatus != NTStatus.STATUS_SUCCESS)
         {
             return null;
         }
-        FileInformation fileInfo;
-        NTStatus queryStatus = fileStore.GetFileInformation(out fileInfo, handle, FileInformationClass.FileNetworkOpenInformation);
-        fileStore.CloseFile(handle);
+        FileInformation? fileInfo;
+        NTStatus queryStatus = fileStore.GetFileInformation(out fileInfo, handle!, FileInformationClass.FileNetworkOpenInformation);
+        fileStore.CloseFile(handle!);
         if (queryStatus != NTStatus.STATUS_SUCCESS)
         {
             return null;
         }
-        return (FileNetworkOpenInformation)fileInfo;
+        return (FileNetworkOpenInformation)fileInfo!;
     }
 
-    public static FileNetworkOpenInformation GetNetworkOpenInformation(INTFileStore fileStore, object handle)
+    public static NTStatus GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, INTFileStore fileStore, object handle)
     {
-        FileInformation fileInfo;
-        NTStatus status = fileStore.GetFileInformation(out fileInfo, handle, FileInformationClass.FileNetworkOpenInformation);
-        if (status != NTStatus.STATUS_SUCCESS)
-        {
-            return null;
-        }
-
-        return (FileNetworkOpenInformation)fileInfo;
+        FileInformation? information;
+        NTStatus status = fileStore.GetFileInformation(out information, handle, FileInformationClass.FileNetworkOpenInformation);
+        fileInfo = (status == NTStatus.STATUS_SUCCESS) ? (FileNetworkOpenInformation)information! : null;
+        return status;
     }
 }

@@ -18,14 +18,14 @@ internal partial class SMB1FileStoreHelper
 {
     public static NTStatus CreateDirectory(INTFileStore fileStore, string path, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus createStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)DirectoryAccessMask.FILE_ADD_SUBDIRECTORY, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_CREATE, CreateOptions.FILE_DIRECTORY_FILE, securityContext);
         if (createStatus != NTStatus.STATUS_SUCCESS)
         {
             return createStatus;
         }
-        fileStore.CloseFile(handle);
+        fileStore.CloseFile(handle!);
         return createStatus;
     }
 
@@ -41,7 +41,7 @@ internal partial class SMB1FileStoreHelper
 
     public static NTStatus Delete(INTFileStore fileStore, string path, CreateOptions createOptions, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         ShareAccess shareAccess = ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete;
         NTStatus status = fileStore.CreateFile(out handle, out fileStatus, path, AccessMask.DELETE, 0, shareAccess, CreateDisposition.FILE_OPEN, createOptions, securityContext);
@@ -51,14 +51,14 @@ internal partial class SMB1FileStoreHelper
         }
         FileDispositionInformation fileDispositionInfo = new FileDispositionInformation();
         fileDispositionInfo.DeletePending = true;
-        status = fileStore.SetFileInformation(handle, fileDispositionInfo);
-        fileStore.CloseFile(handle);
+        status = fileStore.SetFileInformation(handle!, fileDispositionInfo);
+        fileStore.CloseFile(handle!);
         return status;
     }
 
     public static NTStatus Rename(INTFileStore fileStore, string oldName, string newName, SMBFileAttributes searchAttributes, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         CreateOptions createOptions = 0;
         // Windows 2000 SP4 clients will use this command to rename directories.
@@ -76,14 +76,14 @@ internal partial class SMB1FileStoreHelper
         FileRenameInformationType2 renameInfo = new FileRenameInformationType2();
         renameInfo.ReplaceIfExists = false;
         renameInfo.FileName = newName;
-        status = fileStore.SetFileInformation(handle, renameInfo);
-        fileStore.CloseFile(handle);
+        status = fileStore.SetFileInformation(handle!, renameInfo);
+        fileStore.CloseFile(handle!);
         return status;
     }
 
     public static NTStatus CheckDirectory(INTFileStore fileStore, string path, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)0, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, securityContext);
         if (openStatus != NTStatus.STATUS_SUCCESS)
@@ -91,13 +91,13 @@ internal partial class SMB1FileStoreHelper
             return openStatus;
         }
 
-        fileStore.CloseFile(handle);
+        fileStore.CloseFile(handle!);
         return NTStatus.STATUS_SUCCESS;
     }
 
     public static NTStatus QueryInformation(out FileNetworkOpenInformation? fileInfo, INTFileStore fileStore, string path, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
         if (openStatus != NTStatus.STATUS_SUCCESS)
@@ -106,14 +106,17 @@ internal partial class SMB1FileStoreHelper
             return openStatus;
         }
 
-        fileInfo = NTFileStoreHelper.GetNetworkOpenInformation(fileStore, handle);
-        fileStore.CloseFile(handle);
-        return NTStatus.STATUS_SUCCESS;
+        FileInformation? information;
+        NTStatus queryStatus = fileStore.GetFileInformation(out information, handle!, FileInformationClass.FileNetworkOpenInformation);
+        fileStore.CloseFile(handle!);
+        // Before, a failed query returned STATUS_SUCCESS without file information
+        fileInfo = (queryStatus == NTStatus.STATUS_SUCCESS) ? (FileNetworkOpenInformation)information! : null;
+        return queryStatus;
     }
 
     public static NTStatus SetInformation(INTFileStore fileStore, string path, SMBFileAttributes fileAttributes, DateTime? lastWriteTime, SecurityContext securityContext)
     {
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         NTStatus status = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_WRITE_ATTRIBUTES, (FileAttributes)0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
         if (status != NTStatus.STATUS_SUCCESS)
@@ -139,16 +142,20 @@ internal partial class SMB1FileStoreHelper
             basicInfo.FileAttributes |= FileAttributes.Archive;
         }
 
-        status = fileStore.SetFileInformation(handle, basicInfo);
-        fileStore.CloseFile(handle);
+        status = fileStore.SetFileInformation(handle!, basicInfo);
+        fileStore.CloseFile(handle!);
         return status;
     }
 
     public static NTStatus SetInformation2(INTFileStore fileStore, object handle, DateTime? creationTime, DateTime? lastAccessTime, DateTime? lastWriteTime)
     {
-        FileNetworkOpenInformation fileInfo = NTFileStoreHelper.GetNetworkOpenInformation(fileStore, handle);
+        NTStatus queryStatus = NTFileStoreHelper.GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, fileStore, handle);
+        if (queryStatus != NTStatus.STATUS_SUCCESS)
+        {
+            return queryStatus;
+        }
         FileBasicInformation basicInfo = new FileBasicInformation();
-        basicInfo.FileAttributes = fileInfo.FileAttributes;
+        basicInfo.FileAttributes = fileInfo!.FileAttributes;
         basicInfo.CreationTime = creationTime;
         basicInfo.LastAccessTime = lastAccessTime;
         basicInfo.LastWriteTime = lastWriteTime;

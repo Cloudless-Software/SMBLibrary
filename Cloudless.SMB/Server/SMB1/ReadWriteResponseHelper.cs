@@ -38,7 +38,7 @@ internal class ReadWriteResponseHelper
             }
         }
 
-        byte[] data;
+        byte[]? data;
         header.Status = share.FileStore.ReadFile(out data, openFile.Handle, request.ReadOffsetInBytes, request.CountOfBytesToRead);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {
@@ -48,7 +48,7 @@ internal class ReadWriteResponseHelper
 
         ReadResponse response = new ReadResponse();
         response.Bytes = data;
-        response.CountOfBytesReturned = (ushort)data.Length;
+        response.CountOfBytesReturned = (ushort)data!.Length;
         return response;
     }
 
@@ -77,7 +77,7 @@ internal class ReadWriteResponseHelper
         {
             maxCount = request.MaxCountLarge;
         }
-        byte[] data;
+        byte[]? data;
         header.Status = share.FileStore.ReadFile(out data, openFile.Handle, (long)request.Offset, (int)maxCount);
         if (header.Status == NTStatus.STATUS_END_OF_FILE)
         {

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class PipeWaitRequest
     private uint NameLength;
     public bool TimeSpecified;
     public byte Padding;
-    public string Name;
+    public string Name = String.Empty;
 
     public PipeWaitRequest()
     {

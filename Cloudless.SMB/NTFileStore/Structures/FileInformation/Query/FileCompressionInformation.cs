@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class FileCompressionInformation : FileInformation
     public byte CompressionUnitShift;
     public byte ChunkShift;
     public byte ClusterShift;
-    public byte[] Reserved; // 3 bytes
+    public byte[] Reserved = new byte[3]; // 3 bytes
 
     public FileCompressionInformation()
     {

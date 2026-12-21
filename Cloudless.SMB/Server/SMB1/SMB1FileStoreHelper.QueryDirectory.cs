@@ -31,7 +31,7 @@ internal partial class SMB1FileStoreHelper
         {
             string path = fileNamePattern.Substring(0, separatorIndex + 1);
             string fileName = fileNamePattern.Substring(separatorIndex + 1);
-            object handle;
+            object? handle;
             FileStatus fileStatus;
             DirectoryAccessMask accessMask = DirectoryAccessMask.FILE_LIST_DIRECTORY | DirectoryAccessMask.FILE_TRAVERSE | DirectoryAccessMask.SYNCHRONIZE;
             CreateOptions createOptions = CreateOptions.FILE_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT;
@@ -41,8 +41,8 @@ internal partial class SMB1FileStoreHelper
                 result = null;
                 return status;
             }
-            status = fileStore.QueryDirectory(out result, handle, fileName, fileInformation);
-            fileStore.CloseFile(handle);
+            status = fileStore.QueryDirectory(out result, handle!, fileName, fileInformation);
+            fileStore.CloseFile(handle!);
             return status;
         }
         else

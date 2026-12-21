@@ -8,20 +8,26 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
-public delegate void OnNotifyChangeCompleted(NTStatus status, byte[] buffer, object context);
+public delegate void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, object context);
 
 /// <summary>
 /// A file store (a.k.a. object store) interface to allow access to a file system or a named pipe in an NT-like manner dictated by the SMB protocol.
 /// </summary>
+/// <remarks>
+/// An out value is set when the method returns STATUS_SUCCESS (DeviceIOControl: also STATUS_BUFFER_OVERFLOW).
+/// For any other status it is null, and callers must not use it.
+/// </remarks>
 public interface INTFileStore
 {
-    NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext);
+    NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext);
 
     NTStatus CloseFile(object handle);
 
-    NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount);
+    NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount);
 
     NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data);
 
@@ -31,17 +37,17 @@ public interface INTFileStore
 
     NTStatus UnlockFile(object handle, long byteOffset, long length);
 
-    NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass);
+    NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass);
 
-    NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass);
+    NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass);
 
     NTStatus SetFileInformation(object handle, FileInformation information);
 
-    NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass);
+    NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass);
 
     NTStatus SetFileSystemInformation(FileSystemInformation information);
 
-    NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation);
+    NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation);
 
     NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor);
 
@@ -54,9 +60,9 @@ public interface INTFileStore
     /// STATUS_NOT_SUPPORTED - The underlying object store does not support change notifications.
     /// STATUS_INVALID_HANDLE - The handle supplied is invalid.
     /// </returns>
-    NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context);
+    NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context);
 
     NTStatus Cancel(object ioRequest);
 
-    NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength);
+    NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength);
 }

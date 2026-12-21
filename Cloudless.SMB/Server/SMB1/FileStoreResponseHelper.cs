@@ -227,14 +227,15 @@ internal class FileStoreResponseHelper
 
     internal static SMB1Command GetQueryInformationDiskResponse(SMB1Header header, QueryInformationDiskRequest request, ISMBShare share, SMB1ConnectionState state)
     {
-        header.Status = share.FileStore.GetFileSystemInformation(out FileSystemInformation fileSystemInfo, FileSystemInformationClass.FileFsSizeInformation);
+        header.Status = share.FileStore.GetFileSystemInformation(out FileSystemInformation? fileSystemInfo, FileSystemInformationClass.FileFsSizeInformation);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {
             state.LogToServer(Severity.Verbose, "GetFileSystemInformation on '{0}' failed. NTStatus: {1}", share.Name, header.Status);
             return new ErrorResponse(request.CommandName);
         }
 
-        FileFsSizeInformation sizeInformation = (FileFsSizeInformation)fileSystemInfo;
+        // GetFileSystemInformation sets fileSystemInfo when it succeeds
+        FileFsSizeInformation sizeInformation = (FileFsSizeInformation)fileSystemInfo!;
 
         QueryInformationDiskResponse response = new QueryInformationDiskResponse();
         response.TotalUnits = (ushort)Math.Min(sizeInformation.TotalAllocationUnits, UInt16.MaxValue);

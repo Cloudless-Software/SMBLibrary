@@ -37,7 +37,7 @@ internal class NTCreateHelper
             }
         }
 
-        object handle;
+        object? handle;
         FileStatus fileStatus;
         FileAttributes fileAttributes = ToFileAttributes(request.ExtFileAttributes);
         // GetFileInformation/FileNetworkOpenInformation requires FILE_READ_ATTRIBUTES
@@ -51,10 +51,10 @@ internal class NTCreateHelper
         }
 
         FileAccess fileAccess = NTFileStoreHelper.ToFileAccess(desiredAccess);
-        ushort? fileID = session.AddOpenFile(header.TID, share.Name, path, handle, fileAccess);
+        ushort? fileID = session.AddOpenFile(header.TID, share.Name, path, handle!, fileAccess);
         if (!fileID.HasValue)
         {
-            share.FileStore.CloseFile(handle);
+            share.FileStore.CloseFile(handle!);
             state.LogToServer(Severity.Verbose, "Create: Opening '{0}{1}' failed. Too many open files.", share.Name, path);
             header.Status = NTStatus.STATUS_TOO_MANY_OPENED_FILES;
             return new ErrorResponse(request.CommandName);
@@ -76,15 +76,24 @@ internal class NTCreateHelper
         }
         else // FileSystemShare
         {
-            FileNetworkOpenInformation fileInfo = NTFileStoreHelper.GetNetworkOpenInformation(share.FileStore, handle);
+            NTStatus queryStatus = NTFileStoreHelper.GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, share.FileStore, handle!);
+            if (queryStatus != NTStatus.STATUS_SUCCESS)
+            {
+                // Before, the response was built from missing file information, which threw
+                state.LogToServer(Severity.Verbose, "Create: Querying '{0}{1}' failed. NTStatus: {2}.", share.Name, path, queryStatus);
+                session.RemoveOpenFile(fileID.Value);
+                share.FileStore.CloseFile(handle!);
+                header.Status = queryStatus;
+                return new ErrorResponse(request.CommandName);
+            }
             if (isExtended)
             {
-                NTCreateAndXResponseExtended response = CreateResponseExtendedFromFileInformation(fileInfo, fileID.Value, fileStatus);
+                NTCreateAndXResponseExtended response = CreateResponseExtendedFromFileInformation(fileInfo!, fileID.Value, fileStatus);
                 return response;
             }
             else
             {
-                NTCreateAndXResponse response = CreateResponseFromFileInformation(fileInfo, fileID.Value, fileStatus);
+                NTCreateAndXResponse response = CreateResponseFromFileInformation(fileInfo!, fileID.Value, fileStatus);
                 return response;
             }
         }

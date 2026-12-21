@@ -9,6 +9,8 @@
 using System.Security.Cryptography;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 public abstract class SMB2Command
@@ -140,7 +142,7 @@ public abstract class SMB2Command
     /// <param name="dialect">
     /// Used for signature calculation when applicable.
     /// </param>
-    public static byte[] GetCommandChainBytes(List<SMB2Command> commands, byte[] signingKey, SMB2Dialect dialect)
+    public static byte[] GetCommandChainBytes(List<SMB2Command> commands, byte[]? signingKey, SMB2Dialect dialect)
     {
         int totalLength = 0;
         for (int index = 0; index < commands.Count; index++)

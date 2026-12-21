@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -18,7 +20,7 @@ public class AccessAllowedACE : ACE
     public const int FixedLength = 8;
 
     public AccessMask Mask;
-    public SID Sid;
+    public SID Sid = new SID();
 
     public AccessAllowedACE()
     {

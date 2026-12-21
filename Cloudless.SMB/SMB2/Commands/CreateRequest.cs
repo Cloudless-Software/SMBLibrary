@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 /// <summary>
@@ -33,7 +35,7 @@ public class CreateRequest : SMB2Command
     private ushort NameLength;
     private uint CreateContextsOffset; // 8-byte aligned
     private uint CreateContextsLength;
-    public string Name;
+    public string Name = String.Empty;
     public List<CreateContext> CreateContexts = new List<CreateContext>();
 
     public CreateRequest() : base(SMB2CommandName.Create)

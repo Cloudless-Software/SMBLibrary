@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 /// <summary>
@@ -18,7 +20,7 @@ public class PreAuthIntegrityCapabilities : NegotiateContext
     // ushort HashAlgorithmCount;
     // ushort SaltLength;
     public List<HashAlgorithm> HashAlgorithms = new List<HashAlgorithm>();
-    public byte[] Salt;
+    public byte[] Salt = [];
 
     public PreAuthIntegrityCapabilities()
     {

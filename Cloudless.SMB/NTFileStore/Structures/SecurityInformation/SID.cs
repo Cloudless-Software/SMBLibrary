@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -24,7 +26,7 @@ public class SID
 
     public byte Revision;
     // byte SubAuthorityCount;
-    public byte[] IdentifierAuthority; // 6 bytes
+    public byte[] IdentifierAuthority = new byte[6]; // 6 bytes
     public List<uint> SubAuthority = new List<uint>();
 
     public SID()

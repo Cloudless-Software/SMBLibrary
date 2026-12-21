@@ -8,6 +8,8 @@
  */
 using System.Text;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 public class FileHandle

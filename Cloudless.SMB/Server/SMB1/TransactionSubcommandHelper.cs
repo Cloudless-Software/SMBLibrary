@@ -29,7 +29,7 @@ internal class TransactionSubcommandHelper
         }
 
         int maxOutputLength = (int)maxDataCount;
-        byte[] output;
+        byte[]? output;
         header.Status = share.FileStore.DeviceIOControl(openFile.Handle, (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE, subcommand.WriteData, out output, maxOutputLength);
         if (header.Status != NTStatus.STATUS_SUCCESS && header.Status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
@@ -57,7 +57,7 @@ internal class TransactionSubcommandHelper
         pipeWaitRequest.TimeSpecified = true;
         pipeWaitRequest.Name = pipeName;
         byte[] input = pipeWaitRequest.GetBytes();
-        byte[] output;
+        byte[]? output;
         header.Status = share.FileStore.DeviceIOControl(null, (uint)IoControlCode.FSCTL_PIPE_WAIT, input, out output, 0);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {

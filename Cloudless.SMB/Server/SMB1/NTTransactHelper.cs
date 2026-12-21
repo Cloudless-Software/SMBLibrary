@@ -159,7 +159,7 @@ internal class NTTransactHelper
         }
 
         int maxOutputLength = (int)maxDataCount;
-        byte[] output;
+        byte[]? output;
         header.Status = share.FileStore.DeviceIOControl(openFile.Handle, subcommand.FunctionCode, subcommand.Data, out output, maxOutputLength);
         if (header.Status != NTStatus.STATUS_SUCCESS && header.Status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
@@ -206,7 +206,7 @@ internal class NTTransactHelper
         }
 
         int maxOutputLength = (int)maxDataCount;
-        SecurityDescriptor securityDescriptor;
+        SecurityDescriptor? securityDescriptor;
         header.Status = share.FileStore.GetSecurityInformation(out securityDescriptor, openFile.Handle, subcommand.SecurityInfoFields);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {
@@ -215,7 +215,7 @@ internal class NTTransactHelper
         }
 
         NTTransactQuerySecurityDescriptorResponse response = new NTTransactQuerySecurityDescriptorResponse();
-        response.LengthNeeded = (uint)securityDescriptor.Length;
+        response.LengthNeeded = (uint)securityDescriptor!.Length;
         if (response.LengthNeeded <= maxDataCount)
         {
             state.LogToServer(Severity.Verbose, "GetSecurityInformation on '{0}{1}' succeeded. Security information: 0x{2}. (FID: {3})", share.Name, openFile.Path, subcommand.SecurityInfoFields.ToString("X"), subcommand.FID);

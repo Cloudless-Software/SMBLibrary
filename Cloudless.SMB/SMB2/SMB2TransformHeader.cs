@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 /// <summary>
@@ -24,8 +26,8 @@ public class SMB2TransformHeader
     public static readonly byte[] ProtocolSignature = new byte[] { 0xFD, 0x53, 0x4D, 0x42 };
 
     private byte[] ProtocolId; // 4 bytes, 0xFD followed by "SMB"
-    public byte[] Signature; // 16 bytes
-    public byte[] Nonce; // 16 bytes
+    public byte[] Signature = new byte[SignatureLength]; // 16 bytes
+    public byte[] Nonce = new byte[NonceLength]; // 16 bytes
     public uint OriginalMessageSize;
     public ushort Reserved;
     public SMB2TransformHeaderFlags Flags; // EncryptionAlgorithm in SMB 3.0 / 3.0.2 where the only possible value is SMB2_ENCRYPTION_AES128_CCM = 0x0001 

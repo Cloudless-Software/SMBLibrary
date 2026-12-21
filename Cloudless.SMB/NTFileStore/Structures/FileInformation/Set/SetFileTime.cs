@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 /// <summary>
@@ -41,7 +43,7 @@ public struct SetFileTime
         }
         else
         {
-            return Time.Value.ToFileTimeUtc();
+            return m_time.Value.ToFileTimeUtc();
         }
     }
 

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class LockRequest : SMB2Command
     public byte LSN; // 4 bits
     public uint LockSequenceIndex; // 28 bits
     public FileID FileId;
-    public List<LockElement> Locks;
+    public List<LockElement> Locks = new List<LockElement>();
 
     public LockRequest() : base(SMB2CommandName.Lock)
     {

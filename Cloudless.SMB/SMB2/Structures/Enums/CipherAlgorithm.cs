@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace Cloudless.SMB.SMB2;
 
 public enum CipherAlgorithm : ushort

@@ -63,7 +63,7 @@ internal class ChangeNotifyHelper
         }
     }
 
-    private static void OnNotifyChangeCompleted(NTStatus status, byte[] buffer, object context)
+    private static void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, object context)
     {
         SMB2AsyncContext asyncContext = (SMB2AsyncContext)context;
         // Wait until the interim response has been sent
@@ -90,7 +90,7 @@ internal class ChangeNotifyHelper
                     response.Header.IsSigned = session.SigningRequired;
                     response.Header.AsyncID = asyncContext.AsyncID;
                     response.Header.SessionID = asyncContext.SessionID;
-                    response.OutputBuffer = buffer;
+                    response.OutputBuffer = buffer ?? [];
 
                     SMBServer.EnqueueResponse(connection, response);
                 }

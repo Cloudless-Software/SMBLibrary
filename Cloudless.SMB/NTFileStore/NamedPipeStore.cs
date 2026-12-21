@@ -10,6 +10,8 @@ using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 public class NamedPipeStore : INTFileStore
@@ -21,12 +23,12 @@ public class NamedPipeStore : INTFileStore
         m_services = services;
     }
 
-    public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
     {
         fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
         // It is possible to have a named pipe that does not use RPC (e.g. MS-WSP),
         // However this is not currently needed by our implementation.
-        RemoteService service = GetService(path);
+        RemoteService? service = GetService(path);
         if (service != null)
         {
             // All instances of a named pipe share the same pipe name, but each instance has its own buffers and handles,
@@ -50,7 +52,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_SUCCESS;
     }
 
-    private RemoteService GetService(string path)
+    private RemoteService? GetService(string path)
     {
         if (path.StartsWith(@"\"))
         {
@@ -67,7 +69,7 @@ public class NamedPipeStore : INTFileStore
         return null;
     }
 
-    public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
     {
         Stream stream = ((FileHandle)handle).Stream;
         data = new byte[maxCount];
@@ -108,7 +110,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
+    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
     {
         output = null;
         if (ctlCode == (uint)IoControlCode.FSCTL_PIPE_WAIT)
@@ -123,7 +125,7 @@ public class NamedPipeStore : INTFileStore
                 return NTStatus.STATUS_INVALID_PARAMETER;
             }
 
-            RemoteService service = GetService(request.Name);
+            RemoteService? service = GetService(request.Name);
             if (service == null)
             {
                 return NTStatus.STATUS_OBJECT_NAME_NOT_FOUND;
@@ -134,6 +136,10 @@ public class NamedPipeStore : INTFileStore
         }
         else if (ctlCode == (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE)
         {
+            if (handle == null)
+            {
+                return NTStatus.STATUS_INVALID_HANDLE;
+            }
             int numberOfBytesWritten;
             NTStatus writeStatus = WriteFile(out numberOfBytesWritten, handle, 0, input);
             if (writeStatus != NTStatus.STATUS_SUCCESS)
@@ -147,7 +153,7 @@ public class NamedPipeStore : INTFileStore
                 return readStatus;
             }
 
-            if (output.Length < messageLength)
+            if (output!.Length < messageLength)
             {
                 return NTStatus.STATUS_BUFFER_OVERFLOW;
             }
@@ -160,13 +166,13 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object directoryHandle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object directoryHandle, string fileName, FileInformationClass informationClass)
     {
         result = null;
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
     {
         switch (informationClass)
         {
@@ -202,7 +208,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
+    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
     {
         result = null;
         return NTStatus.STATUS_NOT_SUPPORTED;
@@ -213,7 +219,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
+    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
     {
         result = null;
         return NTStatus.STATUS_NOT_SUPPORTED;
@@ -224,7 +230,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
     {
         ioRequest = null;
         return NTStatus.STATUS_NOT_SUPPORTED;
