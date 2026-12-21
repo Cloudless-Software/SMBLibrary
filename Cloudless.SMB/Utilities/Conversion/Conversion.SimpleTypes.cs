@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 	public partial class Conversion
@@ -211,9 +213,9 @@ namespace Cloudless.SMB.Utilities;
         return result;
     }
 
-    public static string ToString(object obj)
+    public static string? ToString(object? obj)
     {
-        string result = String.Empty;
+        string? result = String.Empty;
         if (obj != null)
         {
             try

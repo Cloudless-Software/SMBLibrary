@@ -3,6 +3,8 @@
  */
 using System.Security.Cryptography;
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class CRC32 : HashAlgorithm
@@ -13,7 +15,7 @@ public class CRC32 : HashAlgorithm
     private UInt32 hash;
     private UInt32 seed;
     private UInt32[] table;
-    private static UInt32[] defaultTable;
+    private static UInt32[]? defaultTable;
 
     public CRC32()
     {

@@ -2,6 +2,8 @@
  */
 using System.Security.Cryptography;
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public static class AesCmac

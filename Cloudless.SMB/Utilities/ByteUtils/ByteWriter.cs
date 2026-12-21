@@ -1,114 +1,122 @@
 /* Copyright (C) 2012-2020 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System.Text;
+
+#nullable enable
 
 namespace Cloudless.SMB.Utilities;
 
 public class ByteWriter
 {
-    public static void WriteByte(byte[] buffer, int offset, byte value)
+    public static void WriteByte(Span<byte> buffer, int offset, byte value)
     {
         buffer[offset] = value;
     }
 
-    public static void WriteByte(byte[] buffer, ref int offset, byte value)
+    public static void WriteByte(Span<byte> buffer, ref int offset, byte value)
     {
         buffer[offset] = value;
         offset += 1;
     }
 
-    public static void WriteBytes(byte[] buffer, int offset, byte[] bytes)
+    public static void WriteBytes(Span<byte> buffer, int offset, byte[] bytes)
     {
         WriteBytes(buffer, offset, bytes, bytes.Length);
     }
 
-    public static void WriteBytes(byte[] buffer, ref int offset, byte[] bytes)
+    public static void WriteBytes(Span<byte> buffer, ref int offset, byte[] bytes)
     {
         WriteBytes(buffer, offset, bytes);
         offset += bytes.Length;
     }
 
-    public static void WriteBytes(byte[] buffer, int offset, byte[] bytes, int length)
+    public static void WriteBytes(Span<byte> buffer, int offset, byte[] bytes, int length)
     {
-        Array.Copy(bytes, 0, buffer, offset, length);
+        bytes.AsSpan(0, length).CopyTo(buffer.Slice(offset));
     }
 
-    public static void WriteBytes(byte[] buffer, ref int offset, byte[] bytes, int length)
+    public static void WriteBytes(Span<byte> buffer, ref int offset, byte[] bytes, int length)
     {
-        Array.Copy(bytes, 0, buffer, offset, length);
+        WriteBytes(buffer, offset, bytes, length);
         offset += length;
     }
 
-    public static void WriteAnsiString(byte[] buffer, int offset, string value)
+    public static void WriteAnsiString(Span<byte> buffer, int offset, string value)
     {
         WriteAnsiString(buffer, offset, value, value.Length);
     }
 
-    public static void WriteAnsiString(byte[] buffer, ref int offset, string value)
+    public static void WriteAnsiString(Span<byte> buffer, ref int offset, string value)
     {
         WriteAnsiString(buffer, ref offset, value, value.Length);
     }
 
-    public static void WriteAnsiString(byte[] buffer, int offset, string value, int maximumLength)
+    /// <summary>
+    /// Writes value as Latin-1 (one byte per character), cut to maximumLength characters.
+    /// </summary>
+    public static void WriteAnsiString(Span<byte> buffer, int offset, string value, int maximumLength)
     {
-        byte[] bytes = ASCIIEncoding.GetEncoding(28591).GetBytes(value);
-        Array.Copy(bytes, 0, buffer, offset, Math.Min(value.Length, maximumLength));
+        int length = Math.Min(value.Length, maximumLength);
+        Encoding.Latin1.GetBytes(value.AsSpan(0, length), buffer.Slice(offset, length));
     }
 
-    public static void WriteAnsiString(byte[] buffer, ref int offset, string value, int fieldLength)
+    public static void WriteAnsiString(Span<byte> buffer, ref int offset, string value, int fieldLength)
     {
         WriteAnsiString(buffer, offset, value, fieldLength);
         offset += fieldLength;
     }
 
-    public static void WriteUTF16String(byte[] buffer, int offset, string value)
+    public static void WriteUTF16String(Span<byte> buffer, int offset, string value)
     {
         WriteUTF16String(buffer, offset, value, value.Length);
     }
 
-    public static void WriteUTF16String(byte[] buffer, ref int offset, string value)
+    public static void WriteUTF16String(Span<byte> buffer, ref int offset, string value)
     {
         WriteUTF16String(buffer, ref offset, value, value.Length);
     }
 
-    public static void WriteUTF16String(byte[] buffer, int offset, string value, int maximumNumberOfCharacters)
+    /// <summary>
+    /// Writes value as UTF-16 little-endian, cut to maximumNumberOfCharacters characters.
+    /// </summary>
+    public static void WriteUTF16String(Span<byte> buffer, int offset, string value, int maximumNumberOfCharacters)
     {
-        byte[] bytes = UnicodeEncoding.Unicode.GetBytes(value);
-        int maximumNumberOfBytes = Math.Min(value.Length, maximumNumberOfCharacters) * 2;
-        Array.Copy(bytes, 0, buffer, offset, maximumNumberOfBytes);
+        byte[] bytes = Encoding.Unicode.GetBytes(value);
+        int numberOfBytes = Math.Min(value.Length, maximumNumberOfCharacters) * 2;
+        bytes.AsSpan(0, numberOfBytes).CopyTo(buffer.Slice(offset));
     }
 
-    public static void WriteUTF16String(byte[] buffer, ref int offset, string value, int numberOfCharacters)
+    public static void WriteUTF16String(Span<byte> buffer, ref int offset, string value, int numberOfCharacters)
     {
         WriteUTF16String(buffer, offset, value, numberOfCharacters);
         offset += numberOfCharacters * 2;
     }
 
-    public static void WriteNullTerminatedAnsiString(byte[] buffer, int offset, string value)
+    public static void WriteNullTerminatedAnsiString(Span<byte> buffer, int offset, string value)
     {
         WriteAnsiString(buffer, offset, value);
         WriteByte(buffer, offset + value.Length, 0x00);
     }
 
-    public static void WriteNullTerminatedAnsiString(byte[] buffer, ref int offset, string value)
+    public static void WriteNullTerminatedAnsiString(Span<byte> buffer, ref int offset, string value)
     {
         WriteNullTerminatedAnsiString(buffer, offset, value);
         offset += value.Length + 1;
     }
 
-    public static void WriteNullTerminatedUTF16String(byte[] buffer, int offset, string value)
+    public static void WriteNullTerminatedUTF16String(Span<byte> buffer, int offset, string value)
     {
         WriteUTF16String(buffer, offset, value);
-        WriteBytes(buffer, offset + value.Length * 2, new byte[] { 0x00, 0x00 });
+        buffer.Slice(offset + value.Length * 2, 2).Clear();
     }
 
-    public static void WriteNullTerminatedUTF16String(byte[] buffer, ref int offset, string value)
+    public static void WriteNullTerminatedUTF16String(Span<byte> buffer, ref int offset, string value)
     {
         WriteNullTerminatedUTF16String(buffer, offset, value);
         offset += value.Length * 2 + 2;
@@ -129,12 +137,15 @@ public class ByteWriter
         WriteAnsiString(stream, value, value.Length);
     }
 
+    /// <summary>
+    /// Writes value as Latin-1 into a field of fieldLength bytes: cut if longer, zero-filled if shorter.
+    /// </summary>
     public static void WriteAnsiString(Stream stream, string value, int fieldLength)
     {
-        byte[] bytes = ASCIIEncoding.GetEncoding(28591).GetBytes(value);
+        byte[] bytes = Encoding.Latin1.GetBytes(value);
         stream.Write(bytes, 0, Math.Min(bytes.Length, fieldLength));
         if (bytes.Length < fieldLength)
-        { 
+        {
             byte[] zeroFill = new byte[fieldLength - bytes.Length];
             stream.Write(zeroFill, 0, zeroFill.Length);
         }
@@ -142,19 +153,19 @@ public class ByteWriter
 
     public static void WriteUTF8String(Stream stream, string value)
     {
-        byte[] bytes = UnicodeEncoding.UTF8.GetBytes(value);
+        byte[] bytes = Encoding.UTF8.GetBytes(value);
         stream.Write(bytes, 0, bytes.Length);
     }
 
     public static void WriteUTF16String(Stream stream, string value)
     {
-        byte[] bytes = UnicodeEncoding.Unicode.GetBytes(value);
+        byte[] bytes = Encoding.Unicode.GetBytes(value);
         stream.Write(bytes, 0, bytes.Length);
     }
 
     public static void WriteUTF16BEString(Stream stream, string value)
     {
-        byte[] bytes = UnicodeEncoding.BigEndianUnicode.GetBytes(value);
+        byte[] bytes = Encoding.BigEndianUnicode.GetBytes(value);
         stream.Write(bytes, 0, bytes.Length);
     }
 }

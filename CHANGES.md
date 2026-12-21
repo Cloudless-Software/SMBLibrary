@@ -27,6 +27,18 @@ changed as follows:
   Windows logon through Cloudless.SMB.Win32 still follows Windows' own NTLM settings.
 - Modern C# style: `.editorconfig` added; all source files use file-scoped namespaces (except the generated
   `ServerUI.Designer.cs`); implicit usings are on, and `using` lines they cover were removed.
+- Byte helpers in `Cloudless.SMB.Utilities` (`LittleEndianConverter`, `BigEndianConverter`, the `*Reader` and
+  `*Writer` classes, `ByteReader`, `ByteWriter`, `ByteUtils`) use `BinaryPrimitives` and take `Span<byte>` /
+  `ReadOnlySpan<byte>`, so they no longer allocate a temporary array per value; `byte[]` callers are unchanged.
+  Behaviour changes, all on bad input: reading or writing past the end of a buffer throws
+  `ArgumentOutOfRangeException` (was `IndexOutOfRangeException` or a partial write), and `NBTConnectionReceiveBuffer`
+  still turns that into `InvalidDataException`; `ByteReader.ReadBytes(Stream, count)` throws `EndOfStreamException`
+  on a short stream (it returned fewer bytes); `ReadNullTerminatedAnsiString(Stream)` throws `EndOfStreamException`
+  at the end of the stream (it looped forever); a null-terminated string with no terminator throws
+  `ArgumentOutOfRangeException`; `ByteUtils.AreByteArraysEqual` compares in constant time and throws
+  `ArgumentNullException` on null.
+- Nullable reference checks are on for every file in `Utilities` (`#nullable enable`).
+- New tests: `ByteUtilsTests` (14 tests of the byte helpers).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is

@@ -78,7 +78,7 @@ public class NBTConnectionReceiveBuffer : IDisposable
         {
             packet = SessionPacket.GetSessionPacket(m_buffer, m_readOffset);
         }
-        catch (IndexOutOfRangeException ex)
+        catch (Exception ex) when (ex is IndexOutOfRangeException || ex is ArgumentOutOfRangeException)
         {
             throw new InvalidDataException("Invalid NetBIOS session packet", ex);
         }

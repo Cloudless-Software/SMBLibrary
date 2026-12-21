@@ -8,6 +8,8 @@
  */
 using System.Security.Cryptography;
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 /// <summary>

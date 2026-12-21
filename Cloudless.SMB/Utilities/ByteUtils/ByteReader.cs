@@ -1,36 +1,37 @@
 /* Copyright (C) 2012-2020 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Buffers.Binary;
 using System.Text;
+
+#nullable enable
 
 namespace Cloudless.SMB.Utilities;
 
 public class ByteReader
 {
-    public static byte ReadByte(byte[] buffer, int offset)
+    public static byte ReadByte(ReadOnlySpan<byte> buffer, int offset)
     {
         return buffer[offset];
     }
 
-    public static byte ReadByte(byte[] buffer, ref int offset)
+    public static byte ReadByte(ReadOnlySpan<byte> buffer, ref int offset)
     {
         offset++;
         return buffer[offset - 1];
     }
 
-    public static byte[] ReadBytes(byte[] buffer, int offset, int length)
+    public static byte[] ReadBytes(ReadOnlySpan<byte> buffer, int offset, int length)
     {
-        byte[] result = new byte[length];
-        Array.Copy(buffer, offset, result, 0, length);
-        return result;
+        return buffer.Slice(offset, length).ToArray();
     }
 
-    public static byte[] ReadBytes(byte[] buffer, ref int offset, int length)
+    public static byte[] ReadBytes(ReadOnlySpan<byte> buffer, ref int offset, int length)
     {
         offset += length;
         return ReadBytes(buffer, offset - length, length);
@@ -39,77 +40,84 @@ public class ByteReader
     /// <summary>
     /// Will return the ANSI string stored in the buffer
     /// </summary>
-    public static string ReadAnsiString(byte[] buffer, int offset, int count)
+    public static string ReadAnsiString(ReadOnlySpan<byte> buffer, int offset, int count)
     {
-        // ASCIIEncoding.ASCII.GetString will convert some values to '?' (byte value of 63)
-        // Any codepage will do, but the only one that Mono supports is 28591.
-        return ASCIIEncoding.GetEncoding(28591).GetString(buffer, offset, count);
+        // Latin-1 (code page 28591) maps every byte value to the character with the same value.
+        return Encoding.Latin1.GetString(buffer.Slice(offset, count));
     }
 
-    public static string ReadAnsiString(byte[] buffer, ref int offset, int count)
+    public static string ReadAnsiString(ReadOnlySpan<byte> buffer, ref int offset, int count)
     {
         offset += count;
         return ReadAnsiString(buffer, offset - count, count);
     }
 
-    public static string ReadUTF16String(byte[] buffer, int offset, int numberOfCharacters)
+    public static string ReadUTF16String(ReadOnlySpan<byte> buffer, int offset, int numberOfCharacters)
     {
         int numberOfBytes = numberOfCharacters * 2;
-        return Encoding.Unicode.GetString(buffer, offset, numberOfBytes);
+        return Encoding.Unicode.GetString(buffer.Slice(offset, numberOfBytes));
     }
 
-    public static string ReadUTF16String(byte[] buffer, ref int offset, int numberOfCharacters)
+    public static string ReadUTF16String(ReadOnlySpan<byte> buffer, ref int offset, int numberOfCharacters)
     {
         int numberOfBytes = numberOfCharacters * 2;
         offset += numberOfBytes;
         return ReadUTF16String(buffer, offset - numberOfBytes, numberOfCharacters);
     }
 
-    public static string ReadNullTerminatedAnsiString(byte[] buffer, int offset)
+    /// <exception cref="ArgumentOutOfRangeException">The string has no null terminator inside the buffer.</exception>
+    public static string ReadNullTerminatedAnsiString(ReadOnlySpan<byte> buffer, int offset)
     {
-        StringBuilder builder = new StringBuilder();
-        char c = (char)ByteReader.ReadByte(buffer, offset);
-        while (c != '\0')
+        ReadOnlySpan<byte> remaining = buffer.Slice(offset);
+        int length = remaining.IndexOf((byte)0);
+        if (length < 0)
         {
-            builder.Append(c);
-            offset++;
-            c = (char)ByteReader.ReadByte(buffer, offset);
+            throw new ArgumentOutOfRangeException(nameof(buffer), "The string has no null terminator");
         }
-        return builder.ToString();
+        return Encoding.Latin1.GetString(remaining.Slice(0, length));
     }
 
-    public static string ReadNullTerminatedUTF16String(byte[] buffer, int offset)
+    /// <summary>
+    /// Reads UTF-16 code units until a null code unit. Code units are copied as they are, without validation.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The string has no null terminator inside the buffer.</exception>
+    public static string ReadNullTerminatedUTF16String(ReadOnlySpan<byte> buffer, int offset)
     {
-        StringBuilder builder = new StringBuilder();
-        char c = (char)LittleEndianConverter.ToUInt16(buffer, offset);
-        while (c != 0)
+        ReadOnlySpan<byte> remaining = buffer.Slice(offset);
+        int length = 0;
+        while (BinaryPrimitives.ReadUInt16LittleEndian(remaining.Slice(length * 2)) != 0)
         {
-            builder.Append(c);
-            offset += 2;
-            c = (char)LittleEndianConverter.ToUInt16(buffer, offset);
+            length++;
         }
-        return builder.ToString();
+
+        char[] characters = new char[length];
+        for (int index = 0; index < length; index++)
+        {
+            characters[index] = (char)BinaryPrimitives.ReadUInt16LittleEndian(remaining.Slice(index * 2));
+        }
+        return new string(characters);
     }
 
-    public static string ReadNullTerminatedAnsiString(byte[] buffer, ref int offset)
+    public static string ReadNullTerminatedAnsiString(ReadOnlySpan<byte> buffer, ref int offset)
     {
         string result = ReadNullTerminatedAnsiString(buffer, offset);
         offset += result.Length + 1;
         return result;
     }
 
-    public static string ReadNullTerminatedUTF16String(byte[] buffer, ref int offset)
+    public static string ReadNullTerminatedUTF16String(ReadOnlySpan<byte> buffer, ref int offset)
     {
         string result = ReadNullTerminatedUTF16String(buffer, offset);
         offset += result.Length * 2 + 2;
         return result;
     }
 
+    /// <exception cref="EndOfStreamException">The stream ends before count bytes were read.</exception>
     public static byte[] ReadBytes(Stream stream, int count)
     {
-        MemoryStream temp = new MemoryStream();
-        ByteUtils.CopyStream(stream, temp, count);
-        return temp.ToArray();
+        byte[] result = new byte[count];
+        stream.ReadExactly(result);
+        return result;
     }
 
     /// <summary>
@@ -118,24 +126,30 @@ public class ByteReader
     public static byte[] ReadAllBytes(Stream stream)
     {
         MemoryStream temp = new MemoryStream();
-        ByteUtils.CopyStream(stream, temp);
+        stream.CopyTo(temp);
         return temp.ToArray();
     }
 
+    /// <exception cref="EndOfStreamException">The stream ends before length bytes were read.</exception>
     public static string ReadAnsiString(Stream stream, int length)
     {
         byte[] buffer = ReadBytes(stream, length);
-        return ASCIIEncoding.GetEncoding(28591).GetString(buffer);
+        return Encoding.Latin1.GetString(buffer);
     }
 
+    /// <exception cref="EndOfStreamException">The stream ends before a null terminator.</exception>
     public static string ReadNullTerminatedAnsiString(Stream stream)
     {
         StringBuilder builder = new StringBuilder();
-        char c = (char)stream.ReadByte();
-        while (c != '\0')
+        int value = stream.ReadByte();
+        while (value != 0)
         {
-            builder.Append(c);
-            c = (char)stream.ReadByte();
+            if (value < 0)
+            {
+                throw new EndOfStreamException("The stream ended before the string's null terminator");
+            }
+            builder.Append((char)value);
+            value = stream.ReadByte();
         }
         return builder.ToString();
     }

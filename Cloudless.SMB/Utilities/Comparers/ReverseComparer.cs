@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class ReverseComparer<T> : IComparer<T>
@@ -18,7 +20,7 @@ public class ReverseComparer<T> : IComparer<T>
         m_comparer = comparer;
     }
 
-    public int Compare(T x, T y)
+    public int Compare(T? x, T? y)
     {
         return m_comparer.Compare(y, x);
     }

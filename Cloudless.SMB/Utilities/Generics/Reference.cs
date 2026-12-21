@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class Reference<T> where T : struct
@@ -24,7 +26,7 @@ public class Reference<T> where T : struct
         set { m_value = value; }
     }
 
-    public override string ToString()
+    public override string? ToString()
     {
         return m_value.ToString();
     }

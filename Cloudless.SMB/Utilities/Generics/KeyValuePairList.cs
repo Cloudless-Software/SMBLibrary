@@ -7,9 +7,11 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
-public partial class KeyValuePairList<TKey, TValue> : List<KeyValuePair<TKey, TValue>>
+public partial class KeyValuePairList<TKey, TValue> : List<KeyValuePair<TKey, TValue>> where TKey : notnull
 {
     public KeyValuePairList()
     {
@@ -37,7 +39,7 @@ public partial class KeyValuePairList<TKey, TValue> : List<KeyValuePair<TKey, TV
         return -1;
     }
 
-    public TValue ValueOf(TKey key)
+    public TValue? ValueOf(TKey key)
     {
         for (int index = 0; index < this.Count; index++)
         {

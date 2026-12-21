@@ -9,6 +9,8 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class SocketUtils

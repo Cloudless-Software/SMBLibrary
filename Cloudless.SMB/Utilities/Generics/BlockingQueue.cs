@@ -7,6 +7,10 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+using System.Diagnostics.CodeAnalysis;
+
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class BlockingQueue<T>
@@ -55,7 +59,7 @@ public class BlockingQueue<T>
     }
 
     /// <returns>Will return false if the BlockingQueue is stopped</returns>
-    public bool TryDequeue(out T item)
+    public bool TryDequeue([MaybeNullWhen(false)] out T item)
     {
         lock (m_queue)
         {

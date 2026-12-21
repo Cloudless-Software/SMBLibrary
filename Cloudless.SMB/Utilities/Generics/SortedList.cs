@@ -8,6 +8,8 @@
  */
 using System.Collections;
 
+#nullable enable
+
 namespace Cloudless.SMB.Utilities;
 
 public class SortedList<T> : ICollection<T>
