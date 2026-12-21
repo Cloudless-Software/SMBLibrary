@@ -23,7 +23,7 @@ public delegate void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, ob
 /// </remarks>
 public interface INTFileStore
 {
-    NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext);
+    NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext);
 
     NTStatus CloseFile(object handle);
 

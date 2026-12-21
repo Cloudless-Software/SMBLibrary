@@ -8,6 +8,8 @@
  */
 using System.Net;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public interface ISMBClient
@@ -24,9 +26,9 @@ public interface ISMBClient
 
     NTStatus Logoff();
 
-    List<string> ListShares(out NTStatus status);
+    List<string>? ListShares(out NTStatus status);
 
-    ISMBFileStore TreeConnect(string shareName, out NTStatus status);
+    ISMBFileStore? TreeConnect(string shareName, out NTStatus status);
 
     NTStatus Echo();
 

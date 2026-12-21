@@ -10,6 +10,8 @@ using System.Security.Cryptography;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class NTLMAuthenticationHelper
@@ -49,11 +51,11 @@ public class NTLMAuthenticationHelper
         return negotiateMessage.GetBytes();
     }
 
-    public static byte[] GetAuthenticateMessage(byte[] negotiateMessageBytes, byte[] challengeMessageBytes, string domainName, string userName, string password, string spn, AuthenticationMethod authenticationMethod, out byte[] sessionKey)
+    public static byte[]? GetAuthenticateMessage(byte[] negotiateMessageBytes, byte[] challengeMessageBytes, string domainName, string userName, string password, string? spn, AuthenticationMethod authenticationMethod, out byte[]? sessionKey)
     {
         sessionKey = null;
 
-        ChallengeMessage challengeMessage = GetChallengeMessage(challengeMessageBytes);
+        ChallengeMessage? challengeMessage = GetChallengeMessage(challengeMessageBytes);
         if (challengeMessage == null)
         {
             return null;
@@ -140,7 +142,7 @@ public class NTLMAuthenticationHelper
         return authenticateMessage.GetBytes();
     }
 
-    private static ChallengeMessage GetChallengeMessage(byte[] messageBytes)
+    private static ChallengeMessage? GetChallengeMessage(byte[] messageBytes)
     {
         if (AuthenticationMessageUtils.IsSignatureValid(messageBytes))
         {

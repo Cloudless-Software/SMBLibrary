@@ -6,13 +6,16 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+#nullable enable
+
 namespace Cloudless.SMB.Client.Authentication;
 
 public interface IAuthenticationClient
 {
     /// <returns>Credentials blob or null if security blob is invalid</returns>
-    byte[] InitializeSecurityContext(byte[] securityBlob);
+    byte[]? InitializeSecurityContext(byte[] securityBlob);
 
+    /// <exception cref="InvalidOperationException">Authentication has not produced a session key</exception>
     byte[] GetSessionKey();
 
     /// <summary>

@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Client.DFS;
 
 public class DfsPath
@@ -88,7 +90,7 @@ public class DfsPath
         }
     }
 
-    public string ShareName
+    public string? ShareName
     {
         get
         {

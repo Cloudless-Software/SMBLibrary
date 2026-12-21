@@ -9,6 +9,8 @@
 using System.Net;
 using Cloudless.SMB.DFS;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client.DFS;
 
 /// <summary>
@@ -30,7 +32,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
     // The connection to a namespace server, opened on the caller's behalf while resolving a
     // root referral. The caller holds no reference to it, so this store releases it on
     // Disconnect, exactly as it does for the connections opened to follow a link referral.
-    private SMB2Client m_ownedClient;
+    private SMB2Client? m_ownedClient;
 
     // Connections and tree connections established while following referrals to other targets.
     private Dictionary<string, SMB2Client> m_targetClients;
@@ -62,13 +64,13 @@ internal class SMB2DfsFileStore : ISMBFileStore
 
     private static bool IsIPAddress(string serverName)
     {
-        IPAddress serverAddress;
+        IPAddress? serverAddress;
         return IPAddress.TryParse(serverName, out serverAddress);
     }
 
     private static void SetDfsOperations(ISMBFileStore fileStore, bool isDfsOperation)
     {
-        SMB2FileStore smb2FileStore = fileStore as SMB2FileStore;
+        SMB2FileStore? smb2FileStore = fileStore as SMB2FileStore;
         if (smb2FileStore != null)
         {
             smb2FileStore.IsDfsOperation = isDfsOperation;
@@ -100,7 +102,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return (relativePath.Length > 0) ? sharePath + @"\" + relativePath : sharePath;
     }
 
-    public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext)
     {
         handle = null;
         fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
@@ -115,14 +117,14 @@ internal class SMB2DfsFileStore : ISMBFileStore
 
         for (int hopCount = 0; ; hopCount++)
         {
-            object innerHandle;
+            object? innerHandle;
             string name = currentIsDfsRoot ? GetDfsName(currentServer, currentShare, effectivePath) : effectivePath;
             NTStatus status = fileStore.CreateFile(out innerHandle, out fileStatus, name, desiredAccess, fileAttributes, shareAccess, createDisposition, createOptions, securityContext);
             if (status != NTStatus.STATUS_PATH_NOT_COVERED)
             {
                 if (status == NTStatus.STATUS_SUCCESS)
                 {
-                    handle = new DfsHandle(fileStore, innerHandle);
+                    handle = new DfsHandle(fileStore, innerHandle!);
                 }
                 return status;
             }
@@ -142,12 +144,13 @@ internal class SMB2DfsFileStore : ISMBFileStore
             }
 
             // MS-DFSC 3.1.5.4.3: targets are listed in order of preference, try the next target when a target is unreachable
-            ISMBFileStore targetFileStore = null;
-            DfsPath target = null;
+            ISMBFileStore? targetFileStore = null;
+            DfsPath? target = null;
             bool targetIsDfsRoot = false;
+            // TryGetReferralTargets only lists targets that name a share
             foreach (DfsPath referralTarget in targets)
             {
-                targetFileStore = GetOrConnectFileStore(referralTarget.ServerName, referralTarget.ShareName, out targetIsDfsRoot);
+                targetFileStore = GetOrConnectFileStore(referralTarget.ServerName, referralTarget.ShareName!, out targetIsDfsRoot);
                 if (targetFileStore != null)
                 {
                     target = referralTarget;
@@ -155,14 +158,14 @@ internal class SMB2DfsFileStore : ISMBFileStore
                 }
             }
 
-            if (targetFileStore == null)
+            if (targetFileStore == null || target == null)
             {
                 return status;
             }
 
             fileStore = targetFileStore;
             currentServer = target.ServerName;
-            currentShare = target.ShareName;
+            currentShare = target.ShareName!;
             effectivePath = target.PathWithinShare;
             currentIsDfsRoot = targetIsDfsRoot;
         }
@@ -171,7 +174,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
     private static bool TryGetReferralTargets(ISMBFileStore fileStore, string dfsPath, out List<DfsPath> targets)
     {
         targets = new List<DfsPath>();
-        ResponseGetDfsReferral referralResponse;
+        ResponseGetDfsReferral? referralResponse;
         try
         {
             NTStatus status = DfsReferralHelper.GetDfsReferral(fileStore, dfsPath, out referralResponse);
@@ -190,7 +193,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         foreach (DfsReferralEntry referralEntry in referralResponse.ReferralEntries)
         {
             // A STATUS_PATH_NOT_COVERED referral is always a V1-V4 link/root referral; only V3/V4 are handled.
-            DfsReferralEntryV3 entry = referralEntry as DfsReferralEntryV3;
+            DfsReferralEntryV3? entry = referralEntry as DfsReferralEntryV3;
             if (entry == null || String.IsNullOrEmpty(entry.DfsPath) || String.IsNullOrEmpty(entry.NetworkAddress))
             {
                 continue;
@@ -211,10 +214,10 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return targets.Count > 0;
     }
 
-    private ISMBFileStore GetOrConnectFileStore(string serverName, string shareName, out bool isDfsRoot)
+    private ISMBFileStore? GetOrConnectFileStore(string serverName, string shareName, out bool isDfsRoot)
     {
         string key = BuildUncPath(serverName, shareName, null);
-        ISMBFileStore fileStore;
+        ISMBFileStore? fileStore;
         if (m_targetFileStores.TryGetValue(key, out fileStore))
         {
             isDfsRoot = m_dfsRootTargets[key];
@@ -246,9 +249,9 @@ internal class SMB2DfsFileStore : ISMBFileStore
     /// <summary>
     /// Tree connects to a referral target share, reusing an existing connection to the target server when possible.
     /// </summary>
-    protected virtual ISMBFileStore ConnectToTarget(string serverName, string shareName)
+    protected virtual ISMBFileStore? ConnectToTarget(string serverName, string shareName)
     {
-        SMB2Client client = GetOrConnectClient(serverName);
+        SMB2Client? client = GetOrConnectClient(serverName);
         if (client == null)
         {
             return null;
@@ -257,7 +260,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         NTStatus status;
         // A referral is already being followed here, so a target share that is not found is a
         // dead end to move past rather than the start of another referral chain.
-        ISMBFileStore fileStore = client.TreeConnect(shareName, false, out status);
+        ISMBFileStore? fileStore = client.TreeConnect(shareName, false, out status);
         if (status != NTStatus.STATUS_SUCCESS)
         {
             return null;
@@ -265,14 +268,14 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return fileStore;
     }
 
-    private SMB2Client GetOrConnectClient(string serverName)
+    private SMB2Client? GetOrConnectClient(string serverName)
     {
         if (String.Equals(serverName, m_serverName, StringComparison.OrdinalIgnoreCase))
         {
             return m_client;
         }
 
-        SMB2Client client;
+        SMB2Client? client;
         if (m_targetClients.TryGetValue(serverName, out client))
         {
             return client;
@@ -288,7 +291,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return client;
     }
 
-    private static string BuildUncPath(string serverName, string shareName, string pathWithinShare)
+    private static string BuildUncPath(string serverName, string shareName, string? pathWithinShare)
     {
         string uncPath = @"\\" + serverName + @"\" + shareName;
         if (!String.IsNullOrEmpty(pathWithinShare))
@@ -304,7 +307,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.CloseFile(dfsHandle.Handle);
     }
 
-    public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.ReadFile(out data, dfsHandle.Handle, offset, maxCount);
@@ -334,13 +337,13 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.UnlockFile(dfsHandle.Handle, byteOffset, length);
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.QueryDirectory(out result, dfsHandle.Handle, fileName, informationClass);
     }
 
-    public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.GetFileInformation(out result, dfsHandle.Handle, informationClass);
@@ -352,7 +355,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.SetFileInformation(dfsHandle.Handle, information);
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
+    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
     {
         return m_dfsFileStore.GetFileSystemInformation(out result, informationClass);
     }
@@ -362,7 +365,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return m_dfsFileStore.SetFileSystemInformation(information);
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
+    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.GetSecurityInformation(out result, dfsHandle.Handle, securityInformation);
@@ -374,10 +377,10 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.SetSecurityInformation(dfsHandle.Handle, securityInformation, securityDescriptor);
     }
 
-    public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        object innerIoRequest;
+        object? innerIoRequest;
         NTStatus status = dfsHandle.FileStore.NotifyChange(out innerIoRequest, dfsHandle.Handle, completionFilter, watchTree, outputBufferSize, onNotifyChangeCompleted, context);
         ioRequest = (innerIoRequest != null) ? new DfsHandle(dfsHandle.FileStore, innerIoRequest) : null;
         return status;
@@ -389,8 +392,13 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.Cancel(dfsHandle.Handle);
     }
 
-    public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
+    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
     {
+        if (handle == null)
+        {
+            throw new ArgumentNullException(nameof(handle));
+        }
+
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.DeviceIOControl(dfsHandle.Handle, ctlCode, input, out output, maxOutputLength);
     }
@@ -434,7 +442,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
 
     private DfsHandle GetDfsHandle(object handle)
     {
-        DfsHandle dfsHandle = handle as DfsHandle;
+        DfsHandle? dfsHandle = handle as DfsHandle;
         if (dfsHandle == null)
         {
             // A handle that did not originate from this instance (e.g. the FileID used for DFS referral requests) is directed to the DFS root file store

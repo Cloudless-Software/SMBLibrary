@@ -9,6 +9,8 @@
 using Cloudless.SMB.DFS;
 using Cloudless.SMB.SMB2;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client.DFS;
 
 public class DfsReferralHelper
@@ -22,7 +24,7 @@ public class DfsReferralHelper
 
     public static readonly int MaxOutputBufferSize = 8192;
 
-    public static NTStatus GetDfsReferral(ISMBFileStore fileStore, string dfsPath, out ResponseGetDfsReferral referralResponse)
+    public static NTStatus GetDfsReferral(ISMBFileStore fileStore, string dfsPath, out ResponseGetDfsReferral? referralResponse)
     {
         referralResponse = null;
 
@@ -32,12 +34,12 @@ public class DfsReferralHelper
         request.RequestFileName = dfsPath;
         byte[] inputBytes = request.GetBytes();
 
-        byte[] outputBytes;
+        byte[]? outputBytes;
         NTStatus status = fileStore.DeviceIOControl(DfsReferralFileId, (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS, inputBytes, out outputBytes, MaxOutputBufferSize);
 
-        if (status == NTStatus.STATUS_SUCCESS && outputBytes != null)
+        if (status == NTStatus.STATUS_SUCCESS)
         {
-            referralResponse = new ResponseGetDfsReferral(outputBytes);
+            referralResponse = new ResponseGetDfsReferral(outputBytes!);
         }
 
         return status;

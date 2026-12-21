@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.DFS;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client.DFS;
 
 /// <summary>
@@ -25,7 +27,7 @@ internal class DfsNamespaceResolver
     /// leaving the caller to tree connect to the current server exactly as it would have done
     /// had this never been attempted.
     /// </summary>
-    internal static ISMBFileStore TryResolveNamespace(SMB2Client client, string serverName, string shareName, out NTStatus status)
+    internal static ISMBFileStore? TryResolveNamespace(SMB2Client client, string serverName, string shareName, out NTStatus status)
     {
         status = NTStatus.STATUS_BAD_NETWORK_NAME;
 
@@ -37,6 +39,7 @@ internal class DfsNamespaceResolver
         }
 
         List<DfsPath> targets = GetNamespaceServers(client, serverName, shareName);
+        // GetNamespaceServers only lists targets that name a share
         foreach (DfsPath target in targets)
         {
             NTStatus targetStatus;
@@ -46,11 +49,11 @@ internal class DfsNamespaceResolver
                 // namespace, or a domain-based one this server happens to host. Reuse the
                 // connection rather than open a second one to the same host. The root referral
                 // identifies the namespace even if TREE_CONNECT omits the optional DFS_ROOT flag.
-                ISMBFileStore localStore = client.TreeConnect(target.ShareName, false, out targetStatus);
+                ISMBFileStore? localStore = client.TreeConnect(target.ShareName!, false, out targetStatus);
                 if (targetStatus == NTStatus.STATUS_SUCCESS && localStore != null)
                 {
                     status = targetStatus;
-                    return localStore as SMB2DfsFileStore ?? new SMB2DfsFileStore(client, serverName, target.ShareName, localStore);
+                    return localStore as SMB2DfsFileStore ?? new SMB2DfsFileStore(client, serverName, target.ShareName!, localStore);
                 }
 
                 // MS-DFSC 3.1.5.4.3: targets are listed in order of preference, so a target
@@ -58,7 +61,7 @@ internal class DfsNamespaceResolver
                 continue;
             }
 
-            SMB2Client namespaceClient = client.ConnectAndLoginToDfsTarget(target.ServerName);
+            SMB2Client? namespaceClient = client.ConnectAndLoginToDfsTarget(target.ServerName);
             if (namespaceClient == null)
             {
                 continue;
@@ -66,13 +69,13 @@ internal class DfsNamespaceResolver
 
             // Do not resolve again from here: a namespace server answering
             // STATUS_BAD_NETWORK_NAME is a dead end, not another referral to follow.
-            ISMBFileStore fileStore = namespaceClient.TreeConnect(target.ShareName, false, out targetStatus);
+            ISMBFileStore? fileStore = namespaceClient.TreeConnect(target.ShareName!, false, out targetStatus);
             if (targetStatus == NTStatus.STATUS_SUCCESS && fileStore != null)
             {
                 // [MS-SMB2] 3.3.5.7: DFS_ROOT is optional. A successful connection to a target
                 // from a root referral is sufficient to wrap the store as a namespace root.
                 SMB2DfsFileStore dfsFileStore = fileStore as SMB2DfsFileStore ??
-                    new SMB2DfsFileStore(namespaceClient, target.ServerName, target.ShareName, fileStore);
+                    new SMB2DfsFileStore(namespaceClient, target.ServerName, target.ShareName!, fileStore);
                 // The caller never created this connection, so the store it is handed owns it
                 // and releases it on Disconnect - the same rule that already applies to the
                 // connections opened when following a link referral.
@@ -102,7 +105,7 @@ internal class DfsNamespaceResolver
 
         foreach (DfsReferralEntry referralEntry in referralResponse.ReferralEntries)
         {
-            DfsReferralEntryV3 entry = referralEntry as DfsReferralEntryV3;
+            DfsReferralEntryV3? entry = referralEntry as DfsReferralEntryV3;
             if (entry == null || String.IsNullOrEmpty(entry.NetworkAddress))
             {
                 continue;
@@ -140,7 +143,7 @@ internal class DfsNamespaceResolver
     private static List<DfsPath> GetNamespaceServers(SMB2Client client, string serverName, string shareName)
     {
         NTStatus ipcStatus;
-        ISMBFileStore ipcStore = client.TreeConnect("IPC$", false, out ipcStatus);
+        ISMBFileStore? ipcStore = client.TreeConnect("IPC$", false, out ipcStatus);
         if (ipcStatus != NTStatus.STATUS_SUCCESS || ipcStore == null)
         {
             return new List<DfsPath>();
@@ -148,7 +151,7 @@ internal class DfsNamespaceResolver
 
         try
         {
-            ResponseGetDfsReferral referralResponse;
+            ResponseGetDfsReferral? referralResponse;
             string namespacePath = @"\\" + serverName + @"\" + shareName;
             NTStatus status = DfsReferralHelper.GetDfsReferral(ipcStore, namespacePath, out referralResponse);
             if (status != NTStatus.STATUS_SUCCESS)
@@ -156,7 +159,7 @@ internal class DfsNamespaceResolver
                 return new List<DfsPath>();
             }
 
-            return GetNamespaceTargets(referralResponse);
+            return GetNamespaceTargets(referralResponse!);
         }
         catch
         {

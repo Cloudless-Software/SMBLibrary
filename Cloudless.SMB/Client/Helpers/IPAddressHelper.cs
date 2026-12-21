@@ -9,6 +9,8 @@
 using System.Net;
 using System.Net.Sockets;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class IPAddressHelper

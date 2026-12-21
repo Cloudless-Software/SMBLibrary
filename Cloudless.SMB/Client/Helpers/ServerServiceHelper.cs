@@ -10,11 +10,13 @@ using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class ServerServiceHelper
 {
-    public static List<string> ListShares(INTFileStore namedPipeShare, ShareType? shareType, out NTStatus status)
+    public static List<string>? ListShares(INTFileStore namedPipeShare, ShareType? shareType, out NTStatus status)
     {
         return ListShares(namedPipeShare, "*", shareType, out status);
     }
@@ -23,9 +25,9 @@ public class ServerServiceHelper
     /// When a Windows Server host is using Failover Cluster and Cluster Shared Volumes, each of those CSV file shares is associated
     /// with a specific host name associated with the cluster and is not accessible using the node IP address or node host name.
     /// </param>
-    public static List<string> ListShares(INTFileStore namedPipeShare, string serverName, ShareType? shareType, out NTStatus status)
+    public static List<string>? ListShares(INTFileStore namedPipeShare, string serverName, ShareType? shareType, out NTStatus status)
     {
-        object pipeHandle;
+        object? pipeHandle;
         int maxTransmitFragmentSize;
         status = NamedPipeHelper.BindPipe(namedPipeShare, ServerService.ServicePipeName, ServerService.ServiceInterfaceGuid, ServerService.ServiceVersion, out pipeHandle, out maxTransmitFragmentSize);
         if (status != NTStatus.STATUS_SUCCESS)
@@ -48,15 +50,15 @@ public class ServerServiceHelper
         requestPDU.Data = shareEnumRequest.GetBytes();
         requestPDU.AllocationHint = (uint)requestPDU.Data.Length;
         byte[] input = requestPDU.GetBytes();
-        byte[] output;
+        byte[]? output;
         int maxOutputLength = maxTransmitFragmentSize;
-        status = namedPipeShare.DeviceIOControl(pipeHandle, (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE, input, out output, maxOutputLength);
+        status = namedPipeShare.DeviceIOControl(pipeHandle!, (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE, input, out output, maxOutputLength);
         // [MS-SMB2] 3.3.4.4 clarifies that STATUS_BUFFER_OVERFLOW response to a FSCTL_PIPE_TRANSCEIVE request does not indicate an error
         if (status != NTStatus.STATUS_SUCCESS && status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
             return null;
         }
-        ResponsePDU responsePDU = RPCPDU.GetPDU(output, 0) as ResponsePDU;
+        ResponsePDU? responsePDU = RPCPDU.GetPDU(output!, 0) as ResponsePDU;
         if (responsePDU == null)
         {
             status = NTStatus.STATUS_NOT_SUPPORTED;
@@ -66,12 +68,12 @@ public class ServerServiceHelper
         byte[] responseData = responsePDU.Data;
         while ((responsePDU.Flags & PacketFlags.LastFragment) == 0)
         {
-            status = namedPipeShare.ReadFile(out output, pipeHandle, 0, maxOutputLength);
+            status = namedPipeShare.ReadFile(out output, pipeHandle!, 0, maxOutputLength);
             if (status != NTStatus.STATUS_SUCCESS)
             {
                 return null;
             }
-            responsePDU = RPCPDU.GetPDU(output, 0) as ResponsePDU;
+            responsePDU = RPCPDU.GetPDU(output!, 0) as ResponsePDU;
             if (responsePDU == null)
             {
                 status = NTStatus.STATUS_NOT_SUPPORTED;
@@ -79,9 +81,9 @@ public class ServerServiceHelper
             }
             responseData = ByteUtils.Concatenate(responseData, responsePDU.Data);
         }
-        namedPipeShare.CloseFile(pipeHandle);
+        namedPipeShare.CloseFile(pipeHandle!);
         NetrShareEnumResponse shareEnumResponse = new NetrShareEnumResponse(responseData);
-        ShareInfo1Container shareInfo1 = shareEnumResponse.InfoStruct.Info as ShareInfo1Container;
+        ShareInfo1Container? shareInfo1 = shareEnumResponse.InfoStruct.Info as ShareInfo1Container;
         if (shareInfo1 == null || shareInfo1.Entries == null)
         {
             if (shareEnumResponse.Result == Win32Error.ERROR_ACCESS_DENIED)
@@ -98,6 +100,13 @@ public class ServerServiceHelper
         List<string> result = new List<string>();
         foreach (ShareInfo1Entry entry in shareInfo1.Entries)
         {
+            if (entry.NetName == null)
+            {
+                // Before, a share without a name threw. It is a malformed reply like the cases above.
+                status = NTStatus.STATUS_NOT_SUPPORTED;
+                return null;
+            }
+
             if (!shareType.HasValue || shareType.Value == entry.ShareType.ShareType)
             {
                 result.Add(entry.NetName.Value);

@@ -7,6 +7,7 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.Client.Authentication;
@@ -14,6 +15,8 @@ using Cloudless.SMB.Client.DFS;
 using Cloudless.SMB.NetBios;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
+
+#nullable enable
 
 namespace Cloudless.SMB.Client;
 
@@ -28,12 +31,12 @@ public class SMB2Client : ISMBClient
     private static readonly ushort DesiredCredits = 16;
     public static readonly int DefaultResponseTimeoutInMilliseconds = 5000;
 
-    private string m_serverName;
+    private string? m_serverName;
     private SMBTransportType m_transport;
     private bool m_isConnected;
     private bool m_isLoggedIn;
-    private Socket m_clientSocket;
-    private ConnectionState m_connectionState;
+    private Socket? m_clientSocket;
+    private ConnectionState? m_connectionState;
     private int m_responseTimeoutInMilliseconds;
     private bool m_enableSMB311Support = false;
     private bool m_resolveDfsNamespace = true;
@@ -42,26 +45,26 @@ public class SMB2Client : ISMBClient
     private List<SMB2Command> m_incomingQueue = new List<SMB2Command>();
     private EventWaitHandle m_incomingQueueEventHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
 
-    private SessionPacket m_sessionResponsePacket;
+    private SessionPacket? m_sessionResponsePacket;
     private EventWaitHandle m_sessionResponseEventHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
 
     private uint m_messageID = 0;
     private SMB2Dialect m_dialect;
     private bool m_signingRequired;
-    private byte[] m_signingKey;
+    private byte[]? m_signingKey;
     private bool m_encryptSessionData;
-    private byte[] m_encryptionKey;
-    private byte[] m_decryptionKey;
+    private byte[]? m_encryptionKey;
+    private byte[]? m_decryptionKey;
     private uint m_maxTransactSize;
     private uint m_maxReadSize;
     private uint m_maxWriteSize;
     private ulong m_sessionID;
-    private byte[] m_securityBlob;
-    private byte[] m_sessionKey;
-    private byte[] m_preauthIntegrityHashValue; // SMB 3.1.1
+    private byte[]? m_securityBlob;
+    private byte[]? m_sessionKey;
+    private byte[]? m_preauthIntegrityHashValue; // SMB 3.1.1
     private ushort m_availableCredits = 1;
     private bool m_connectionSupportsMultiCredit = false;
-    private IAuthenticationClient m_authenticationClient;
+    private IAuthenticationClient? m_authenticationClient;
     private Dictionary<ulong, KeyValuePair<OnNotifyChangeCompleted, object>> m_asyncIDToNotifyChangeHandler = new Dictionary<ulong, KeyValuePair<OnNotifyChangeCompleted, object>>();
 
     public SMB2Client() : this(DefaultResponseTimeoutInMilliseconds)
@@ -136,7 +139,7 @@ public class SMB2Client : ISMBClient
                 sessionRequest.CallingName = NetBiosUtils.GetMSNetBiosName(Environment.MachineName, NetBiosSuffix.WorkstationService);
                 TrySendPacket(m_clientSocket, sessionRequest);
 
-                SessionPacket sessionResponsePacket = WaitForSessionResponsePacket();
+                SessionPacket? sessionResponsePacket = WaitForSessionResponsePacket();
                 if (!(sessionResponsePacket is PositiveSessionResponsePacket))
                 {
                     m_clientSocket.Disconnect(false);
@@ -145,7 +148,7 @@ public class SMB2Client : ISMBClient
                         return false;
                     }
 
-                    string serverName = GetNetBiosServerName(serverAddress);
+                    string? serverName = GetNetBiosServerName(serverAddress);
                     if (serverName == null)
                     {
                         return false;
@@ -175,12 +178,36 @@ public class SMB2Client : ISMBClient
         return m_isConnected;
     }
 
-    protected virtual string GetNetBiosServerName(IPAddress serverAddress)
+    protected virtual string? GetNetBiosServerName(IPAddress serverAddress)
     {
         NameServiceClient nameServiceClient = new NameServiceClient(serverAddress);
         return nameServiceClient.GetServerName();
     }
 
+    private string ServerName
+    {
+        get
+        {
+            return m_serverName ?? throw new InvalidOperationException("A connection must be successfully established first");
+        }
+    }
+
+    private Socket ClientSocket
+    {
+        get
+        {
+            return m_clientSocket ?? throw new InvalidOperationException("A connection must be successfully established first");
+        }
+    }
+
+    private ConnectionState ClientConnectionState
+    {
+        get
+        {
+            return m_connectionState ?? throw new InvalidOperationException("A connection must be successfully established first");
+        }
+    }
+    [MemberNotNullWhen(true, nameof(m_clientSocket), nameof(m_connectionState))]
     private bool ConnectSocket(IPAddress serverAddress, int port)
     {
         m_clientSocket = new Socket(serverAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -204,11 +231,11 @@ public class SMB2Client : ISMBClient
     {
         if (m_isConnected)
         {
-            lock (m_connectionState.ReceiveBuffer)
+            lock (ClientConnectionState.ReceiveBuffer)
             {
-                m_clientSocket.Disconnect(false);
-                m_clientSocket.Close();
-                m_connectionState.ReceiveBuffer.Dispose();
+                ClientSocket.Disconnect(false);
+                ClientSocket.Close();
+                ClientConnectionState.ReceiveBuffer.Dispose();
             }
             m_isConnected = false;
             m_messageID = 0;
@@ -237,7 +264,7 @@ public class SMB2Client : ISMBClient
         }
 
         TrySendCommand(request);
-        NegotiateResponse response = WaitForCommand(request.MessageID) as NegotiateResponse;
+        NegotiateResponse? response = WaitForCommand(request.MessageID) as NegotiateResponse;
         if (response != null && response.Header.Status == NTStatus.STATUS_SUCCESS)
         {
             m_dialect = response.DialectRevision;
@@ -261,7 +288,7 @@ public class SMB2Client : ISMBClient
 
     public NTStatus Login(string domainName, string userName, string password, AuthenticationMethod authenticationMethod)
     {
-        string spn = CreateSpn(m_serverName);
+        string spn = CreateSpn(ServerName);
         NTLMAuthenticationClient authenticationClient = new NTLMAuthenticationClient(domainName, userName, password, spn, authenticationMethod);
         return Login(authenticationClient);
     }
@@ -273,7 +300,8 @@ public class SMB2Client : ISMBClient
             throw new InvalidOperationException("A connection must be successfully established before attempting login");
         }
 
-        byte[] negotiateMessage = authenticationClient.InitializeSecurityContext(m_securityBlob);
+        // NegotiateDialect set the security blob before the connection was marked as established
+        byte[]? negotiateMessage = authenticationClient.InitializeSecurityContext(m_securityBlob!);
         if (negotiateMessage == null)
         {
             return NTStatus.SEC_E_INVALID_TOKEN;
@@ -283,10 +311,10 @@ public class SMB2Client : ISMBClient
         request.SecurityMode = SecurityMode.SigningEnabled;
         request.SecurityBuffer = negotiateMessage;
         TrySendCommand(request);
-        SMB2Command response = WaitForCommand(request.MessageID);
+        SMB2Command? response = WaitForCommand(request.MessageID);
         while (response is SessionSetupResponse sessionSetupResponse && response.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)
         {
-            byte[] authenticateMessage = authenticationClient.InitializeSecurityContext(sessionSetupResponse.SecurityBuffer);
+            byte[]? authenticateMessage = authenticationClient.InitializeSecurityContext(sessionSetupResponse.SecurityBuffer);
             if (authenticateMessage == null)
             {
                 return NTStatus.SEC_E_INVALID_TOKEN;
@@ -349,7 +377,7 @@ public class SMB2Client : ISMBClient
         LogoffRequest request = new LogoffRequest();
         TrySendCommand(request);
 
-        SMB2Command response = WaitForCommand(request.MessageID);
+        SMB2Command? response = WaitForCommand(request.MessageID);
         if (response != null)
         {
             m_isLoggedIn = (response.Header.Status != NTStatus.STATUS_SUCCESS);
@@ -386,7 +414,7 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    public List<string> ListShares(out NTStatus status)
+    public List<string>? ListShares(out NTStatus status)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
@@ -394,18 +422,18 @@ public class SMB2Client : ISMBClient
         }
 
         // IPC$ is never a DFS namespace, so there is nothing to resolve.
-        ISMBFileStore namedPipeShare = TreeConnect("IPC$", false, out status);
+        ISMBFileStore? namedPipeShare = TreeConnect("IPC$", false, out status);
         if (namedPipeShare == null)
         {
             return null;
         }
 
-        List<string> shares = ServerServiceHelper.ListShares(namedPipeShare, m_serverName, Cloudless.SMB.Services.ShareType.DiskDrive, out status);
+        List<string>? shares = ServerServiceHelper.ListShares(namedPipeShare, ServerName, Cloudless.SMB.Services.ShareType.DiskDrive, out status);
         namedPipeShare.Disconnect();
         return shares;
     }
 
-    public ISMBFileStore TreeConnect(string shareName, out NTStatus status)
+    public ISMBFileStore? TreeConnect(string shareName, out NTStatus status)
     {
         return TreeConnect(shareName, m_resolveDfsNamespace, out status);
     }
@@ -415,7 +443,7 @@ public class SMB2Client : ISMBClient
     /// server it names. Suppressed while already resolving one, so a referral cannot chain
     /// indefinitely.
     /// </param>
-    internal ISMBFileStore TreeConnect(string shareName, bool resolveDfsNamespace, out NTStatus status)
+    internal ISMBFileStore? TreeConnect(string shareName, bool resolveDfsNamespace, out NTStatus status)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
@@ -427,7 +455,7 @@ public class SMB2Client : ISMBClient
             // [MS-DFSC] The share may name a DFS namespace rather than a share on this host.
             // Anything short of a referral naming another server returns null and leaves the
             // direct tree connect below to answer, as it did before any of this was attempted.
-            ISMBFileStore namespaceStore = DfsNamespaceResolver.TryResolveNamespace(this, m_serverName, shareName, out status);
+            ISMBFileStore? namespaceStore = DfsNamespaceResolver.TryResolveNamespace(this, ServerName, shareName, out status);
             if (namespaceStore != null)
             {
                 return namespaceStore;
@@ -438,7 +466,7 @@ public class SMB2Client : ISMBClient
         TreeConnectRequest request = new TreeConnectRequest();
         request.Path = sharePath;
         TrySendCommand(request);
-        SMB2Command response = WaitForCommand(request.MessageID);
+        SMB2Command? response = WaitForCommand(request.MessageID);
         if (response != null)
         {
             status = response.Header.Status;
@@ -449,7 +477,7 @@ public class SMB2Client : ISMBClient
                 if ((treeConnectResponse.ShareFlags & ShareFlags.DfsRoot) > 0)
                 {
                     // [MS-DFSC] The share is a DFS namespace root; wrap the file store so that DFS referrals are followed transparently.
-                    return new SMB2DfsFileStore(this, m_serverName, shareName, fileStore);
+                    return new SMB2DfsFileStore(this, ServerName, shareName, fileStore);
                 }
                 return fileStore;
             }
@@ -465,7 +493,7 @@ public class SMB2Client : ISMBClient
     {
         EchoRequest request = new EchoRequest();
         TrySendCommand(request);
-        SMB2Command response = WaitForCommand(request.MessageID);
+        SMB2Command? response = WaitForCommand(request.MessageID);
         if (response != null)
         {
             return response.Header.Status;
@@ -478,7 +506,7 @@ public class SMB2Client : ISMBClient
 
     private void OnClientSocketReceive(IAsyncResult ar)
     {
-        ConnectionState state = (ConnectionState)ar.AsyncState;
+        ConnectionState state = (ConnectionState)ar.AsyncState!;
         Socket clientSocket = state.ClientSocket;
 
         lock (state.ReceiveBuffer)
@@ -548,7 +576,7 @@ public class SMB2Client : ISMBClient
         NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
         while (receiveBuffer.HasCompletePacket())
         {
-            SessionPacket packet = null;
+            SessionPacket? packet = null;
             try
             {
                 packet = receiveBuffer.DequeuePacket();
@@ -576,9 +604,26 @@ public class SMB2Client : ISMBClient
             bool isEncrypted = m_dialect >= SMB2Dialect.SMB300 && SMB2TransformHeader.IsTransformHeader(packet.Trailer, 0);
             if (isEncrypted)
             {
-                SMB2TransformHeader transformHeader = new SMB2TransformHeader(packet.Trailer, 0);
-                byte[] encryptedMessage = ByteReader.ReadBytes(packet.Trailer, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
-                messageBytes = SMB2Cryptography.DecryptMessage(m_decryptionKey, transformHeader, encryptedMessage);
+                try
+                {
+                    if (m_decryptionKey == null)
+                    {
+                        // Keys exist only once a session is set up, so nothing sent before that can be encrypted
+                        throw new System.Security.Cryptography.CryptographicException("Encrypted message received before the session was set up");
+                    }
+                    SMB2TransformHeader transformHeader = new SMB2TransformHeader(packet.Trailer, 0);
+                    byte[] encryptedMessage = ByteReader.ReadBytes(packet.Trailer, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
+                    messageBytes = SMB2Cryptography.DecryptMessage(m_decryptionKey, transformHeader, encryptedMessage);
+                }
+                catch (Exception ex)
+                {
+                    // Before, this threw on the socket's receive thread, which ended the whole process
+                    Log("Invalid encrypted SMB2 response: " + ex.Message);
+                    state.ClientSocket.Close();
+                    m_isConnected = false;
+                    state.ReceiveBuffer.Dispose();
+                    return;
+                }
             }
             else
             {
@@ -634,7 +679,7 @@ public class SMB2Client : ISMBClient
                 bool shouldBeSigned = m_isLoggedIn && m_signingRequired && !isEncrypted && !isInterimResponse;
 
                 // [MS-SMB2] 3.2.5.1.3 If signature verification fails, the client MUST discard the received message. The client MAY also choose to disconnect the connection
-                if (shouldBeSigned && !SMB2Cryptography.VerifySignature(messageBytes, m_dialect, m_signingKey))
+                if (shouldBeSigned && !SMB2Cryptography.VerifySignature(messageBytes, m_dialect, m_signingKey!))
                 {
                     Log("Invalid SMB2 response signature");
                     return;
@@ -670,22 +715,22 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    internal SMB2Command WaitForCommand(ulong messageID)
+    internal SMB2Command? WaitForCommand(ulong messageID)
     {
         return WaitForCommand(messageID, out bool _);
     }
 
-    internal SMB2Command WaitForCommand(ulong messageID, out bool connectionTerminated)
+    internal SMB2Command? WaitForCommand(ulong messageID, out bool connectionTerminated)
     {
         return WaitForCommand(messageID, false, out connectionTerminated);
     }
 
-    internal SMB2Command WaitForCommand(ulong messageID, bool returnInterimResponse, out bool connectionTerminated)
+    internal SMB2Command? WaitForCommand(ulong messageID, bool returnInterimResponse, out bool connectionTerminated)
     {
         connectionTerminated = false;
         Stopwatch stopwatch = new Stopwatch();
         stopwatch.Start();
-        while (stopwatch.ElapsedMilliseconds < m_responseTimeoutInMilliseconds && !(connectionTerminated = !m_clientSocket.Connected))
+        while (stopwatch.ElapsedMilliseconds < m_responseTimeoutInMilliseconds && !(connectionTerminated = !ClientSocket.Connected))
         {
             lock (m_incomingQueueLock)
             {
@@ -710,7 +755,7 @@ public class SMB2Client : ISMBClient
         return null;
     }
 
-    internal SessionPacket WaitForSessionResponsePacket()
+    internal SessionPacket? WaitForSessionResponsePacket()
     {
         Stopwatch stopwatch = new Stopwatch();
         stopwatch.Start();
@@ -815,18 +860,19 @@ public class SMB2Client : ISMBClient
         // [MS-SMB2] If the client encrypts the message [..] then the client MUST set the Signature field of the SMB2 header to zero
         if (m_signingRequired && !encryptData)
         {
-            request.Header.IsSigned = (m_sessionID != 0 && ((request.CommandName == SMB2CommandName.TreeConnect || request.Header.TreeID != 0) ||
+            // There is no signing key until the session is set up (a logoff after a failed login has none)
+            request.Header.IsSigned = (m_signingKey != null && m_sessionID != 0 && ((request.CommandName == SMB2CommandName.TreeConnect || request.Header.TreeID != 0) ||
                                                             (m_dialect >= SMB2Dialect.SMB300 && request.CommandName == SMB2CommandName.Logoff)));
             if (request.Header.IsSigned)
             {
                 request.Header.Signature = new byte[16]; // Request could be reused
                 byte[] buffer = request.GetBytes();
-                byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey, m_dialect, buffer, 0, buffer.Length);
+                byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey!, m_dialect, buffer, 0, buffer.Length);
                 // [MS-SMB2] The first 16 bytes of the hash MUST be copied into the 16-byte signature field of the SMB2 Header.
                 request.Header.Signature = ByteReader.ReadBytes(signature, 0, 16);
             }
         }
-        TrySendCommand(m_clientSocket, request, encryptData ? m_encryptionKey : null);
+        TrySendCommand(ClientSocket, request, encryptData ? m_encryptionKey : null);
         // For NegotiateRequest it is possible that at this point the response was
         // already received and m_connectionSupportsMultiCredit is set to true.
         if (!m_connectionSupportsMultiCredit || request is NegotiateRequest)
@@ -897,7 +943,7 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    private void TrySendCommand(Socket socket, SMB2Command request, byte[] encryptionKey)
+    private void TrySendCommand(Socket socket, SMB2Command request, byte[]? encryptionKey)
     {
         SessionMessagePacket packet = new SessionMessagePacket();
         if (encryptionKey != null)
@@ -942,7 +988,7 @@ public class SMB2Client : ISMBClient
     /// Connects to a DFS referral target server and logs in by reusing this client's authentication client,
     /// rebinding its security context to the target server (see IAuthenticationClient.ResetSecurityContext).
     /// </summary>
-    internal SMB2Client ConnectAndLoginToDfsTarget(string serverName)
+    internal SMB2Client? ConnectAndLoginToDfsTarget(string serverName)
     {
         if (m_authenticationClient == null)
         {

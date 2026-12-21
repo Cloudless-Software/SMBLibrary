@@ -9,11 +9,13 @@
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class NamedPipeHelper
 {
-    public static NTStatus BindPipe(INTFileStore namedPipeShare, string pipeName, Guid interfaceGuid, uint interfaceVersion, out object pipeHandle, out int maxTransmitFragmentSize)
+    public static NTStatus BindPipe(INTFileStore namedPipeShare, string pipeName, Guid interfaceGuid, uint interfaceVersion, out object? pipeHandle, out int maxTransmitFragmentSize)
     {
         maxTransmitFragmentSize = 0;
         FileStatus fileStatus;
@@ -37,13 +39,13 @@ public class NamedPipeHelper
         bindPDU.ContextList.Add(serviceContext);
 
         byte[] input = bindPDU.GetBytes();
-        byte[] output;
-        status = namedPipeShare.DeviceIOControl(pipeHandle, (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE, input, out output, 4096);
+        byte[]? output;
+        status = namedPipeShare.DeviceIOControl(pipeHandle!, (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE, input, out output, 4096);
         if (status != NTStatus.STATUS_SUCCESS)
         {
             return status;
         }
-        BindAckPDU bindAckPDU = RPCPDU.GetPDU(output, 0) as BindAckPDU;
+        BindAckPDU? bindAckPDU = RPCPDU.GetPDU(output!, 0) as BindAckPDU;
         if (bindAckPDU == null)
         {
             return NTStatus.STATUS_NOT_SUPPORTED;

@@ -10,6 +10,8 @@ using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.NetBios;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class NameServiceClient
@@ -23,7 +25,7 @@ public class NameServiceClient
         m_serverAddress = serverAddress;
     }
 
-    public string GetServerName()
+    public string? GetServerName()
     {
         NodeStatusRequest request = new NodeStatusRequest();
         request.Header.QDCount = 1;

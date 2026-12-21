@@ -138,7 +138,32 @@ changed as follows:
   referral strings and `NDRUnicodeString.Value` start as empty values instead of null.
 - `BindNakPDU.GetBytes` writes the supported versions only when there are some, which matches its `Length`.
 - New tests in `RPCTests` (3: server and workstation info round trips, NDR null pointer round trip).
-- New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
+- Client fixes:
+  - `SMB2Client` closes the connection when the server sends an encrypted message that cannot be decrypted, or
+    one sent before the session was set up. Before, this threw on the socket's receive thread, which ended the
+    whole process.
+  - `SMB1FileStore` and `SMB2FileStore` return STATUS_INVALID_SMB when the server answers with success but not
+    with the expected reply. Before, they returned STATUS_SUCCESS with no handle, data or information.
+  - `NTLMAuthenticationClient` answers SEC_E_INVALID_TOKEN (through `InitializeSecurityContext` returning null)
+    when the server's SPNEGO token has no NTLM challenge or no mechanism list. Before, login threw.
+  - `ServerServiceHelper.ListShares` returns STATUS_NOT_SUPPORTED when a share in the reply has no name.
+    Before, it threw.
+  - `SMB2Client` signs only once it has a signing key, so a logoff after a failed login no longer throws.
+  - Calling `Login`, `Disconnect` or a request before `Connect` throws `InvalidOperationException` instead
+    of `NullReferenceException`.
+  - `DeviceIOControl` on the client file stores throws `ArgumentNullException` for a null handle. Before, it
+    threw `NullReferenceException`. FSCTL_DFS_GET_REFERRALS and FSCTL_PIPE_WAIT use the all-ones FileId.
+- Nullable reference checks are on for every file in `Client`, which completes the library.
+  - `ISMBClient.TreeConnect` and `ListShares` return null on failure, and are now marked nullable.
+  - `IAuthenticationClient.InitializeSecurityContext` returns null for an invalid security blob, and is
+    now marked nullable. `GetSessionKey` throws `InvalidOperationException` before authentication has
+    produced a key.
+  - `INTFileStore.CreateFile` takes a nullable security context (clients pass none). The client file
+    stores match the `INTFileStore` out-value annotations.
+  - `NamedPipeHelper.BindPipe`, `DfsReferralHelper.GetDfsReferral` and `DfsPath.ShareName` are nullable
+    where they can be empty.
+- New tests: `SMB2ClientResponseTests` (2 tests against a scripted server: an encrypted message before
+  session setup, and a success reply to CREATE without a create response).- New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
   the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).

@@ -7,6 +7,7 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -16,6 +17,8 @@ using Cloudless.SMB.NetBios;
 using Cloudless.SMB.Services;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
+
+#nullable enable
 
 namespace Cloudless.SMB.Client;
 
@@ -33,8 +36,8 @@ public class SMB1Client : ISMBClient
     private SMBTransportType m_transport;
     private bool m_isConnected;
     private bool m_isLoggedIn;
-    private Socket m_clientSocket;
-    private ConnectionState m_connectionState;
+    private Socket? m_clientSocket;
+    private ConnectionState? m_connectionState;
     private bool m_forceExtendedSecurity;
     private bool m_unicode;
     private bool m_largeFiles;
@@ -49,13 +52,13 @@ public class SMB1Client : ISMBClient
     private List<SMB1Message> m_incomingQueue = new List<SMB1Message>();
     private EventWaitHandle m_incomingQueueEventHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
 
-    private SessionPacket m_sessionResponsePacket;
+    private SessionPacket? m_sessionResponsePacket;
     private EventWaitHandle m_sessionResponseEventHandle = new EventWaitHandle(false, EventResetMode.AutoReset);
 
     private ushort m_userID;
-    private byte[] m_serverChallenge;
-    private byte[] m_securityBlob;
-    private byte[] m_sessionKey;
+    private byte[]? m_serverChallenge;
+    private byte[]? m_securityBlob;
+    private byte[]? m_sessionKey;
 
     public SMB1Client() : this(DefaultResponseTimeoutInMilliseconds)
     {
@@ -106,7 +109,7 @@ public class SMB1Client : ISMBClient
                 sessionRequest.CallingName = NetBiosUtils.GetMSNetBiosName(Environment.MachineName, NetBiosSuffix.WorkstationService);
                 TrySendPacket(m_clientSocket, sessionRequest);
 
-                SessionPacket sessionResponsePacket = WaitForSessionResponsePacket();
+                SessionPacket? sessionResponsePacket = WaitForSessionResponsePacket();
                 if (!(sessionResponsePacket is PositiveSessionResponsePacket))
                 {
                     m_clientSocket.Disconnect(false);
@@ -115,7 +118,7 @@ public class SMB1Client : ISMBClient
                         return false;
                     }
 
-                    string serverName = GetNetBiosServerName(serverAddress);
+                    string? serverName = GetNetBiosServerName(serverAddress);
                     if (serverName == null)
                     {
                         return false;
@@ -145,12 +148,28 @@ public class SMB1Client : ISMBClient
         return m_isConnected;
     }
 
-    protected virtual string GetNetBiosServerName(IPAddress serverAddress)
+    protected virtual string? GetNetBiosServerName(IPAddress serverAddress)
     {
         NameServiceClient nameServiceClient = new NameServiceClient(serverAddress);
         return nameServiceClient.GetServerName();
     }
 
+    private Socket ClientSocket
+    {
+        get
+        {
+            return m_clientSocket ?? throw new InvalidOperationException("A connection must be successfully established first");
+        }
+    }
+
+    private ConnectionState ClientConnectionState
+    {
+        get
+        {
+            return m_connectionState ?? throw new InvalidOperationException("A connection must be successfully established first");
+        }
+    }
+    [MemberNotNullWhen(true, nameof(m_clientSocket), nameof(m_connectionState))]
     private bool ConnectSocket(IPAddress serverAddress, int port)
     {
         m_clientSocket = new Socket(serverAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
@@ -174,11 +193,11 @@ public class SMB1Client : ISMBClient
     {
         if (m_isConnected)
         {
-            lock (m_connectionState.ReceiveBuffer)
+            lock (ClientConnectionState.ReceiveBuffer)
             {
-                m_clientSocket.Disconnect(false);
-                m_clientSocket.Close();
-                m_connectionState.ReceiveBuffer.Dispose();
+                ClientSocket.Disconnect(false);
+                ClientSocket.Close();
+                ClientConnectionState.ReceiveBuffer.Dispose();
             }
             m_isConnected = false;
             m_userID = 0;
@@ -191,7 +210,7 @@ public class SMB1Client : ISMBClient
         request.Dialects.Add(NTLanManagerDialect);
 
         TrySendMessage(request);
-        SMB1Message reply = WaitForMessage(CommandName.SMB_COM_NEGOTIATE);
+        SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_NEGOTIATE);
         if (reply == null)
         {
             return false;
@@ -271,7 +290,7 @@ public class SMB1Client : ISMBClient
             request.PrimaryDomain = domainName;
             byte[] clientChallenge = new byte[8];
             new Random().NextBytes(clientChallenge);
-            byte[] proofStr = null;
+            byte[]? proofStr = null;
             // NTLM v2 (NTLM v1 is not supported)
             // Note: NTLMv2 over non-extended security session setup is not supported under Windows Vista and later which will return STATUS_INVALID_PARAMETER.
             // https://msdn.microsoft.com/en-us/library/ee441701.aspx
@@ -284,7 +303,7 @@ public class SMB1Client : ISMBClient
 
             TrySendMessage(request);
 
-            SMB1Message reply = WaitForMessage(CommandName.SMB_COM_SESSION_SETUP_ANDX);
+            SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_SESSION_SETUP_ANDX);
             if (reply != null)
             {
                 m_isLoggedIn = (reply.Header.Status == NTStatus.STATUS_SUCCESS);
@@ -301,7 +320,8 @@ public class SMB1Client : ISMBClient
         else // m_securityBlob != null
         {
             NTLMAuthenticationClient authenticationClient = new NTLMAuthenticationClient(domainName, userName, password, null, authenticationMethod);
-            byte[] negotiateMessage = authenticationClient.InitializeSecurityContext(m_securityBlob);
+            // NegotiateDialect set the security blob when it set no server challenge
+            byte[]? negotiateMessage = authenticationClient.InitializeSecurityContext(m_securityBlob!);
             if (negotiateMessage == null)
             {
                 return NTStatus.SEC_E_INVALID_TOKEN;
@@ -314,11 +334,11 @@ public class SMB1Client : ISMBClient
             request.SecurityBlob = negotiateMessage;
             TrySendMessage(request);
             
-            SMB1Message reply = WaitForMessage(CommandName.SMB_COM_SESSION_SETUP_ANDX);
+            SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_SESSION_SETUP_ANDX);
             while (reply != null && reply.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED && reply.Commands[0] is SessionSetupAndXResponseExtended)
             {
                 SessionSetupAndXResponseExtended response = (SessionSetupAndXResponseExtended)reply.Commands[0];
-                byte[] authenticateMessage = authenticationClient.InitializeSecurityContext(response.SecurityBlob);
+                byte[]? authenticateMessage = authenticationClient.InitializeSecurityContext(response.SecurityBlob);
                 if (authenticateMessage == null)
                 {
                     return NTStatus.SEC_E_INVALID_TOKEN;
@@ -365,7 +385,7 @@ public class SMB1Client : ISMBClient
         LogoffAndXRequest request = new LogoffAndXRequest();
         TrySendMessage(request);
 
-        SMB1Message reply = WaitForMessage(CommandName.SMB_COM_LOGOFF_ANDX);
+        SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_LOGOFF_ANDX);
         if (reply != null)
         {
             m_isLoggedIn = (reply.Header.Status != NTStatus.STATUS_SUCCESS);
@@ -374,30 +394,30 @@ public class SMB1Client : ISMBClient
         return NTStatus.STATUS_INVALID_SMB;
     }
 
-    public List<string> ListShares(out NTStatus status)
+    public List<string>? ListShares(out NTStatus status)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
             throw new InvalidOperationException("A login session must be successfully established before retrieving share list");
         }
 
-        SMB1FileStore namedPipeShare = TreeConnect("IPC$", ServiceName.NamedPipe, out status);
+        SMB1FileStore? namedPipeShare = TreeConnect("IPC$", ServiceName.NamedPipe, out status);
         if (namedPipeShare == null)
         {
             return null;
         }
 
-        List<string> shares = ServerServiceHelper.ListShares(namedPipeShare, ShareType.DiskDrive, out status);
+        List<string>? shares = ServerServiceHelper.ListShares(namedPipeShare, ShareType.DiskDrive, out status);
         namedPipeShare.Disconnect();
         return shares;
     }
 
-    public ISMBFileStore TreeConnect(string shareName, out NTStatus status)
+    public ISMBFileStore? TreeConnect(string shareName, out NTStatus status)
     {
         return TreeConnect(shareName, ServiceName.AnyType, out status);
     }
 
-    public SMB1FileStore TreeConnect(string shareName, ServiceName serviceName, out NTStatus status)
+    public SMB1FileStore? TreeConnect(string shareName, ServiceName serviceName, out NTStatus status)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
@@ -408,7 +428,7 @@ public class SMB1Client : ISMBClient
         request.Path = shareName;
         request.Service = serviceName;
         TrySendMessage(request);
-        SMB1Message reply = WaitForMessage(CommandName.SMB_COM_TREE_CONNECT_ANDX);
+        SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_TREE_CONNECT_ANDX);
         if (reply != null)
         {
             status = reply.Header.Status;
@@ -430,7 +450,7 @@ public class SMB1Client : ISMBClient
         EchoRequest request = new EchoRequest();
         request.EchoCount = 1;
         TrySendMessage(request);
-        SMB1Message reply = WaitForMessage(CommandName.SMB_COM_ECHO);
+        SMB1Message? reply = WaitForMessage(CommandName.SMB_COM_ECHO);
         if (reply != null)
         {
             return reply.Header.Status;
@@ -443,7 +463,7 @@ public class SMB1Client : ISMBClient
 
     private void OnClientSocketReceive(IAsyncResult ar)
     {
-        ConnectionState state = (ConnectionState)ar.AsyncState;
+        ConnectionState state = (ConnectionState)ar.AsyncState!;
         Socket clientSocket = state.ClientSocket;
 
         lock (state.ReceiveBuffer)
@@ -513,7 +533,7 @@ public class SMB1Client : ISMBClient
         NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
         while (receiveBuffer.HasCompletePacket())
         {
-            SessionPacket packet = null;
+            SessionPacket? packet = null;
             try
             {
                 packet = receiveBuffer.DequeuePacket();
@@ -581,17 +601,17 @@ public class SMB1Client : ISMBClient
         }
     }
 
-    internal SMB1Message WaitForMessage(CommandName commandName)
+    internal SMB1Message? WaitForMessage(CommandName commandName)
     {
         return WaitForMessage(commandName, out bool _);
     }
 
-    internal SMB1Message WaitForMessage(CommandName commandName, out bool connectionTerminated)
+    internal SMB1Message? WaitForMessage(CommandName commandName, out bool connectionTerminated)
     {
         connectionTerminated = false;
         Stopwatch stopwatch = new Stopwatch();
         stopwatch.Start();
-        while (stopwatch.ElapsedMilliseconds < m_responseTimeoutInMilliseconds && !(connectionTerminated = !m_clientSocket.Connected))
+        while (stopwatch.ElapsedMilliseconds < m_responseTimeoutInMilliseconds && !(connectionTerminated = !ClientSocket.Connected))
         {
             lock (m_incomingQueueLock)
             {
@@ -611,7 +631,7 @@ public class SMB1Client : ISMBClient
         return null;
     }
 
-    internal SessionPacket WaitForSessionResponsePacket()
+    internal SessionPacket? WaitForSessionResponsePacket()
     {
         Stopwatch stopwatch = new Stopwatch();
         stopwatch.Start();
@@ -649,7 +669,7 @@ public class SMB1Client : ISMBClient
         message.Header.UID = m_userID;
         message.Header.TID = treeID;
         message.Commands.Add(request);
-        TrySendMessage(m_clientSocket, message);
+        TrySendMessage(ClientSocket, message);
     }
 
     public bool Unicode

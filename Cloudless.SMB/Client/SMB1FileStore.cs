@@ -9,6 +9,8 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client;
 
 public class SMB1FileStore : ISMBFileStore
@@ -24,7 +26,7 @@ public class SMB1FileStore : ISMBFileStore
         m_treeID = treeID;
     }
 
-    public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext)
     {
         handle = null;
         fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
@@ -38,19 +40,19 @@ public class SMB1FileStore : ISMBFileStore
         request.ImpersonationLevel = ImpersonationLevel.Impersonation;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_CREATE_ANDX, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_CREATE_ANDX, out bool connectionTerminated);
         if (reply != null)
         {
-            if (reply.Commands[0] is NTCreateAndXResponse)
+            if (reply.Commands[0] is NTCreateAndXResponse response)
             {
-                NTCreateAndXResponse response = reply.Commands[0] as NTCreateAndXResponse;
                 handle = response.FID;
                 fileStatus = ToFileStatus(response.CreateDisposition);
                 return reply.Header.Status;
             }
             else if (reply.Commands[0] is ErrorResponse)
             {
-                return reply.Header.Status;
+                // A success reply without the create response carries no file handle
+                return reply.Header.Status == NTStatus.STATUS_SUCCESS ? NTStatus.STATUS_INVALID_SMB : reply.Header.Status;
             }
         }
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
@@ -61,7 +63,7 @@ public class SMB1FileStore : ISMBFileStore
         CloseRequest request = new CloseRequest();
         request.FID = (ushort)handle;
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_CLOSE, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_CLOSE, out bool connectionTerminated);
         if (reply != null)
         {
             return reply.Header.Status;
@@ -69,7 +71,7 @@ public class SMB1FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
     {
         data = null;
         ReadAndXRequest request = new ReadAndXRequest();
@@ -78,12 +80,17 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxCountLarge = (uint)maxCount;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_READ_ANDX, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_READ_ANDX, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is ReadAndXResponse)
             {
                 data = ((ReadAndXResponse)reply.Commands[0]).Data;
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -99,12 +106,17 @@ public class SMB1FileStore : ISMBFileStore
         request.Data = data;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_WRITE_ANDX, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_WRITE_ANDX, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is WriteAndXResponse)
             {
                 numberOfBytesWritten = (int)((WriteAndXResponse)reply.Commands[0]).Count;
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -126,12 +138,12 @@ public class SMB1FileStore : ISMBFileStore
         throw new NotImplementedException();
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
     {
         throw new NotImplementedException();
     }
 
-    public NTStatus QueryDirectory(out List<FindInformation> result, string fileName, FindInformationLevel informationLevel)
+    public NTStatus QueryDirectory(out List<FindInformation>? result, string fileName, FindInformationLevel informationLevel)
     {
         result = null;
         int maxOutputLength = 4096;
@@ -152,7 +164,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (ushort)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
@@ -201,12 +213,17 @@ public class SMB1FileStore : ISMBFileStore
                     }
                 }
             }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
+            }
             return reply.Header.Status;
         }
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
     {
         result = null;
         if (m_client.InfoLevelPassthrough)
@@ -226,7 +243,7 @@ public class SMB1FileStore : ISMBFileStore
             request.MaxDataCount = (ushort)maxOutputLength;
 
             TrySendMessage(request);
-            SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+            SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
             if (reply != null)
             {
                 if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
@@ -244,6 +261,11 @@ public class SMB1FileStore : ISMBFileStore
                         result = subcommandResponse.GetFileInformation(informationClass);
                     }
                 }
+                else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+                {
+                    // A success reply of another type carries none of the results
+                    return NTStatus.STATUS_INVALID_SMB;
+                }
                 return reply.Header.Status;
             }
             return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
@@ -251,17 +273,17 @@ public class SMB1FileStore : ISMBFileStore
         else
         {
             QueryInformationLevel informationLevel = QueryInformationHelper.ToFileInformationLevel(informationClass);
-            QueryInformation queryInformation;
+            QueryInformation? queryInformation;
             NTStatus status = GetFileInformation(out queryInformation, handle, informationLevel);
             if (status == NTStatus.STATUS_SUCCESS)
             {
-                result = QueryInformationHelper.ToFileInformation(queryInformation);
+                result = QueryInformationHelper.ToFileInformation(queryInformation!);
             }
             return status;
         }
     }
 
-    public NTStatus GetFileInformation(out QueryInformation result, object handle, QueryInformationLevel informationLevel)
+    public NTStatus GetFileInformation(out QueryInformation? result, object handle, QueryInformationLevel informationLevel)
     {
         result = null;
         int maxOutputLength = 4096;
@@ -279,7 +301,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (ushort)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
@@ -287,6 +309,11 @@ public class SMB1FileStore : ISMBFileStore
                 Transaction2Response response = (Transaction2Response)reply.Commands[0];
                 Transaction2QueryFileInformationResponse subcommandResponse = new Transaction2QueryFileInformationResponse(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
                 result = subcommandResponse.GetQueryInformation(informationLevel);
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -321,7 +348,7 @@ public class SMB1FileStore : ISMBFileStore
 	            request.MaxDataCount = (ushort)maxOutputLength;
 	
 	            TrySendMessage(request);
-	            SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+	            SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
 	            if (reply != null)
 	            {
 	                return reply.Header.Status;
@@ -351,7 +378,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (ushort)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
         if (reply != null)
         {
             return reply.Header.Status;
@@ -359,7 +386,7 @@ public class SMB1FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
+    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
     {
         if (m_client.InfoLevelPassthrough)
         {
@@ -378,7 +405,7 @@ public class SMB1FileStore : ISMBFileStore
             request.MaxDataCount = (ushort)maxOutputLength;
 
             TrySendMessage(request);
-            SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+            SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
             if (reply != null)
             {
                 if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
@@ -386,6 +413,11 @@ public class SMB1FileStore : ISMBFileStore
                     Transaction2Response response = (Transaction2Response)reply.Commands[0];
                     Transaction2QueryFSInformationResponse subcommandResponse = new Transaction2QueryFSInformationResponse(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
                     result = subcommandResponse.GetFileSystemInformation(informationClass);
+                }
+                else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+                {
+                    // A success reply of another type carries none of the results
+                    return NTStatus.STATUS_INVALID_SMB;
                 }
                 return reply.Header.Status;
             }
@@ -397,7 +429,7 @@ public class SMB1FileStore : ISMBFileStore
         }
     }
 
-    public NTStatus GetFileSystemInformation(out QueryFSInformation result, QueryFSInformationLevel informationLevel)
+    public NTStatus GetFileSystemInformation(out QueryFSInformation? result, QueryFSInformationLevel informationLevel)
     {
         result = null;
         int maxOutputLength = 4096;
@@ -414,7 +446,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (ushort)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
@@ -422,6 +454,11 @@ public class SMB1FileStore : ISMBFileStore
                 Transaction2Response response = (Transaction2Response)reply.Commands[0];
                 Transaction2QueryFSInformationResponse subcommandResponse = new Transaction2QueryFSInformationResponse(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
                 result = subcommandResponse.GetQueryFSInformation(informationLevel, reply.Header.UnicodeFlag);
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -433,7 +470,7 @@ public class SMB1FileStore : ISMBFileStore
         throw new NotImplementedException();
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
+    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
     {
         result = null;
         int maxOutputLength = 4096;
@@ -452,7 +489,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (uint)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_TRANSACT, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_TRANSACT, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is NTTransactResponse)
@@ -460,6 +497,11 @@ public class SMB1FileStore : ISMBFileStore
                 NTTransactResponse response = (NTTransactResponse)reply.Commands[0];
                 NTTransactQuerySecurityDescriptorResponse subcommandResponse = new NTTransactQuerySecurityDescriptorResponse(response.TransParameters, response.TransData);
                 result = subcommandResponse.SecurityDescriptor;
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -471,7 +513,7 @@ public class SMB1FileStore : ISMBFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
     {
         throw new NotImplementedException();
     }
@@ -481,8 +523,13 @@ public class SMB1FileStore : ISMBFileStore
         throw new NotImplementedException();
     }
 
-    public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
+    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
     {
+        if (handle == null)
+        {
+            throw new ArgumentNullException(nameof(handle));
+        }
+
         if ((IoControlCode)ctlCode == IoControlCode.FSCTL_PIPE_TRANSCEIVE)
         {
             return FsCtlPipeTranscieve(handle, input, out output, maxOutputLength);
@@ -506,7 +553,7 @@ public class SMB1FileStore : ISMBFileStore
         request.MaxDataCount = (uint)maxOutputLength;
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_TRANSACT, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_NT_TRANSACT, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is NTTransactResponse)
@@ -515,12 +562,17 @@ public class SMB1FileStore : ISMBFileStore
                 NTTransactIOCTLResponse subcommandResponse = new NTTransactIOCTLResponse(response.Setup, response.TransData);
                 output = subcommandResponse.Data;
             }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
+            }
             return reply.Header.Status;
         }
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus FsCtlPipeTranscieve(object handle, byte[] input, out byte[] output, int maxOutputLength)
+    public NTStatus FsCtlPipeTranscieve(object handle, byte[] input, out byte[]? output, int maxOutputLength)
     {
         output = null;
         TransactionTransactNamedPipeRequest subcommand = new TransactionTransactNamedPipeRequest();
@@ -538,7 +590,7 @@ public class SMB1FileStore : ISMBFileStore
         request.Name = @"\PIPE\";
 
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION, out bool connectionTerminated);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION, out bool connectionTerminated);
         if (reply != null)
         {
             if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is TransactionResponse)
@@ -546,6 +598,11 @@ public class SMB1FileStore : ISMBFileStore
                 TransactionResponse response = (TransactionResponse)reply.Commands[0];
                 TransactionTransactNamedPipeResponse subcommandResponse = new TransactionTransactNamedPipeResponse(response.TransData);
                 output = subcommandResponse.ReadData;
+            }
+            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // A success reply of another type carries none of the results
+                return NTStatus.STATUS_INVALID_SMB;
             }
             return reply.Header.Status;
         }
@@ -556,7 +613,7 @@ public class SMB1FileStore : ISMBFileStore
     {
         TreeDisconnectRequest request = new TreeDisconnectRequest();
         TrySendMessage(request);
-        SMB1Message reply = m_client.WaitForMessage(CommandName.SMB_COM_TREE_DISCONNECT);
+        SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TREE_DISCONNECT);
         if (reply != null)
         {
             return reply.Header.Status;

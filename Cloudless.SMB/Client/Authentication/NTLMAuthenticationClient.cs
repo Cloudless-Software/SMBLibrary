@@ -10,6 +10,8 @@ using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Client.Authentication;
 
 public class NTLMAuthenticationClient : IAuthenticationClient
@@ -17,14 +19,14 @@ public class NTLMAuthenticationClient : IAuthenticationClient
     private string m_domainName;
     private string m_userName;
     private string m_password;
-    private string m_spn;
-    private byte[] m_sessionKey;
+    private string? m_spn;
+    private byte[]? m_sessionKey;
     private AuthenticationMethod m_authenticationMethod;
-    private byte[] m_negotiateMessageBytes;
+    private byte[]? m_negotiateMessageBytes;
 
     private bool m_isNegotiationMessageAcquired = false;
 
-    public NTLMAuthenticationClient(string domainName, string userName, string password, string spn, AuthenticationMethod authenticationMethod)
+    public NTLMAuthenticationClient(string domainName, string userName, string password, string? spn, AuthenticationMethod authenticationMethod)
     {
         m_domainName = domainName;
         m_userName = userName;
@@ -33,7 +35,7 @@ public class NTLMAuthenticationClient : IAuthenticationClient
         m_authenticationMethod = authenticationMethod;
     }
 
-    public byte[] InitializeSecurityContext(byte[] securityBlob)
+    public byte[]? InitializeSecurityContext(byte[] securityBlob)
     {
         if (!m_isNegotiationMessageAcquired)
         {
@@ -46,12 +48,12 @@ public class NTLMAuthenticationClient : IAuthenticationClient
         }
     }
 
-    protected virtual byte[] GetNegotiateMessage(byte[] securityBlob)
+    protected virtual byte[]? GetNegotiateMessage(byte[] securityBlob)
     {
         bool useGSSAPI = false;
         if (securityBlob.Length > 0)
         {
-            SimpleProtectedNegotiationTokenInit spnegoToken = null;
+            SimpleProtectedNegotiationTokenInit? spnegoToken = null;
             try
             {
                 spnegoToken = SimpleProtectedNegotiationToken.ReadToken(securityBlob, 0, true) as SimpleProtectedNegotiationTokenInit;
@@ -87,10 +89,10 @@ public class NTLMAuthenticationClient : IAuthenticationClient
         return NTLMAuthenticationHelper.GetNegotiateMessage(m_userName, m_password, m_authenticationMethod);
     }
 
-    protected virtual byte[] GetAuthenticateMessage(byte[] securityBlob)
+    protected virtual byte[]? GetAuthenticateMessage(byte[] securityBlob)
     {
         bool useGSSAPI = false;
-        SimpleProtectedNegotiationTokenResponse spnegoToken = null;
+        SimpleProtectedNegotiationTokenResponse? spnegoToken = null;
         try
         {
             spnegoToken = SimpleProtectedNegotiationToken.ReadToken(securityBlob, 0, false) as SimpleProtectedNegotiationTokenResponse;
@@ -99,9 +101,14 @@ public class NTLMAuthenticationClient : IAuthenticationClient
         {
         }
 
-        byte[] challengeMessageBytes;
+        byte[]? challengeMessageBytes;
         if (spnegoToken != null)
         {
+            // The response token is optional in SPNEGO, but without it there is no challenge to answer
+            if (spnegoToken.ResponseToken == null)
+            {
+                return null;
+            }
             challengeMessageBytes = spnegoToken.ResponseToken;
             useGSSAPI = true;
         }
@@ -110,14 +117,14 @@ public class NTLMAuthenticationClient : IAuthenticationClient
             challengeMessageBytes = securityBlob;
         }
 
-        byte[] authenticateMessageBytes = NTLMAuthenticationHelper.GetAuthenticateMessage(m_negotiateMessageBytes, challengeMessageBytes, m_domainName, m_userName, m_password, m_spn, m_authenticationMethod, out m_sessionKey);
+        byte[]? authenticateMessageBytes = NTLMAuthenticationHelper.GetAuthenticateMessage(m_negotiateMessageBytes!, challengeMessageBytes, m_domainName, m_userName, m_password, m_spn, m_authenticationMethod, out m_sessionKey);
         if (useGSSAPI && authenticateMessageBytes != null)
         {
             SimpleProtectedNegotiationTokenResponse outputToken = new SimpleProtectedNegotiationTokenResponse();
             outputToken.ResponseToken = authenticateMessageBytes;
             List<byte[]> mechanismTypeList = new List<byte[]>() { GSSProvider.NTLMSSPIdentifier };
             byte[] mechListBytes = SimpleProtectedNegotiationTokenInit.GetMechanismTypeListBytes(mechanismTypeList);
-            outputToken.MechanismListMIC = NTLMCryptography.ComputeMechListMIC(m_sessionKey, mechListBytes);
+            outputToken.MechanismListMIC = NTLMCryptography.ComputeMechListMIC(m_sessionKey!, mechListBytes);
             return outputToken.GetBytes();
         }
         else
@@ -128,6 +135,10 @@ public class NTLMAuthenticationClient : IAuthenticationClient
 
     public virtual byte[] GetSessionKey()
     {
+        if (m_sessionKey == null)
+        {
+            throw new InvalidOperationException("Authentication has not produced a session key");
+        }
         return m_sessionKey;
     }
 
@@ -141,6 +152,12 @@ public class NTLMAuthenticationClient : IAuthenticationClient
 
     private static bool ContainsMechanism(SimpleProtectedNegotiationTokenInit token, byte[] mechanismIdentifier)
     {
+        // The mechanism list is optional in SPNEGO, and a token without one offers no NTLM
+        if (token.MechanismTypeList == null)
+        {
+            return false;
+        }
+
         for (int index = 0; index < token.MechanismTypeList.Count; index++)
         {
             if (ByteUtils.AreByteArraysEqual(token.MechanismTypeList[index], mechanismIdentifier))
