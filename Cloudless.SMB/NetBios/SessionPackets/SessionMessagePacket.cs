@@ -34,4 +34,11 @@ public class SessionMessagePacket : SessionPacket
         WriteHeader(header);
         socket.Send(new ArraySegment<byte>[] { new ArraySegment<byte>(header), new ArraySegment<byte>(Trailer) });
     }
+
+    internal override async ValueTask SendAsync(Socket socket)
+    {
+        byte[] header = new byte[HeaderLength];
+        WriteHeader(header);
+        await socket.SendAsync(new ArraySegment<byte>[] { new ArraySegment<byte>(header), new ArraySegment<byte>(Trailer) }, SocketFlags.None).ConfigureAwait(false);
+    }
 }

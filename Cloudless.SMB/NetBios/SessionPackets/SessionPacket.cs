@@ -78,6 +78,15 @@ public abstract class SessionPacket
         socket.Send(GetBytes());
     }
 
+    /// <summary>
+    /// Sends the whole packet. A send is not cancelled once started, because the other side would lose its place
+    /// in the stream.
+    /// </summary>
+    internal virtual async ValueTask SendAsync(Socket socket)
+    {
+        await socket.SendAsync(GetBytes(), SocketFlags.None).ConfigureAwait(false);
+    }
+
     public virtual int Length
     {
         get

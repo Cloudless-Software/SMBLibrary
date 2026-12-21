@@ -149,7 +149,7 @@ public class SMB1Client : ISMBClient
     protected virtual string? GetNetBiosServerName(IPAddress serverAddress)
     {
         NameServiceClient nameServiceClient = new NameServiceClient(serverAddress);
-        return nameServiceClient.GetServerName();
+        return nameServiceClient.GetServerNameAsync(TimeSpan.FromMilliseconds(m_responseTimeoutInMilliseconds), CancellationToken.None).GetAwaiter().GetResult();
     }
 
     private Socket ClientSocket

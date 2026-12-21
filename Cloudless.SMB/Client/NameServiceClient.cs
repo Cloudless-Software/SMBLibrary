@@ -23,12 +23,21 @@ public class NameServiceClient
         m_serverAddress = serverAddress;
     }
 
-    public string? GetServerName()
+    /// <summary>
+    /// Asks the server's NetBIOS name service for the name of its file server service.
+    /// </summary>
+    /// <returns>The name, or null when the server has no file server service or does not answer in time.</returns>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public async Task<string?> GetServerNameAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         NodeStatusRequest request = new NodeStatusRequest();
         request.Header.QDCount = 1;
         request.Question.Name = "*".PadRight(16, '\0');
-        NodeStatusResponse response = SendNodeStatusRequest(request);
+        NodeStatusResponse? response = await SendNodeStatusRequestAsync(request, timeout, cancellationToken).ConfigureAwait(false);
+        if (response == null)
+        {
+            return null;
+        }
         foreach (KeyValuePair<string, NameFlags> entry in response.Names)
         {
             NetBiosSuffix suffix = NetBiosUtils.GetSuffixFromMSNetBiosName(entry.Key);
@@ -41,15 +50,25 @@ public class NameServiceClient
         return null;
     }
 
-    private NodeStatusResponse SendNodeStatusRequest(NodeStatusRequest request)
+    /// <returns>Null when no answer came in time. Before, the request waited for an answer forever.</returns>
+    private async Task<NodeStatusResponse?> SendNodeStatusRequestAsync(NodeStatusRequest request, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        UdpClient client = new UdpClient();
+        using UdpClient client = new UdpClient(m_serverAddress.AddressFamily);
         IPEndPoint serverEndPoint = new IPEndPoint(m_serverAddress, NetBiosNameServicePort);
         client.Connect(serverEndPoint);
 
         byte[] requestBytes = request.GetBytes();
-        client.Send(requestBytes, requestBytes.Length);
-        byte[] responseBytes = client.Receive(ref serverEndPoint);
-        return new NodeStatusResponse(responseBytes, 0);
+        await client.SendAsync(requestBytes, cancellationToken).ConfigureAwait(false);
+        using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        try
+        {
+            UdpReceiveResult result = await client.ReceiveAsync(timeoutSource.Token).ConfigureAwait(false);
+            return new NodeStatusResponse(result.Buffer, 0);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 }

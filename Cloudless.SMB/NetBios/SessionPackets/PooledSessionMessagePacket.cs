@@ -83,6 +83,23 @@ internal sealed class PooledSessionMessagePacket : SessionPacket
     }
 
     /// <summary>
+    /// Sends the header and the message in one call, then gives the buffer back to the pool, whether or not the send succeeded.
+    /// </summary>
+    internal override async ValueTask SendAsync(Socket socket)
+    {
+        try
+        {
+            byte[] header = new byte[HeaderLength];
+            WriteHeader(header, m_messageLength);
+            await socket.SendAsync(new ArraySegment<byte>[] { new ArraySegment<byte>(header), new ArraySegment<byte>(MessageBuffer, 0, m_messageLength) }, SocketFlags.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReturnBuffer();
+        }
+    }
+
+    /// <summary>
     /// Gives the buffer back to the pool. The packet cannot be sent afterwards.
     /// </summary>
     public void ReturnBuffer()

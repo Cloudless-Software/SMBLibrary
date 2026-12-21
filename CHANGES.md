@@ -229,6 +229,30 @@ changed as follows:
   connection that ended removed itself, so `SMBServer.Stop` could fail with NullReferenceException.
 - New tests: `DirectoryListingTests` (7: memory on a 300,000-file folder, listing again, closing during a listing, a
   failure part-way, no match, SMB1 listing, leaving an SMB1 listing).
+- `SMB2Client` sends requests from several threads at once on one connection, and each caller waits for its own
+  reply without holding a thread. Before, two requests sent at the same time could take the same message ID, so
+  a caller could get another caller's reply (the new parallel read test gets the wrong data on the old code), and
+  a reply was found by checking a queue every 100 ms. Now a reply wakes its caller as soon as it arrives.
+  - Credits ([MS-SMB2] 3.2.4.1.5): a request waits for credits when none are left instead of failing with "Not
+    enough credits", for up to the response timeout (then STATUS_IO_TIMEOUT). The client asks for up to 128 credits
+    (was 16), also on SMB 2.0.2 connections, so that eight 1 MB requests can be outstanding at once.
+  - New methods that take a `CancellationToken`: `ConnectAsync` (3 overloads), `LoginAsync` (3), `LogoffAsync`
+    and `EchoAsync`. `Connect`, `Login`, `Logoff` and `Echo` now call them and wait.
+  - Cancelling a request that was sent sends an SMB2 CANCEL ([MS-SMB2] 3.2.4.24) with the request's message ID,
+    and the async ID once the server answered STATUS_PENDING. The CANCEL takes no message ID or credit. The
+    caller gets `OperationCanceledException`. `SMB2FileStore.Cancel` sent its CANCEL with a new message ID, which
+    the server could not match to the request.
+  - Once the server answers STATUS_PENDING, the request waits for its final reply with no time limit; only the
+    caller's token ends it. Before, it timed out after the response timeout like any other request.
+  - When the connection drops, every waiting request ends at once with the new status
+    `STATUS_CONNECTION_DISCONNECTED` (0xC000020C). Before, each waited for the response timeout.
+  - The socket is read with `ReceiveAsync` instead of `BeginReceive`, and requests are sent with `SendAsync`
+    (new `SendAsync` on the NetBIOS session packets). `NoDelay` is set, so small requests are not held back.
+  - `NameServiceClient.GetServerNameAsync(timeout, token)` replaces `GetServerName`, which waited forever when
+    the server did not answer. `SMB2Client.GetNetBiosServerName` is now `GetNetBiosServerNameAsync`.
+- New tests: `SMB2ClientConcurrencyTests` (7 against a server that answers when the test says: parallel reads
+  answered in reverse order, cancel before and after an interim reply, timeout, no timeout after an interim
+  reply, dropped connection, waiting for credits).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
