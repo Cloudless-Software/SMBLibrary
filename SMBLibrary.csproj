@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    SMBLibrary 1.5.8.1 by Tal Aloni (https://github.com/TalAloni/SMBLibrary), LGPL-3.0-or-later (License.txt), with
-    MtAnything's change described in CHANGES.md. Built as its own SMBLibrary.dll (Utilities compiled in, as the
-    published package does), so it can be replaced by users as the license requires.
+    SMBLibrary by Tal Aloni (https://github.com/TalAloni/SMBLibrary), LGPL-3.0-or-later (License.txt), with
+    Cloudless Software's changes described in CHANGES.md. Built as its own SMBLibrary.dll (Utilities compiled in, as
+    the published package does), so it can be replaced by users as the license requires.
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
