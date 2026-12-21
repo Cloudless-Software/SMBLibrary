@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public interface IGSSMechanism
@@ -14,18 +16,18 @@ public interface IGSSMechanism
     /// <summary>
     /// Equivalent to GSS_Accept_sec_context
     /// </summary>
-    NTStatus AcceptSecurityContext(ref object context, byte[] inputToken, out byte[] outputToken);
+    NTStatus AcceptSecurityContext(ref object? context, byte[] inputToken, out byte[]? outputToken);
 
     /// <summary>
     /// Equivalent to GSS_Delete_sec_context
     /// </summary>
-    bool DeleteSecurityContext(ref object context);
+    bool DeleteSecurityContext(ref object? context);
 
     /// <summary>
     /// Equivalent to GSS_Inquire_context
     /// Obtains information about a given security context (even an incomplete one)
     /// </summary>
-    object GetContextAttribute(object context, GSSAttributeName attributeName);
+    object? GetContextAttribute(object? context, GSSAttributeName attributeName);
 
     byte[] Identifier
     {

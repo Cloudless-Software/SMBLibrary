@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <summary>
@@ -31,6 +33,8 @@ public class NTLMv2ClientChallenge
 
     public NTLMv2ClientChallenge()
     {
+        ClientChallenge = new byte[8];
+        AVPairs = new KeyValuePairList<AVPairKey, byte[]>();
     }
 
     public NTLMv2ClientChallenge(DateTime timeStamp, byte[] clientChallenge, string domainName, string computerName)
@@ -49,7 +53,7 @@ public class NTLMv2ClientChallenge
     {
     }
 
-    public NTLMv2ClientChallenge(DateTime timeStamp, byte[] clientChallenge, KeyValuePairList<AVPairKey, byte[]> targetInfo, string spn)
+    public NTLMv2ClientChallenge(DateTime timeStamp, byte[] clientChallenge, KeyValuePairList<AVPairKey, byte[]> targetInfo, string? spn)
     {
         CurrentVersion = StructureVersion;
         MaximumSupportedVersion = StructureVersion;

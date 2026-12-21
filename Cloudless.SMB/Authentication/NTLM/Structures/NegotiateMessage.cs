@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class NegotiateMessage
     public NegotiateFlags NegotiateFlags;
     public string DomainName;
     public string Workstation;
-    public NTLMVersion Version;
+    public NTLMVersion? Version;
 
     public NegotiateMessage()
     {
@@ -69,7 +71,7 @@ public class NegotiateMessage
 
         if ((NegotiateFlags & NegotiateFlags.Version) > 0)
         {
-            Version.WriteBytes(buffer, 32);
+            (Version ?? throw new InvalidOperationException("NegotiateFlags.Version is set, so Version must be set")).WriteBytes(buffer, 32);
         }
 
         int offset = fixedLength;

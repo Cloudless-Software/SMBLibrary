@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <summary>
@@ -23,12 +25,14 @@ public class ChallengeMessage
     public byte[] ServerChallenge; // 8 bytes
     // Reserved - 8 bytes
     public KeyValuePairList<AVPairKey, byte[]> TargetInfo = new KeyValuePairList<AVPairKey,byte[]>();
-    public NTLMVersion Version;
+    public NTLMVersion? Version;
 
     public ChallengeMessage()
     {
         Signature = AuthenticateMessage.ValidSignature;
         MessageType = MessageTypeName.Challenge;
+        TargetName = String.Empty;
+        ServerChallenge = new byte[8];
     }
 
     public ChallengeMessage(byte[] buffer)
@@ -76,7 +80,7 @@ public class ChallengeMessage
         ByteWriter.WriteBytes(buffer, 24, ServerChallenge);
         if ((NegotiateFlags & NegotiateFlags.Version) > 0)
         {
-            Version.WriteBytes(buffer, 48);
+            (Version ?? throw new InvalidOperationException("NegotiateFlags.Version is set, so Version must be set")).WriteBytes(buffer, 48);
         }
 
         int offset = fixedLength;

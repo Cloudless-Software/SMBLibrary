@@ -9,6 +9,8 @@
 using System.Security.Cryptography;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <summary>
@@ -28,8 +30,8 @@ public class AuthenticateMessage
     public string WorkStation;
     public byte[] EncryptedRandomSessionKey;
     public NegotiateFlags NegotiateFlags;
-    public NTLMVersion Version;
-    public byte[] MIC; // 16-byte MIC field is omitted for Windows NT / 2000 / XP / Server 2003
+    public NTLMVersion? Version;
+    public byte[]? MIC; // 16-byte MIC field is omitted for Windows NT / 2000 / XP / Server 2003
 
     public AuthenticateMessage()
     {
@@ -39,6 +41,8 @@ public class AuthenticateMessage
         UserName = String.Empty;
         WorkStation = String.Empty;
         EncryptedRandomSessionKey = new byte[0];
+        LmChallengeResponse = new byte[0];
+        NtChallengeResponse = new byte[0];
     }
 
     public AuthenticateMessage(byte[] buffer)
@@ -119,7 +123,7 @@ public class AuthenticateMessage
         int offset = 64;
         if ((NegotiateFlags & NegotiateFlags.Version) > 0)
         {
-            Version.WriteBytes(buffer, offset);
+            (Version ?? throw new InvalidOperationException("NegotiateFlags.Version is set, so Version must be set")).WriteBytes(buffer, offset);
             offset += NTLMVersion.Length;
         }
         if (MIC != null)
@@ -149,7 +153,7 @@ public class AuthenticateMessage
         MIC = new byte[MicFieldLenght];
         byte[] authenticateMessageBytes = GetBytes();
         byte[] temp = ByteUtils.Concatenate(ByteUtils.Concatenate(negotiateMessage, challengeMessage), authenticateMessageBytes);
-        MIC = new HMACMD5(sessionKey).ComputeHash(temp);
+        MIC = HMACMD5.HashData(sessionKey, temp);
     }
 
     public static int GetMicFieldOffset(byte[] authenticateMessageBytes)

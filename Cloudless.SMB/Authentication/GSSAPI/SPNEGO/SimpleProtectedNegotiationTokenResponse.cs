@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public enum NegState : byte
@@ -30,9 +32,9 @@ public class SimpleProtectedNegotiationTokenResponse : SimpleProtectedNegotiatio
     public const byte MechanismListMICTag = 0xA3;
 
     public NegState? NegState; // Optional
-    public byte[] SupportedMechanism; // Optional
-    public byte[] ResponseToken; // Optional
-    public byte[] MechanismListMIC; // Optional
+    public byte[]? SupportedMechanism; // Optional
+    public byte[]? ResponseToken; // Optional
+    public byte[]? MechanismListMIC; // Optional
 
     public SimpleProtectedNegotiationTokenResponse()
     {

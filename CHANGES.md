@@ -51,6 +51,29 @@ changed as follows:
     `NullReferenceException`), and `InvalidOperationException` if a packet is dequeued before `HasCompletePacket`.
 - Nullable reference checks are on for every file in `NetBios`.
 - New tests in `NetBiosTests` (9 tests: RFC 1001 name encoding, session packets, receive buffer, node status).
+- Authentication fixes:
+  - `GSSProvider.AcceptSecurityContext` no longer throws on a SPNEGO negTokenResp without a responseToken or a
+    negTokenInit without mechTypes; it returns `SEC_E_INVALID_TOKEN`. A negTokenInit without the optional
+    mechToken now gets `SEC_I_CONTINUE_NEEDED` (RFC 4178). Before, all three threw `NullReferenceException` during
+    session setup, before the client had logged on, on the server's receive thread, where nothing catches it.
+  - The NTLM server challenge comes from `RandomNumberGenerator`; it used `System.Random`, which is predictable.
+  - `NTOWFv2` upper-cases the user name with `ToUpperInvariant`, so NTLM v2 logons work whatever the machine's culture
+    (with a Turkish culture, a user name with an "i" could never log on). The login counter uses
+    `ToLowerInvariant` for the same reason.
+  - A matching LMv2 response with an NT response shorter than 16 bytes is a failed logon; it threw
+    `ArgumentOutOfRangeException`, because the session key is made from the NT response.
+  - `LoginCounter` drops entries whose window has ended when it adds a new user name, so failed logons with ever new
+    names no longer grow its table without limit.
+  - DER lengths longer than 4 bytes or past `int.MaxValue` throw `InvalidDataException`.
+  - `GSSProvider.GetNTLMChallengeMessage` gives a null challenge message when the negotiate message is rejected,
+    instead of throwing.
+  - `new AuthenticateMessage()` starts with empty LM and NT responses (they were null, so `GetBytes` threw unless both
+    were set), and `new ChallengeMessage()` with an empty target name and an 8-byte zero challenge.
+  - HMAC-MD5 and MD5 use the static `HashData` methods, so no hash objects are left undisposed.
+- Nullable reference checks are on for every file in `Authentication`. Optional fields (`Version`, `MIC`, the SPNEGO
+  fields, `AuthContext` values) and the `IGSSMechanism` context and output token are marked nullable.
+- New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
+  tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is

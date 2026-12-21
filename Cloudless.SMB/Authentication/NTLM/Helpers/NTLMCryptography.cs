@@ -10,6 +10,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 public class NTLMCryptography
@@ -19,8 +21,7 @@ public class NTLMCryptography
     {
         byte[] key = LMOWFv2(password, user, domain);
         byte[] bytes = ByteUtils.Concatenate(serverChallenge, clientChallenge);
-        HMACMD5 hmac = new HMACMD5(key);
-        byte[] hash = hmac.ComputeHash(bytes, 0, bytes.Length);
+        byte[] hash = HMACMD5.HashData(key, bytes);
 
         return ByteUtils.Concatenate(hash, clientChallenge);
     }
@@ -34,9 +35,7 @@ public class NTLMCryptography
         byte[] key = NTOWFv2(password, user, domain);
         byte[] temp = clientChallengeStructurePadded;
 
-        HMACMD5 hmac = new HMACMD5(key);
-        byte[] _NTProof = hmac.ComputeHash(ByteUtils.Concatenate(serverChallenge, temp), 0, serverChallenge.Length + temp.Length);
-        return _NTProof;
+        return HMACMD5.HashData(key, ByteUtils.Concatenate(serverChallenge, temp));
     }
 
     /// <summary>
@@ -51,10 +50,11 @@ public class NTLMCryptography
     {
         byte[] passwordBytes = UnicodeEncoding.Unicode.GetBytes(password);
         byte[] key = new MD4().GetByteHashFromBytes(passwordBytes);
-        string text = user.ToUpper() + domain;
+        // [MS-NLMP] 3.3.2: Uppercase(User). Invariant, so the result does not depend on the machine's culture
+        // (with a Turkish culture, ToUpper turns "i" into a dotted capital I and the hash would not match).
+        string text = user.ToUpperInvariant() + domain;
         byte[] bytes = UnicodeEncoding.Unicode.GetBytes(text);
-        HMACMD5 hmac = new HMACMD5(key);
-        return hmac.ComputeHash(bytes, 0, bytes.Length);
+        return HMACMD5.HashData(key, bytes);
     }
 
     /// <remarks>
@@ -68,7 +68,7 @@ public class NTLMCryptography
 
         ByteWriter.WriteBytes(authenticateMessageBytes, micFieldOffset, new byte[AuthenticateMessage.MicFieldLenght]);
         byte[] temp = ByteUtils.Concatenate(ByteUtils.Concatenate(negotiateMessageBytes, challengeMessageBytes), authenticateMessageBytes);
-        byte[] mic = new HMACMD5(exportedSessionKey).ComputeHash(temp);
+        byte[] mic = HMACMD5.HashData(exportedSessionKey, temp);
 
         return ByteUtils.AreByteArraysEqual(mic, expectedMic);
     }
@@ -98,7 +98,7 @@ public class NTLMCryptography
         byte[] encodedString = Encoding.GetEncoding(28591).GetBytes(str);
         byte[] nullTerminatedEncodedString = ByteUtils.Concatenate(encodedString, new byte[1]);
         byte[] concatenated = ByteUtils.Concatenate(exportedSessionKey, nullTerminatedEncodedString);
-        return MD5.Create().ComputeHash(concatenated);
+        return MD5.HashData(concatenated);
     }
 
     public static byte[] ComputeClientSealKey(byte[] exportedSessionKey)
@@ -126,7 +126,7 @@ public class NTLMCryptography
         byte[] encodedString = Encoding.GetEncoding(28591).GetBytes(str);
         byte[] nullTerminatedEncodedString = ByteUtils.Concatenate(encodedString, new byte[1]);
         byte[] concatenated = ByteUtils.Concatenate(exportedSessionKey, nullTerminatedEncodedString);
-        return MD5.Create().ComputeHash(concatenated);
+        return MD5.HashData(concatenated);
     }
 
     public static byte[] ComputeMechListMIC(byte[] exportedSessionKey, byte[] message)
@@ -163,7 +163,7 @@ public class NTLMCryptography
     {
         byte[] sequenceNumberBytes = LittleEndianConverter.GetBytes(seqNum);
         byte[] concatenated = ByteUtils.Concatenate(sequenceNumberBytes, message);
-        byte[] fullHash = new HMACMD5(signKey).ComputeHash(concatenated);
+        byte[] fullHash = HMACMD5.HashData(signKey, concatenated);
         return ByteReader.ReadBytes(fullHash, 0, 8);
     }
 }

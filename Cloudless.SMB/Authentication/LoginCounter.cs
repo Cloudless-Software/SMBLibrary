@@ -8,6 +8,8 @@
  */
 using System.Text;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication;
 
 public class LoginCounter
@@ -37,8 +39,7 @@ public class LoginCounter
     {
         lock (m_loginEntries)
         {
-            LoginEntry entry;
-            if (m_loginEntries.TryGetValue(userID, out entry))
+            if (m_loginEntries.TryGetValue(userID, out LoginEntry? entry))
             {
                 if (entry.LoginWindowStartDT.Add(m_loginWindowDuration) >= DateTime.UtcNow)
                 {
@@ -65,12 +66,39 @@ public class LoginCounter
                 {
                     return true;
                 }
+                // Entries whose window has ended count nothing, so drop them before adding another;
+                // otherwise failed logons with ever new user names would keep growing the table.
+                RemoveExpiredEntries();
                 entry = new LoginEntry();
                 entry.LoginWindowStartDT = DateTime.UtcNow;
                 entry.NumberOfAttempts = 1;
                 m_loginEntries.Add(userID, entry);
             }
             return (entry.NumberOfAttempts < m_maxLoginAttemptsInWindow);
+        }
+    }
+
+    /// <remarks>Must be called while holding the lock on m_loginEntries.</remarks>
+    private void RemoveExpiredEntries()
+    {
+        DateTime windowStartLimit = DateTime.UtcNow - m_loginWindowDuration;
+        foreach (KeyValuePair<string, LoginEntry> pair in m_loginEntries)
+        {
+            if (pair.Value.LoginWindowStartDT < windowStartLimit)
+            {
+                m_loginEntries.Remove(pair.Key);
+            }
+        }
+    }
+
+    internal int NumberOfEntries
+    {
+        get
+        {
+            lock (m_loginEntries)
+            {
+                return m_loginEntries.Count;
+            }
         }
     }
 }

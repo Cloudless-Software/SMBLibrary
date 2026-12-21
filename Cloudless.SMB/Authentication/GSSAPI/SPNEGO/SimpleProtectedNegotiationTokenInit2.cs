@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 /// <summary>
@@ -21,8 +23,8 @@ public class SimpleProtectedNegotiationTokenInit2 : SimpleProtectedNegotiationTo
     public const byte HintNameTag = 0xA0;
     public const byte HintAddressTag = 0xA1;
 
-    public string HintName;
-    public byte[] HintAddress;
+    public string? HintName;
+    public byte[]? HintAddress;
 
     public SimpleProtectedNegotiationTokenInit2()
     {
@@ -118,9 +120,9 @@ public class SimpleProtectedNegotiationTokenInit2 : SimpleProtectedNegotiationTo
         return result;
     }
 
-    protected static string ReadHints(byte[] buffer, ref int offset, out byte[] hintAddress)
+    protected static string? ReadHints(byte[] buffer, ref int offset, out byte[]? hintAddress)
     {
-        string hintName = null;
+        string? hintName = null;
         hintAddress = null;
         int constructionLength = DerEncodingHelper.ReadLength(buffer, ref offset);
         byte tag = ByteReader.ReadByte(buffer, ref offset);
@@ -174,7 +176,7 @@ public class SimpleProtectedNegotiationTokenInit2 : SimpleProtectedNegotiationTo
         return ByteReader.ReadBytes(buffer, ref offset, hintLength);
     }
 
-    protected static int GetHintsSequenceLength(string hintName, byte[] hintAddress)
+    protected static int GetHintsSequenceLength(string? hintName, byte[]? hintAddress)
     {
         int sequenceLength = 0;
         if (hintName != null)
@@ -197,7 +199,7 @@ public class SimpleProtectedNegotiationTokenInit2 : SimpleProtectedNegotiationTo
         return sequenceLength;
     }
 
-    private static void WriteHints(byte[] buffer, ref int offset, string hintName, byte[] hintAddress)
+    private static void WriteHints(byte[] buffer, ref int offset, string? hintName, byte[]? hintAddress)
     {
         int sequenceLength = GetHintsSequenceLength(hintName, hintAddress);
         int sequenceLengthFieldSize = DerEncodingHelper.GetLengthFieldSize(sequenceLength);

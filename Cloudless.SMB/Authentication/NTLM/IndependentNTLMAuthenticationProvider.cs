@@ -10,21 +10,23 @@ using System.Security.Cryptography;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <returns>null if the account does not exist</returns>
-public delegate string GetUserPassword(string userName);
+public delegate string? GetUserPassword(string userName);
 
 public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderBase
 {
     public class AuthContext
     {
         public byte[] ServerChallenge;
-        public string DomainName;
-        public string UserName;
-        public string WorkStation;
-        public string OSVersion;
-        public byte[] SessionKey;
+        public string? DomainName;
+        public string? UserName;
+        public string? WorkStation;
+        public string? OSVersion;
+        public byte[]? SessionKey;
         public bool IsGuest;
 
         public AuthContext(byte[] serverChallenge)
@@ -61,7 +63,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
         m_loginCounter = new LoginCounter(maxLoginAttemptsInWindow, loginWindowDuration);
     }
 
-    public override NTStatus GetChallengeMessage(out object context, byte[] negotiateMessageBytes, out byte[] challengeMessageBytes)
+    public override NTStatus GetChallengeMessage(out object? context, byte[] negotiateMessageBytes, out byte[]? challengeMessageBytes)
     {
         NegotiateMessage negotiateMessage;
         try
@@ -160,7 +162,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
         return Environment.MachineName;
     }
 
-    public override NTStatus Authenticate(object context, byte[] authenticateMessageBytes)
+    public override NTStatus Authenticate(object? context, byte[] authenticateMessageBytes)
     {
         AuthenticateMessage message;
         try
@@ -172,7 +174,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
             return NTStatus.SEC_E_INVALID_TOKEN;
         }
         
-        AuthContext authContext = context as AuthContext;
+        AuthContext? authContext = context as AuthContext;
         if (authContext == null)
         {
             // There are two possible reasons for authContext to be null:
@@ -204,12 +206,13 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
             }
         }
 
-        if (!m_loginCounter.HasRemainingLoginAttempts(message.UserName.ToLower()))
+        string loginCounterKey = message.UserName.ToLowerInvariant();
+        if (!m_loginCounter.HasRemainingLoginAttempts(loginCounterKey))
         {
             return NTStatus.STATUS_ACCOUNT_LOCKED_OUT;
         }
 
-        string password = m_GetUserPassword(message.UserName);
+        string? password = m_GetUserPassword(message.UserName);
         if (password == null)
         {
             if (this.EnableGuestLogin)
@@ -219,7 +222,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
             }
             else
             {
-                if (m_loginCounter.HasRemainingLoginAttempts(message.UserName.ToLower(), true))
+                if (m_loginCounter.HasRemainingLoginAttempts(loginCounterKey, true))
                 {
                     return NTStatus.STATUS_LOGON_FAILURE;
                 }
@@ -230,30 +233,22 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
             }
         }
 
-        bool success;
         byte[] serverChallenge = authContext.ServerChallenge;
-        byte[] keyExchangeKey = null;
+        // keyExchangeKey is set only when the logon succeeds.
+        byte[]? keyExchangeKey = null;
         // Only NTLM v2 is accepted. NTLM v1 (with or without Extended Session Security) is refused as a failed logon.
         bool isNTLMv2 = (message.NegotiateFlags & NegotiateFlags.ExtendedSessionSecurity) > 0 &&
                         !AuthenticationMessageUtils.IsNTLMv1ExtendedSessionSecurity(message.LmChallengeResponse);
-        if (isNTLMv2)
+        if (isNTLMv2 && AuthenticateV2(message.DomainName, message.UserName, password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse))
         {
-            success = AuthenticateV2(message.DomainName, message.UserName, password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse);
-            if (success)
-            {
-                // https://msdn.microsoft.com/en-us/library/cc236700.aspx
-                byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, message.UserName, message.DomainName);
-                byte[] ntProofStr = ByteReader.ReadBytes(message.NtChallengeResponse, 0, 16);
-                byte[] sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
-                keyExchangeKey = sessionBaseKey;
-            }
-        }
-        else
-        {
-            success = false;
+            // https://msdn.microsoft.com/en-us/library/cc236700.aspx
+            byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, message.UserName, message.DomainName);
+            byte[] ntProofStr = ByteReader.ReadBytes(message.NtChallengeResponse, 0, 16);
+            byte[] sessionBaseKey = HMACMD5.HashData(responseKeyNT, ntProofStr);
+            keyExchangeKey = sessionBaseKey;
         }
 
-        if (success)
+        if (keyExchangeKey != null)
         {
             // https://msdn.microsoft.com/en-us/library/cc236676.aspx
             // https://blogs.msdn.microsoft.com/openspecification/2010/04/19/ntlm-keys-and-sundry-stuff/
@@ -269,7 +264,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
         }
         else
         {
-            if (m_loginCounter.HasRemainingLoginAttempts(message.UserName.ToLower(), true))
+            if (m_loginCounter.HasRemainingLoginAttempts(loginCounterKey, true))
             {
                 return NTStatus.STATUS_LOGON_FAILURE;
             }
@@ -280,15 +275,15 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
         }
     }
 
-    public override bool DeleteSecurityContext(ref object context)
+    public override bool DeleteSecurityContext(ref object? context)
     {
         context = null;
         return true;
     }
 
-    public override object GetContextAttribute(object context, GSSAttributeName attributeName)
+    public override object? GetContextAttribute(object? context, GSSAttributeName attributeName)
     {
-        AuthContext authContext = context as AuthContext;
+        AuthContext? authContext = context as AuthContext;
         if (authContext != null)
         {
             switch (attributeName)
@@ -326,7 +321,9 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
     private bool AuthenticateV2(string domainName, string accountName, string password, byte[] serverChallenge, byte[] lmResponse, byte[] ntResponse)
     {
         // Note: Linux CIFS VFS 3.10 will send LmChallengeResponse with length of 0 bytes
-        if (lmResponse.Length == 24)
+        // [MS-NLMP] 3.3.2: the session base key is computed from NTProofStr, the first 16 bytes of the NT response,
+        // so a matching LMv2 response is only accepted with an NT response that has them.
+        if (lmResponse.Length == 24 && ntResponse.Length >= 16)
         {
             byte[] _LMv2ClientChallenge = ByteReader.ReadBytes(lmResponse, 16, 8);
             byte[] expectedLMv2Response = NTLMCryptography.ComputeLMv2Response(serverChallenge, _LMv2ClientChallenge, password, accountName, domainName);
@@ -352,8 +349,7 @@ public class IndependentNTLMAuthenticationProvider : NTLMAuthenticationProviderB
     /// </summary>
     private static byte[] GenerateServerChallenge()
     {
-        byte[] serverChallenge = new byte[8];
-        new Random().NextBytes(serverChallenge);
-        return serverChallenge;
+        // The challenge must be unpredictable, so it comes from the cryptographic random number generator.
+        return RandomNumberGenerator.GetBytes(8);
     }
 }

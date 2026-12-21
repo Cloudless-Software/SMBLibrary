@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 /// <summary>
@@ -24,10 +26,10 @@ public class SimpleProtectedNegotiationTokenInit : SimpleProtectedNegotiationTok
     /// <summary>
     /// Contains one or more security mechanisms available for the initiator, in decreasing preference order.
     /// </summary>
-    public List<byte[]> MechanismTypeList; // Optional
+    public List<byte[]>? MechanismTypeList; // Optional
     // reqFlags - Optional, RECOMMENDED to be left out
-    public byte[] MechanismToken; // Optional
-    public byte[] MechanismListMIC; // Optional
+    public byte[]? MechanismToken; // Optional
+    public byte[]? MechanismListMIC; // Optional
 
     public SimpleProtectedNegotiationTokenInit()
     {
@@ -236,7 +238,7 @@ public class SimpleProtectedNegotiationTokenInit : SimpleProtectedNegotiationTok
         return buffer;
     }
 
-    private static int GetEncodedMechanismTypeListLength(List<byte[]> mechanismTypeList)
+    private static int GetEncodedMechanismTypeListLength(List<byte[]>? mechanismTypeList)
     {
         if (mechanismTypeList == null)
         {

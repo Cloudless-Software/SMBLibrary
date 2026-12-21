@@ -8,13 +8,15 @@
  */
 using Cloudless.SMB.Authentication.GSSAPI;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.NTLM;
 
 public abstract class NTLMAuthenticationProviderBase : IGSSMechanism
 {
     public static readonly byte[] NTLMSSPIdentifier = new byte[] { 0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x02, 0x02, 0x0a };
 
-    public NTStatus AcceptSecurityContext(ref object context, byte[] inputToken, out byte[] outputToken)
+    public NTStatus AcceptSecurityContext(ref object? context, byte[] inputToken, out byte[]? outputToken)
     {
         outputToken = null;
         if (!AuthenticationMessageUtils.IsSignatureValid(inputToken))
@@ -38,13 +40,13 @@ public abstract class NTLMAuthenticationProviderBase : IGSSMechanism
         }
     }
 
-    public abstract NTStatus GetChallengeMessage(out object context, byte[] negotiateMessageBytes, out byte[] challengeMessageBytes);
+    public abstract NTStatus GetChallengeMessage(out object? context, byte[] negotiateMessageBytes, out byte[]? challengeMessageBytes);
 
-    public abstract NTStatus Authenticate(object context, byte[] authenticateMessageBytes);
+    public abstract NTStatus Authenticate(object? context, byte[] authenticateMessageBytes);
 
-    public abstract bool DeleteSecurityContext(ref object context);
+    public abstract bool DeleteSecurityContext(ref object? context);
 
-    public abstract object GetContextAttribute(object context, GSSAttributeName attributeName);
+    public abstract object? GetContextAttribute(object? context, GSSAttributeName attributeName);
 
     public byte[] Identifier
     {

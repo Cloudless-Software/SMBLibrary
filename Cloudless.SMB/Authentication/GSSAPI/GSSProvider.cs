@@ -9,14 +9,16 @@
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public class GSSContext
 {
     internal IGSSMechanism Mechanism;
-    internal object MechanismContext;
+    internal object? MechanismContext;
 
-    internal GSSContext(IGSSMechanism mechanism, object mechanismContext)
+    internal GSSContext(IGSSMechanism mechanism, object? mechanismContext)
     {
         Mechanism = mechanism;
         MechanismContext = mechanismContext;
@@ -51,10 +53,10 @@ public class GSSProvider
         return token.GetBytes(true);
     }
 
-    public virtual NTStatus AcceptSecurityContext(ref GSSContext context, byte[] inputToken, out byte[] outputToken)
+    public virtual NTStatus AcceptSecurityContext(ref GSSContext? context, byte[] inputToken, out byte[]? outputToken)
     {
         outputToken = null;
-        SimpleProtectedNegotiationToken spnegoToken = null;
+        SimpleProtectedNegotiationToken? spnegoToken = null;
         try
         {
             spnegoToken = SimpleProtectedNegotiationToken.ReadToken(inputToken, 0, false);
@@ -68,7 +70,7 @@ public class GSSProvider
             if (spnegoToken is SimpleProtectedNegotiationTokenInit)
             {
                 SimpleProtectedNegotiationTokenInit tokenInit = (SimpleProtectedNegotiationTokenInit)spnegoToken;
-                if (tokenInit.MechanismTypeList.Count == 0)
+                if (tokenInit.MechanismTypeList == null || tokenInit.MechanismTypeList.Count == 0)
                 {
                     return NTStatus.SEC_E_INVALID_TOKEN;
                 }
@@ -76,7 +78,7 @@ public class GSSProvider
                 // RFC 4178: Note that in order to avoid an extra round trip, the first context establishment token
                 // of the initiator's preferred mechanism SHOULD be embedded in the initial negotiation message.
                 byte[] preferredMechanism = tokenInit.MechanismTypeList[0];
-                IGSSMechanism mechanism = FindMechanism(preferredMechanism);
+                IGSSMechanism? mechanism = FindMechanism(preferredMechanism);
                 bool isPreferredMechanism = (mechanism != null);
                 if (!isPreferredMechanism)
                 {
@@ -87,9 +89,9 @@ public class GSSProvider
                 {
                     NTStatus status;
                     context = new GSSContext(mechanism, null);
-                    if (isPreferredMechanism)
+                    if (isPreferredMechanism && tokenInit.MechanismToken != null)
                     {
-                        byte[] mechanismOutput;
+                        byte[]? mechanismOutput;
                         status = mechanism.AcceptSecurityContext(ref context.MechanismContext, tokenInit.MechanismToken, out mechanismOutput);
                         outputToken = GetSPNEGOTokenResponseBytes(mechanismOutput, status, mechanism.Identifier);
                     }
@@ -110,7 +112,11 @@ public class GSSProvider
                 }
                 IGSSMechanism mechanism = context.Mechanism;
                 SimpleProtectedNegotiationTokenResponse tokenResponse = (SimpleProtectedNegotiationTokenResponse)spnegoToken;
-                byte[] mechanismOutput;
+                if (tokenResponse.ResponseToken == null)
+                {
+                    return NTStatus.SEC_E_INVALID_TOKEN;
+                }
+                byte[]? mechanismOutput;
                 NTStatus status = mechanism.AcceptSecurityContext(ref context.MechanismContext, tokenResponse.ResponseToken, out mechanismOutput);
                 outputToken = GetSPNEGOTokenResponseBytes(mechanismOutput, status, null);
                 return status;
@@ -123,7 +129,7 @@ public class GSSProvider
             if (AuthenticationMessageUtils.IsSignatureValid(inputToken))
             {
                 MessageTypeName messageType = AuthenticationMessageUtils.GetMessageType(inputToken);
-                IGSSMechanism ntlmAuthenticationProvider = FindMechanism(NTLMSSPIdentifier);
+                IGSSMechanism? ntlmAuthenticationProvider = FindMechanism(NTLMSSPIdentifier);
                 if (ntlmAuthenticationProvider != null)
                 {
                     if (messageType == MessageTypeName.Negotiate)
@@ -148,7 +154,7 @@ public class GSSProvider
         return NTStatus.SEC_E_INVALID_TOKEN;
     }
 
-    public virtual object GetContextAttribute(GSSContext context, GSSAttributeName attributeName)
+    public virtual object? GetContextAttribute(GSSContext? context, GSSAttributeName attributeName)
     {
         if (context == null)
         {
@@ -158,7 +164,7 @@ public class GSSProvider
         return mechanism.GetContextAttribute(context.MechanismContext, attributeName);
     }
 
-    public virtual bool DeleteSecurityContext(ref GSSContext context)
+    public virtual bool DeleteSecurityContext(ref GSSContext? context)
     {
         if (context != null)
         {
@@ -171,15 +177,16 @@ public class GSSProvider
     /// <summary>
     /// Helper method for legacy implementation.
     /// </summary>
-    public virtual NTStatus GetNTLMChallengeMessage(out GSSContext context, NegotiateMessage negotiateMessage, out ChallengeMessage challengeMessage)
+    public virtual NTStatus GetNTLMChallengeMessage(out GSSContext? context, NegotiateMessage negotiateMessage, out ChallengeMessage? challengeMessage)
     {
-        IGSSMechanism ntlmAuthenticationProvider = FindMechanism(NTLMSSPIdentifier);
+        IGSSMechanism? ntlmAuthenticationProvider = FindMechanism(NTLMSSPIdentifier);
         if (ntlmAuthenticationProvider != null)
         {
             context = new GSSContext(ntlmAuthenticationProvider, null);
-            byte[] outputToken;
+            byte[]? outputToken;
             NTStatus result = ntlmAuthenticationProvider.AcceptSecurityContext(ref context.MechanismContext, negotiateMessage.GetBytes(), out outputToken);
-            challengeMessage = new ChallengeMessage(outputToken);
+            // A rejected negotiate message gives no challenge message.
+            challengeMessage = (outputToken != null) ? new ChallengeMessage(outputToken) : null;
             return result;
         }
         else
@@ -193,13 +200,12 @@ public class GSSProvider
     /// <summary>
     /// Helper method for legacy implementation.
     /// </summary>
-    public virtual NTStatus NTLMAuthenticate(GSSContext context, AuthenticateMessage authenticateMessage)
+    public virtual NTStatus NTLMAuthenticate(GSSContext? context, AuthenticateMessage authenticateMessage)
     {
         if (context != null && ByteUtils.AreByteArraysEqual(context.Mechanism.Identifier, NTLMSSPIdentifier))
         {
             IGSSMechanism mechanism = context.Mechanism;
-            byte[] outputToken;
-            NTStatus result = mechanism.AcceptSecurityContext(ref context.MechanismContext, authenticateMessage.GetBytes(), out outputToken);
+            NTStatus result = mechanism.AcceptSecurityContext(ref context.MechanismContext, authenticateMessage.GetBytes(), out _);
             return result;
         }
         else
@@ -208,11 +214,11 @@ public class GSSProvider
         }
     }
 
-    public IGSSMechanism FindMechanism(List<byte[]> mechanismIdentifiers)
+    public IGSSMechanism? FindMechanism(List<byte[]> mechanismIdentifiers)
     {
         foreach (byte[] identifier in mechanismIdentifiers)
         {
-            IGSSMechanism mechanism = FindMechanism(identifier);
+            IGSSMechanism? mechanism = FindMechanism(identifier);
             if (mechanism != null)
             {
                 return mechanism;
@@ -221,7 +227,7 @@ public class GSSProvider
         return null;
     }
 
-    public IGSSMechanism FindMechanism(byte[] mechanismIdentifier)
+    public IGSSMechanism? FindMechanism(byte[] mechanismIdentifier)
     {
         foreach (IGSSMechanism mechanism in m_mechanisms)
         {
@@ -233,7 +239,7 @@ public class GSSProvider
         return null;
     }
 
-    private static byte[] GetSPNEGOTokenResponseBytes(byte[] mechanismOutput, NTStatus status, byte[] mechanismIdentifier)
+    private static byte[] GetSPNEGOTokenResponseBytes(byte[]? mechanismOutput, NTStatus status, byte[]? mechanismIdentifier)
     {
         SimpleProtectedNegotiationTokenResponse tokenResponse = new SimpleProtectedNegotiationTokenResponse();
         if (status == NTStatus.STATUS_SUCCESS)

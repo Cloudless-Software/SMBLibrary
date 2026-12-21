@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public enum DerEncodingTag : byte
@@ -28,12 +30,21 @@ public class DerEncodingHelper
         if (length >= 0x80)
         {
             int lengthFieldSize = (length & 0x7F);
+            // A length that does not fit in an int (or the reserved 0xFF) is invalid; 4 bytes covers every real token.
+            if (lengthFieldSize == 0 || lengthFieldSize > 4)
+            {
+                throw new InvalidDataException("Invalid DER length field");
+            }
             byte[] lengthField = ByteReader.ReadBytes(buffer, ref offset, lengthFieldSize);
             length = 0;
             foreach (byte value in lengthField)
             {
                 length *= 256;
                 length += value;
+            }
+            if (length < 0)
+            {
+                throw new InvalidDataException("Invalid DER length");
             }
         }
         return length;
