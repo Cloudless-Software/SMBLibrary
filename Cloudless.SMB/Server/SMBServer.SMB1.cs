@@ -11,6 +11,8 @@ using Cloudless.SMB.Server.SMB1;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
@@ -136,7 +138,7 @@ public partial class SMBServer
         }
         else
         {
-            SMB1Session session = state.GetSession(header.UID);
+            SMB1Session? session = state.GetSession(header.UID);
             if (session == null)
             {
                 header.Status = NTStatus.STATUS_USER_SESSION_DELETED;
@@ -145,7 +147,7 @@ public partial class SMBServer
 
             if (command is TreeConnectAndXRequest)
             {
-                return TreeConnectHelper.GetTreeConnectResponse(header, (TreeConnectAndXRequest)command, state, m_services, m_shares);
+                return TreeConnectHelper.GetTreeConnectResponse(header, (TreeConnectAndXRequest)command, state, m_services, m_shares, session);
             }
             else if (command is LogoffAndXRequest)
             {
@@ -156,7 +158,7 @@ public partial class SMBServer
             }
             else
             {
-                ISMBShare share = session.GetConnectedTree(header.TID);
+                ISMBShare? share = session.GetConnectedTree(header.TID);
                 if (share == null)
                 {
                     state.LogToServer(Severity.Verbose, "{0} failed. Invalid TID (UID: {1}, TID: {2}).", command.CommandName, header.UID, header.TID);
@@ -166,47 +168,47 @@ public partial class SMBServer
 
                 if (command is CreateDirectoryRequest)
                 {
-                    return FileStoreResponseHelper.GetCreateDirectoryResponse(header, (CreateDirectoryRequest)command, share, state);
+                    return FileStoreResponseHelper.GetCreateDirectoryResponse(header, (CreateDirectoryRequest)command, share, state, session);
                 }
                 else if (command is DeleteDirectoryRequest)
                 {
-                    return FileStoreResponseHelper.GetDeleteDirectoryResponse(header, (DeleteDirectoryRequest)command, share, state);
+                    return FileStoreResponseHelper.GetDeleteDirectoryResponse(header, (DeleteDirectoryRequest)command, share, state, session);
                 }
                 else if (command is CloseRequest)
                 {
-                    return CloseHelper.GetCloseResponse(header, (CloseRequest)command, share, state);
+                    return CloseHelper.GetCloseResponse(header, (CloseRequest)command, share, state, session);
                 }
                 else if (command is FlushRequest)
                 {
-                    return ReadWriteResponseHelper.GetFlushResponse(header, (FlushRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetFlushResponse(header, (FlushRequest)command, share, state, session);
                 }
                 else if (command is DeleteRequest)
                 {
-                    return FileStoreResponseHelper.GetDeleteResponse(header, (DeleteRequest)command, share, state);
+                    return FileStoreResponseHelper.GetDeleteResponse(header, (DeleteRequest)command, share, state, session);
                 }
                 else if (command is RenameRequest)
                 {
-                    return FileStoreResponseHelper.GetRenameResponse(header, (RenameRequest)command, share, state);
+                    return FileStoreResponseHelper.GetRenameResponse(header, (RenameRequest)command, share, state, session);
                 }
                 else if (command is QueryInformationRequest)
                 {
-                    return FileStoreResponseHelper.GetQueryInformationResponse(header, (QueryInformationRequest)command, share, state);
+                    return FileStoreResponseHelper.GetQueryInformationResponse(header, (QueryInformationRequest)command, share, state, session);
                 }
                 else if (command is SetInformationRequest)
                 {
-                    return FileStoreResponseHelper.GetSetInformationResponse(header, (SetInformationRequest)command, share, state);
+                    return FileStoreResponseHelper.GetSetInformationResponse(header, (SetInformationRequest)command, share, state, session);
                 }
                 else if (command is ReadRequest)
                 {
-                    return ReadWriteResponseHelper.GetReadResponse(header, (ReadRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetReadResponse(header, (ReadRequest)command, share, state, session);
                 }
                 else if (command is WriteRequest)
                 {
-                    return ReadWriteResponseHelper.GetWriteResponse(header, (WriteRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetWriteResponse(header, (WriteRequest)command, share, state, session);
                 }
                 else if (command is CheckDirectoryRequest)
                 {
-                    return FileStoreResponseHelper.GetCheckDirectoryResponse(header, (CheckDirectoryRequest)command, share, state);
+                    return FileStoreResponseHelper.GetCheckDirectoryResponse(header, (CheckDirectoryRequest)command, share, state, session);
                 }
                 else if (command is WriteRawRequest)
                 {
@@ -218,31 +220,31 @@ public partial class SMBServer
                 }
                 else if (command is SetInformation2Request)
                 {
-                    return FileStoreResponseHelper.GetSetInformation2Response(header, (SetInformation2Request)command, share, state);
+                    return FileStoreResponseHelper.GetSetInformation2Response(header, (SetInformation2Request)command, share, state, session);
                 }
                 else if (command is LockingAndXRequest)
                 {
-                    return LockingHelper.GetLockingAndXResponse(header, (LockingAndXRequest)command, share, state);
+                    return LockingHelper.GetLockingAndXResponse(header, (LockingAndXRequest)command, share, state, session);
                 }
                 else if (command is OpenAndXRequest)
                 {
-                    return OpenAndXHelper.GetOpenAndXResponse(header, (OpenAndXRequest)command, share, state);
+                    return OpenAndXHelper.GetOpenAndXResponse(header, (OpenAndXRequest)command, share, state, session);
                 }
                 else if (command is ReadAndXRequest)
                 {
-                    return ReadWriteResponseHelper.GetReadResponse(header, (ReadAndXRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetReadResponse(header, (ReadAndXRequest)command, share, state, session);
                 }
                 else if (command is WriteAndXRequest)
                 {
-                    return ReadWriteResponseHelper.GetWriteResponse(header, (WriteAndXRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetWriteResponse(header, (WriteAndXRequest)command, share, state, session);
                 }
                 else if (command is FindClose2Request)
                 {
-                    return CloseHelper.GetFindClose2Response(header, (FindClose2Request)command, state);
+                    return CloseHelper.GetFindClose2Response(header, (FindClose2Request)command, state, session);
                 }
                 else if (command is TreeDisconnectRequest)
                 {
-                    return TreeConnectHelper.GetTreeDisconnectResponse(header, (TreeDisconnectRequest)command, share, state);
+                    return TreeConnectHelper.GetTreeDisconnectResponse(header, (TreeDisconnectRequest)command, share, state, session);
                 }
                 else if (command is QueryInformationDiskRequest)
                 {
@@ -250,27 +252,27 @@ public partial class SMBServer
                 }
                 else if (command is TransactionRequest) // Both TransactionRequest and Transaction2Request
                 {
-                    return TransactionHelper.GetTransactionResponse(header, (TransactionRequest)command, share, state);
+                    return TransactionHelper.GetTransactionResponse(header, (TransactionRequest)command, share, state, session);
                 }
                 else if (command is TransactionSecondaryRequest) // Both TransactionSecondaryRequest and Transaction2SecondaryRequest
                 {
-                    return TransactionHelper.GetTransactionResponse(header, (TransactionSecondaryRequest)command, share, state);
+                    return TransactionHelper.GetTransactionResponse(header, (TransactionSecondaryRequest)command, share, state, session);
                 }
                 else if (command is NTTransactRequest)
                 {
-                    return NTTransactHelper.GetNTTransactResponse(header, (NTTransactRequest)command, share, state);
+                    return NTTransactHelper.GetNTTransactResponse(header, (NTTransactRequest)command, share, state, session);
                 }
                 else if (command is NTTransactSecondaryRequest)
                 {
-                    return NTTransactHelper.GetNTTransactResponse(header, (NTTransactSecondaryRequest)command, share, state);
+                    return NTTransactHelper.GetNTTransactResponse(header, (NTTransactSecondaryRequest)command, share, state, session);
                 }
                 else if (command is NTCreateAndXRequest)
                 {
-                    return NTCreateHelper.GetNTCreateResponse(header, (NTCreateAndXRequest)command, share, state);
+                    return NTCreateHelper.GetNTCreateResponse(header, (NTCreateAndXRequest)command, share, state, session);
                 }
                 else if (command is NTCancelRequest)
                 {
-                    CancelHelper.ProcessNTCancelRequest(header, (NTCancelRequest)command, share, state);
+                    CancelHelper.ProcessNTCancelRequest(header, (NTCancelRequest)command, share, state, session);
                     // [MS-CIFS] The SMB_COM_NT_CANCEL command MUST NOT send a response.
                     return new List<SMB1Command>();
                 }

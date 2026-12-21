@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public class FileSystemShare : ISMBShare
@@ -15,7 +17,7 @@ public class FileSystemShare : ISMBShare
     private INTFileStore m_fileSystem;
     private CachingPolicy m_cachingPolicy;
 
-    public event EventHandler<AccessRequestArgs> AccessRequested;
+    public event EventHandler<AccessRequestArgs>? AccessRequested;
 
     public FileSystemShare(string shareName, INTFileStore fileSystem) : this(shareName, fileSystem, CachingPolicy.ManualCaching)
     {
@@ -41,7 +43,7 @@ public class FileSystemShare : ISMBShare
     public bool HasAccess(SecurityContext securityContext, string path, FileAccess requestedAccess)
     {
         // To be thread-safe we must capture the delegate reference first
-        EventHandler<AccessRequestArgs> handler = AccessRequested;
+        EventHandler<AccessRequestArgs>? handler = AccessRequested;
         if (handler != null)
         {
             AccessRequestArgs args = new AccessRequestArgs(securityContext.UserName, path, requestedAccess, securityContext.MachineName, securityContext.ClientEndPoint);

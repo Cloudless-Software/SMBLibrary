@@ -9,14 +9,15 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class LockingHelper
 {
-    internal static List<SMB1Command> GetLockingAndXResponse(SMB1Header header, LockingAndXRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetLockingAndXResponse(SMB1Header header, LockingAndXRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Locking failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);

@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal partial class SMB1FileStoreHelper
@@ -93,7 +95,7 @@ internal partial class SMB1FileStoreHelper
         return NTStatus.STATUS_SUCCESS;
     }
 
-    public static NTStatus QueryInformation(out FileNetworkOpenInformation fileInfo, INTFileStore fileStore, string path, SecurityContext securityContext)
+    public static NTStatus QueryInformation(out FileNetworkOpenInformation? fileInfo, INTFileStore fileStore, string path, SecurityContext securityContext)
     {
         object handle;
         FileStatus fileStatus;

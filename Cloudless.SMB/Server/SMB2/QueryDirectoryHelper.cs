@@ -10,14 +10,15 @@ using Cloudless.SMB.Authentication;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class QueryDirectoryHelper
 {
-    internal static SMB2Command GetQueryDirectoryResponse(QueryDirectoryRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetQueryDirectoryResponse(QueryDirectoryRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Query Directory failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
@@ -33,7 +34,7 @@ internal class QueryDirectoryHelper
         FileSystemShare fileSystemShare = (FileSystemShare)share;
 
         FileID fileID = request.FileId;
-        OpenSearch openSearch = session.GetOpenSearch(fileID);
+        OpenSearch? openSearch = session.GetOpenSearch(fileID);
         if (openSearch == null || request.Reopen)
         {
             if (request.Reopen)

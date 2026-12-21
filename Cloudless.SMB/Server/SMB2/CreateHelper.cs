@@ -9,13 +9,14 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class CreateHelper
 {
-    internal static SMB2Command GetCreateResponse(CreateRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetCreateResponse(CreateRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         string path = request.Name;
         if (!path.StartsWith(@"\"))
         {

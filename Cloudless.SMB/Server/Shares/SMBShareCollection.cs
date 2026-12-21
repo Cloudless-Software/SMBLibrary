@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public class SMBShareCollection : List<FileSystemShare>
@@ -40,7 +42,7 @@ public class SMBShareCollection : List<FileSystemShare>
     }
 
     /// <param name="shareName">e.g. \Shared</param>
-    public FileSystemShare GetShareFromName(string shareName)
+    public FileSystemShare? GetShareFromName(string shareName)
     {
         int index = IndexOf(shareName, StringComparison.OrdinalIgnoreCase);
         if (index >= 0)

@@ -9,20 +9,27 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class CancelHelper
 {
-    internal static SMB2Command GetCancelResponse(CancelRequest request, SMB2ConnectionState state)
+    internal static SMB2Command? GetCancelResponse(CancelRequest request, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         if (request.Header.IsAsync)
         {
-            SMB2AsyncContext context = state.GetAsyncContext(request.Header.AsyncID);
+            SMB2AsyncContext? context = state.GetAsyncContext(request.Header.AsyncID);
             if (context != null)
             {
-                ISMBShare share = session.GetConnectedTree(context.TreeID);
-                OpenFileObject openFile = session.GetOpenFileObject(context.FileID);
+                ISMBShare? share = session.GetConnectedTree(context.TreeID);
+                if (share == null)
+                {
+                    // The tree was disconnected, which cancels every pending request on it.
+                    // [MS-SMB2] If a request is not found [..] no response is sent.
+                    return null;
+                }
+                OpenFileObject? openFile = session.GetOpenFileObject(context.FileID);
                 NTStatus status = share.FileStore.Cancel(context.IORequest);
                 if (openFile != null)
                 {

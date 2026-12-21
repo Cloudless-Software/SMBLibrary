@@ -10,16 +10,17 @@ using Cloudless.SMB.Authentication;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class QueryInfoHelper
 {
-    internal static SMB2Command GetQueryInfoResponse(QueryInfoRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetQueryInfoResponse(QueryInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         if (request.InfoType == InfoType.File)
         {
-            OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+            OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
             if (openFile == null)
             {
                 state.LogToServer(Severity.Verbose, "GetFileInformation failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
@@ -100,7 +101,7 @@ internal class QueryInfoHelper
         }
         else if (request.InfoType == InfoType.Security)
         {
-            OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+            OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
             if (openFile == null)
             {
                 state.LogToServer(Severity.Verbose, "GetSecurityInformation failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);

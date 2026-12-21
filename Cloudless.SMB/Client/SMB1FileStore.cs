@@ -16,6 +16,8 @@ public class SMB1FileStore : ISMBFileStore
     private SMB1Client m_client;
     private ushort m_treeID;
 
+    internal ushort TreeID => m_treeID;
+
     public SMB1FileStore(SMB1Client client, ushort treeID)
     {
         m_client = client;

@@ -12,14 +12,15 @@ using Cloudless.SMB.Services;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class ReadWriteResponseHelper
 {
-    internal static SMB1Command GetReadResponse(SMB1Header header, ReadRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetReadResponse(SMB1Header header, ReadRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Read failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);
@@ -51,10 +52,9 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB1Command GetReadResponse(SMB1Header header, ReadAndXRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetReadResponse(SMB1Header header, ReadAndXRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Read failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);
@@ -102,10 +102,9 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB1Command GetWriteResponse(SMB1Header header, WriteRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetWriteResponse(SMB1Header header, WriteRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Write failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);
@@ -135,10 +134,9 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB1Command GetWriteResponse(SMB1Header header, WriteAndXRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetWriteResponse(SMB1Header header, WriteAndXRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Write failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);
@@ -173,9 +171,8 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB1Command GetFlushResponse(SMB1Header header, FlushRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetFlushResponse(SMB1Header header, FlushRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (request.FID == 0xFFFF)
         {
             // [MS-CIFS] If the FID is 0xFFFF, the Server.Connection.FileOpenTable MUST be scanned for
@@ -184,7 +181,7 @@ internal class ReadWriteResponseHelper
             return new FlushResponse();
         }
 
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Flush failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);

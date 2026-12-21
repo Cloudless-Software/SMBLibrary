@@ -12,14 +12,15 @@ using Cloudless.SMB.Services;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class TransactionSubcommandHelper
 {
-    internal static TransactionTransactNamedPipeResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, TransactionTransactNamedPipeRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static TransactionTransactNamedPipeResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, TransactionTransactNamedPipeRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "TransactNamedPipe failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);
@@ -47,6 +48,7 @@ internal class TransactionSubcommandHelper
             // [MS-CIFS] The name field MUST be set to the name of the pipe being waited for, in the format \PIPE\<pipename>
             state.LogToServer(Severity.Verbose, "TransactWaitNamedPipe failed. Invalid pipe name: {0}.", name);
             header.Status = NTStatus.STATUS_INVALID_SMB;
+            return;
         }
 
         string pipeName = name.Substring(6);

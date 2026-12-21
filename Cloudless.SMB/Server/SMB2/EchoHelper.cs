@@ -9,6 +9,8 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class EchoHelper

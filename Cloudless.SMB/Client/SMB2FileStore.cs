@@ -20,6 +20,8 @@ public class SMB2FileStore : ISMBFileStore
     private bool m_encryptShareData;
     private bool m_isDfsOperation;
 
+    internal uint TreeID => m_treeID;
+
     public SMB2FileStore(SMB2Client client, uint treeID, bool encryptShareData)
     {
         m_client = client;

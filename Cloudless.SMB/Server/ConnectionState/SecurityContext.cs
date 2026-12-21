@@ -9,17 +9,19 @@
 using System.Net;
 using Cloudless.SMB.Authentication.GSSAPI;
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 public class SecurityContext
 {
     private string m_userName;
-    private string m_machineName;
+    private string? m_machineName;
     private IPEndPoint m_clientEndPoint;
-    public GSSContext AuthenticationContext;
-    public object AccessToken;
+    public GSSContext? AuthenticationContext;
+    public object? AccessToken;
 
-    public SecurityContext(string userName, string machineName, IPEndPoint clientEndPoint, GSSContext authenticationContext, object accessToken)
+    public SecurityContext(string userName, string? machineName, IPEndPoint clientEndPoint, GSSContext? authenticationContext, object? accessToken)
     {
         m_userName = userName;
         m_machineName = machineName;
@@ -36,7 +38,7 @@ public class SecurityContext
         }
     }
 
-    public string MachineName
+    public string? MachineName
     {
         get
         {

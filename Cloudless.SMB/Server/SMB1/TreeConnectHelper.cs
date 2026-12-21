@@ -10,16 +10,17 @@ using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class TreeConnectHelper
 {
-    internal static SMB1Command GetTreeConnectResponse(SMB1Header header, TreeConnectAndXRequest request, SMB1ConnectionState state, NamedPipeShare services, SMBShareCollection shares)
+    internal static SMB1Command GetTreeConnectResponse(SMB1Header header, TreeConnectAndXRequest request, SMB1ConnectionState state, NamedPipeShare services, SMBShareCollection shares, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         bool isExtended = (request.Flags & TreeConnectFlags.ExtendedResponse) > 0;
         string shareName = ServerPathUtils.GetShareName(request.Path);
-        ISMBShare share;
+        ISMBShare? share;
         ServiceName serviceName;
         OptionalSupportFlags supportFlags;
         if (String.Equals(shareName, NamedPipeShare.NamedPipeShareName, StringComparison.OrdinalIgnoreCase))
@@ -119,9 +120,8 @@ internal class TreeConnectHelper
         return response;
     }
 
-    internal static SMB1Command GetTreeDisconnectResponse(SMB1Header header, TreeDisconnectRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetTreeDisconnectResponse(SMB1Header header, TreeDisconnectRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         session.DisconnectTree(header.TID);
         state.LogToServer(Severity.Information, "Tree Disconnect: User '{0}' disconnected from '{1}' (UID: {2}, TID: {3})", session.UserName, share.Name, header.UID, header.TID);
         return new TreeDisconnectResponse();

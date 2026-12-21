@@ -12,6 +12,8 @@ using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 /// <summary>
@@ -46,11 +48,12 @@ internal class NegotiateHelper
         response.SystemTime = DateTime.UtcNow;
         response.ServerTimeZone = (short)-TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
         NegotiateMessage negotiateMessage = CreateNegotiateMessage();
-        ChallengeMessage challengeMessage;
+        ChallengeMessage? challengeMessage;
         NTStatus status = securityProvider.GetNTLMChallengeMessage(out state.AuthenticationContext, negotiateMessage, out challengeMessage);
         if (status == NTStatus.SEC_I_CONTINUE_NEEDED)
         {
-            response.Challenge = challengeMessage.ServerChallenge;
+            // GetNTLMChallengeMessage returns a challenge message whenever it returns SEC_I_CONTINUE_NEEDED
+            response.Challenge = challengeMessage!.ServerChallenge;
         }
         response.DomainName = String.Empty;
         response.ServerName = String.Empty;

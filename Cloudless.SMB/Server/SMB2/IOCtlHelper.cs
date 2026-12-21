@@ -9,13 +9,14 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class IOCtlHelper
 {
-    internal static SMB2Command GetIOCtlResponse(IOCtlRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetIOCtlResponse(IOCtlRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         string ctlCode = Enum.IsDefined(typeof(IoControlCode), request.CtlCode) ? ((IoControlCode)request.CtlCode).ToString() : ("0x" + request.CtlCode.ToString("X8"));
         if (!request.IsFSCtl)
         {
@@ -32,7 +33,7 @@ internal class IOCtlHelper
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_FS_DRIVER_REQUIRED);
         }
 
-        object handle;
+        object? handle;
         if (request.CtlCode == (uint)IoControlCode.FSCTL_PIPE_WAIT ||
             request.CtlCode == (uint)IoControlCode.FSCTL_VALIDATE_NEGOTIATE_INFO ||
             request.CtlCode == (uint)IoControlCode.FSCTL_QUERY_NETWORK_INTERFACE_INFO)
@@ -48,7 +49,7 @@ internal class IOCtlHelper
         }
         else
         {
-            OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+            OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
             if (openFile == null)
             {
                 state.LogToServer(Severity.Verbose, "IOCTL failed. CTL Code: {0}. Invalid FileId. (SessionID: {1}, TreeID: {2}, FileId: {3})", ctlCode, request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);

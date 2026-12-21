@@ -9,14 +9,15 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class CloseHelper
 {
-    internal static SMB1Command GetCloseResponse(SMB1Header header, CloseRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetCloseResponse(SMB1Header header, CloseRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Close failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);
@@ -36,9 +37,8 @@ internal class CloseHelper
         return new CloseResponse();
     }
 
-    internal static SMB1Command GetFindClose2Response(SMB1Header header, FindClose2Request request, SMB1ConnectionState state)
+    internal static SMB1Command GetFindClose2Response(SMB1Header header, FindClose2Request request, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         session.RemoveOpenSearch(request.SearchHandle);
         return new FindClose2Response();
     }

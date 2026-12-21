@@ -11,6 +11,8 @@ using Cloudless.SMB.Services;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class TransactionHelper
@@ -19,7 +21,7 @@ internal class TransactionHelper
     /// The client MUST send as many secondary requests as are needed to complete the transfer of the transaction request.
     /// The server MUST respond to the transaction request as a whole.
     /// </summary>
-    internal static List<SMB1Command> GetTransactionResponse(SMB1Header header, TransactionRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetTransactionResponse(SMB1Header header, TransactionRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         if (request.TransParameters.Length < request.TotalParameterCount ||
             request.TransData.Length < request.TotalDataCount)
@@ -51,11 +53,11 @@ internal class TransactionHelper
             // We have a complete command
             if (request is Transaction2Request)
             {
-                return GetCompleteTransaction2Response(header, request.MaxDataCount, request.Setup, request.TransParameters, request.TransData, share, state);
+                return GetCompleteTransaction2Response(header, request.MaxDataCount, request.Setup, request.TransParameters, request.TransData, share, state, session);
             }
             else
             {
-                return GetCompleteTransactionResponse(header, request.MaxDataCount, request.Timeout, request.Name, request.Setup, request.TransParameters, request.TransData, share, state);
+                return GetCompleteTransactionResponse(header, request.MaxDataCount, request.Timeout, request.Name, request.Setup, request.TransParameters, request.TransData, share, state, session);
             }
         }
     }
@@ -65,9 +67,9 @@ internal class TransactionHelper
     /// The client MUST send as many secondary requests as are needed to complete the transfer of the transaction request.
     /// The server MUST respond to the transaction request as a whole.
     /// </summary>
-    internal static List<SMB1Command> GetTransactionResponse(SMB1Header header, TransactionSecondaryRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetTransactionResponse(SMB1Header header, TransactionSecondaryRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        ProcessStateObject processState = state.GetProcessState(header.PID);
+        ProcessStateObject? processState = state.GetProcessState(header.PID);
         if (processState == null)
         {
             throw new InvalidDataException();
@@ -88,16 +90,16 @@ internal class TransactionHelper
             state.RemoveProcessState(header.PID);
             if (request is Transaction2SecondaryRequest)
             {
-                return GetCompleteTransaction2Response(header, processState.MaxDataCount, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state);
+                return GetCompleteTransaction2Response(header, processState.MaxDataCount, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state, session);
             }
             else
             {
-                return GetCompleteTransactionResponse(header, processState.MaxDataCount, processState.Timeout, processState.Name, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state);
+                return GetCompleteTransactionResponse(header, processState.MaxDataCount, processState.Timeout, processState.Name, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state, session);
             }
         }
     }
 
-    internal static List<SMB1Command> GetCompleteTransactionResponse(SMB1Header header, uint maxDataCount, uint timeout, string name, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetCompleteTransactionResponse(SMB1Header header, uint maxDataCount, uint timeout, string name, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         if (String.Equals(name, @"\PIPE\lanman", StringComparison.OrdinalIgnoreCase))
         {
@@ -118,7 +120,7 @@ internal class TransactionHelper
             return new ErrorResponse(CommandName.SMB_COM_TRANSACTION);
         }
         state.LogToServer(Severity.Verbose, "Received complete SMB_COM_TRANSACTION subcommand: {0}", subcommand.SubcommandName);
-        TransactionSubcommand subcommandResponse = null;
+        TransactionSubcommand? subcommandResponse = null;
 
         if (subcommand is TransactionSetNamedPipeStateRequest)
         {
@@ -142,7 +144,7 @@ internal class TransactionHelper
         }
         else if (subcommand is TransactionTransactNamedPipeRequest)
         {
-            subcommandResponse = TransactionSubcommandHelper.GetSubcommandResponse(header, maxDataCount, (TransactionTransactNamedPipeRequest)subcommand, share, state);
+            subcommandResponse = TransactionSubcommandHelper.GetSubcommandResponse(header, maxDataCount, (TransactionTransactNamedPipeRequest)subcommand, share, state, session);
         }
         else if (subcommand is TransactionRawWriteNamedPipeRequest)
         {
@@ -159,6 +161,11 @@ internal class TransactionHelper
         else if (subcommand is TransactionWaitNamedPipeRequest)
         {
             TransactionSubcommandHelper.ProcessSubcommand(header, timeout, name, (TransactionWaitNamedPipeRequest)subcommand, share, state);
+            if (header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                // [MS-CIFS] 2.2.5.10.2 The TRANS_WAIT_NMPIPE response has no setup, parameters or data
+                return GetTransactionResponse(false, new byte[0], new byte[0], new byte[0], state.MaxBufferSize);
+            }
         }
         else if (subcommand is TransactionCallNamedPipeRequest)
         {
@@ -169,7 +176,16 @@ internal class TransactionHelper
             header.Status = NTStatus.STATUS_SMB_BAD_COMMAND;
         }
 
-        if (header.Status != NTStatus.STATUS_SUCCESS && (header.Status != NTStatus.STATUS_BUFFER_OVERFLOW || subcommandResponse == null))
+        if (subcommandResponse == null)
+        {
+            if (header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                throw new InvalidOperationException("The subcommand returned neither a response nor an error status");
+            }
+            return new ErrorResponse(CommandName.SMB_COM_TRANSACTION);
+        }
+
+        if (header.Status != NTStatus.STATUS_SUCCESS && header.Status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
             return new ErrorResponse(CommandName.SMB_COM_TRANSACTION);
         }
@@ -180,7 +196,7 @@ internal class TransactionHelper
         return GetTransactionResponse(false, responseSetup, responseParameters, responseData, state.MaxBufferSize);
     }
 
-    internal static List<SMB1Command> GetCompleteTransaction2Response(SMB1Header header, uint maxDataCount, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetCompleteTransaction2Response(SMB1Header header, uint maxDataCount, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         Transaction2Subcommand subcommand;
         try
@@ -193,27 +209,27 @@ internal class TransactionHelper
             return new ErrorResponse(CommandName.SMB_COM_TRANSACTION2);
         }
         state.LogToServer(Severity.Verbose, "Received complete SMB_COM_TRANSACTION2 subcommand: {0}", subcommand.SubcommandName);
-        Transaction2Subcommand subcommandResponse = null;
+        Transaction2Subcommand? subcommandResponse = null;
 
         if (subcommand is Transaction2FindFirst2Request)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2FindFirst2Request)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2FindFirst2Request)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2FindNext2Request)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2FindNext2Request)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2FindNext2Request)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2QueryFSInformationRequest)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryFSInformationRequest)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryFSInformationRequest)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2SetFSInformationRequest)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, (Transaction2SetFSInformationRequest)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, (Transaction2SetFSInformationRequest)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2QueryPathInformationRequest)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryPathInformationRequest)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryPathInformationRequest)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2SetPathInformationRequest)
         {
@@ -221,11 +237,11 @@ internal class TransactionHelper
         }
         else if (subcommand is Transaction2QueryFileInformationRequest)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryFileInformationRequest)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, maxDataCount, (Transaction2QueryFileInformationRequest)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2SetFileInformationRequest)
         {
-            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, (Transaction2SetFileInformationRequest)subcommand, share, state);
+            subcommandResponse = Transaction2SubcommandHelper.GetSubcommandResponse(header, (Transaction2SetFileInformationRequest)subcommand, share, state, session);
         }
         else if (subcommand is Transaction2CreateDirectoryRequest)
         {
@@ -240,7 +256,16 @@ internal class TransactionHelper
             header.Status = NTStatus.STATUS_SMB_BAD_COMMAND;
         }
 
-        if (header.Status != NTStatus.STATUS_SUCCESS && (header.Status != NTStatus.STATUS_BUFFER_OVERFLOW || subcommandResponse == null))
+        if (subcommandResponse == null)
+        {
+            if (header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                throw new InvalidOperationException("The subcommand returned neither a response nor an error status");
+            }
+            return new ErrorResponse(CommandName.SMB_COM_TRANSACTION2);
+        }
+
+        if (header.Status != NTStatus.STATUS_SUCCESS && header.Status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
             return new ErrorResponse(CommandName.SMB_COM_TRANSACTION2);
         }

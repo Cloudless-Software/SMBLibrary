@@ -10,11 +10,13 @@ using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal partial class SMB1FileStoreHelper
 {
-    public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, string path, QueryInformationLevel informationLevel, SecurityContext securityContext)
+    public static NTStatus GetFileInformation(out QueryInformation? result, INTFileStore fileStore, string path, QueryInformationLevel informationLevel, SecurityContext securityContext)
     {
         object handle;
         FileStatus fileStatus;
@@ -29,7 +31,7 @@ internal partial class SMB1FileStoreHelper
         return returnStatus;
     }
 
-    public static NTStatus GetFileInformation(out FileInformation result, INTFileStore fileStore, string path, FileInformationClass informationClass, SecurityContext securityContext)
+    public static NTStatus GetFileInformation(out FileInformation? result, INTFileStore fileStore, string path, FileInformationClass informationClass, SecurityContext securityContext)
     {
         object handle;
         FileStatus fileStatus;
@@ -44,7 +46,7 @@ internal partial class SMB1FileStoreHelper
         return returnStatus;
     }
 
-    public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, object handle, QueryInformationLevel informationLevel)
+    public static NTStatus GetFileInformation(out QueryInformation? result, INTFileStore fileStore, object handle, QueryInformationLevel informationLevel)
     {
         result = null;
         FileInformationClass informationClass;

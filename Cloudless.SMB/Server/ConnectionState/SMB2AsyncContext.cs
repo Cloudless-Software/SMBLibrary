@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.SMB2;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB2AsyncContext
@@ -17,5 +19,10 @@ internal class SMB2AsyncContext
     public SMB2ConnectionState Connection;
     public ulong SessionID;
     public uint TreeID;
-    public object IORequest;
+    public object? IORequest;
+
+    public SMB2AsyncContext(SMB2ConnectionState connection)
+    {
+        Connection = connection;
+    }
 }

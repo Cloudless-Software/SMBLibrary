@@ -11,6 +11,8 @@ using Cloudless.SMB.Server.SMB2;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
@@ -22,7 +24,7 @@ public partial class SMBServer
         NTStatus? fileIDStatus = null;
         foreach (SMB2Command request in requestChain)
         {
-            SMB2Command response;
+            SMB2Command? response;
             if (request.Header.IsRelatedOperations && RequestContainsFileID(request))
             {
                 if (fileIDStatus != null && fileIDStatus != NTStatus.STATUS_SUCCESS && fileIDStatus != NTStatus.STATUS_BUFFER_OVERFLOW)
@@ -82,7 +84,7 @@ public partial class SMBServer
     /// <summary>
     /// May return null
     /// </summary>
-    private SMB2Command ProcessSMB2Command(SMB2Command command, ref ConnectionState state)
+    private SMB2Command? ProcessSMB2Command(SMB2Command command, ref ConnectionState state)
     {
         if (state.Dialect == SMBDialect.NotSet)
         {
@@ -121,7 +123,7 @@ public partial class SMBServer
         }
     }
 
-    private SMB2Command ProcessSMB2Command(SMB2Command command, SMB2ConnectionState state)
+    private SMB2Command? ProcessSMB2Command(SMB2Command command, SMB2ConnectionState state)
     {
         if (command is SessionSetupRequest)
         {
@@ -133,7 +135,7 @@ public partial class SMBServer
         }
         else
         {
-            SMB2Session session = state.GetSession(command.Header.SessionID);
+            SMB2Session? session = state.GetSession(command.Header.SessionID);
             if (session == null)
             {
                 return new ErrorResponse(command.CommandName, NTStatus.STATUS_USER_SESSION_DELETED);
@@ -141,7 +143,7 @@ public partial class SMBServer
 
             if (command is TreeConnectRequest)
             {
-                return TreeConnectHelper.GetTreeConnectResponse((TreeConnectRequest)command, state, m_services, m_shares);
+                return TreeConnectHelper.GetTreeConnectResponse((TreeConnectRequest)command, state, m_services, m_shares, session);
             }
             else if (command is LogoffRequest)
             {
@@ -155,12 +157,12 @@ public partial class SMBServer
                 // TreeID will not be present in an ASYNC header
                 if (command is CancelRequest)
                 {
-                    return CancelHelper.GetCancelResponse((CancelRequest)command, state);
+                    return CancelHelper.GetCancelResponse((CancelRequest)command, state, session);
                 }
             }
             else
             {
-                ISMBShare share = session.GetConnectedTree(command.Header.TreeID);
+                ISMBShare? share = session.GetConnectedTree(command.Header.TreeID);
                 if (share == null)
                 {
                     state.LogToServer(Severity.Verbose, "{0} failed. Invalid TreeID (SessionID: {1}, TreeID: {2}).", command.CommandName, command.Header.SessionID, command.Header.TreeID);
@@ -169,55 +171,55 @@ public partial class SMBServer
 
                 if (command is TreeDisconnectRequest)
                 {
-                    return TreeConnectHelper.GetTreeDisconnectResponse((TreeDisconnectRequest)command, share, state);
+                    return TreeConnectHelper.GetTreeDisconnectResponse((TreeDisconnectRequest)command, share, state, session);
                 }
                 else if (command is CreateRequest)
                 {
-                    return CreateHelper.GetCreateResponse((CreateRequest)command, share, state);
+                    return CreateHelper.GetCreateResponse((CreateRequest)command, share, state, session);
                 }
                 else if (command is QueryInfoRequest)
                 {
-                    return QueryInfoHelper.GetQueryInfoResponse((QueryInfoRequest)command, share, state);
+                    return QueryInfoHelper.GetQueryInfoResponse((QueryInfoRequest)command, share, state, session);
                 }
                 else if (command is SetInfoRequest)
                 {
-                    return SetInfoHelper.GetSetInfoResponse((SetInfoRequest)command, share, state);
+                    return SetInfoHelper.GetSetInfoResponse((SetInfoRequest)command, share, state, session);
                 }
                 else if (command is QueryDirectoryRequest)
                 {
-                    return QueryDirectoryHelper.GetQueryDirectoryResponse((QueryDirectoryRequest)command, share, state);
+                    return QueryDirectoryHelper.GetQueryDirectoryResponse((QueryDirectoryRequest)command, share, state, session);
                 }
                 else if (command is ReadRequest)
                 {
-                    return ReadWriteResponseHelper.GetReadResponse((ReadRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetReadResponse((ReadRequest)command, share, state, session);
                 }
                 else if (command is WriteRequest)
                 {
-                    return ReadWriteResponseHelper.GetWriteResponse((WriteRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetWriteResponse((WriteRequest)command, share, state, session);
                 }
                 else if (command is LockRequest)
                 {
-                    return LockHelper.GetLockResponse((LockRequest)command, share, state);
+                    return LockHelper.GetLockResponse((LockRequest)command, share, state, session);
                 }
                 else if (command is FlushRequest)
                 {
-                    return ReadWriteResponseHelper.GetFlushResponse((FlushRequest)command, share, state);
+                    return ReadWriteResponseHelper.GetFlushResponse((FlushRequest)command, share, state, session);
                 }
                 else if (command is CloseRequest)
                 {
-                    return CloseHelper.GetCloseResponse((CloseRequest)command, share, state);
+                    return CloseHelper.GetCloseResponse((CloseRequest)command, share, state, session);
                 }
                 else if (command is IOCtlRequest)
                 {
-                    return IOCtlHelper.GetIOCtlResponse((IOCtlRequest)command, share, state);
+                    return IOCtlHelper.GetIOCtlResponse((IOCtlRequest)command, share, state, session);
                 }
                 else if (command is CancelRequest)
                 {
-                    return CancelHelper.GetCancelResponse((CancelRequest)command, state);
+                    return CancelHelper.GetCancelResponse((CancelRequest)command, state, session);
                 }
                 else if (command is ChangeNotifyRequest)
                 {
-                    return ChangeNotifyHelper.GetChangeNotifyInterimResponse((ChangeNotifyRequest)command, share, state);
+                    return ChangeNotifyHelper.GetChangeNotifyInterimResponse((ChangeNotifyRequest)command, share, state, session);
                 }
             }
         }
@@ -234,7 +236,7 @@ public partial class SMBServer
 
     private static void EnqueueResponseChain(ConnectionState state, List<SMB2Command> responseChain)
     {
-        byte[] signingKey = null;
+        byte[]? signingKey = null;
         if (state is SMB2ConnectionState)
         {
             // Note: multiple sessions MAY be multiplexed on the same connection, so theoretically
@@ -243,7 +245,7 @@ public partial class SMBServer
             ulong sessionID = responseChain[0].Header.SessionID;
             if (sessionID != 0)
             {
-                SMB2Session session = ((SMB2ConnectionState)state).GetSession(sessionID);
+                SMB2Session? session = ((SMB2ConnectionState)state).GetSession(sessionID);
                 if (session != null)
                 {
                     signingKey = session.SigningKey;
@@ -291,7 +293,7 @@ public partial class SMBServer
         bool signingRequired = false;
         if (state is SMB2ConnectionState)
         {
-            SMB2Session session = ((SMB2ConnectionState)state).GetSession(response.Header.SessionID);
+            SMB2Session? session = ((SMB2ConnectionState)state).GetSession(response.Header.SessionID);
             if (session != null && session.SigningRequired)
             {
                 signingRequired = true;

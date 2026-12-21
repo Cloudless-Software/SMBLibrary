@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB1Session
@@ -16,7 +18,7 @@ internal class SMB1Session
 
     private SMB1ConnectionState m_connection;
     private ushort m_userID;
-    private byte[] m_sessionKey;
+    private byte[]? m_sessionKey;
     private SecurityContext m_securityContext;
     private DateTime m_creationDT;
 
@@ -30,7 +32,7 @@ internal class SMB1Session
     private Dictionary<ushort, OpenSearch> m_openSearches = new Dictionary<ushort, OpenSearch>();
     private ushort m_nextSearchHandle = 1;
 
-    public SMB1Session(SMB1ConnectionState connection, ushort userID, string userName, string machineName, byte[] sessionKey, object accessToken)
+    public SMB1Session(SMB1ConnectionState connection, ushort userID, string userName, string? machineName, byte[]? sessionKey, object? accessToken)
     {
         m_connection = connection;
         m_userID = userID;
@@ -52,16 +54,16 @@ internal class SMB1Session
         }
     }
 
-    public ISMBShare GetConnectedTree(ushort treeID)
+    public ISMBShare? GetConnectedTree(ushort treeID)
     {
-        ISMBShare share;
+        ISMBShare? share;
         m_connectedTrees.TryGetValue(treeID, out share);
         return share;
     }
 
     public void DisconnectTree(ushort treeID)
     {
-        ISMBShare share;
+        ISMBShare? share;
         m_connectedTrees.TryGetValue(treeID, out share);
         if (share != null)
         {
@@ -102,9 +104,9 @@ internal class SMB1Session
         }
     }
 
-    public OpenFileObject GetOpenFileObject(ushort fileID)
+    public OpenFileObject? GetOpenFileObject(ushort fileID)
     {
-        OpenFileObject openFile;
+        OpenFileObject? openFile;
         m_openFiles.TryGetValue(fileID, out openFile);
         return openFile;
     }
@@ -159,9 +161,9 @@ internal class SMB1Session
         return searchHandle;
     }
 
-    public OpenSearch GetOpenSearch(ushort searchHandle)
+    public OpenSearch? GetOpenSearch(ushort searchHandle)
     {
-        OpenSearch openSearch;
+        OpenSearch? openSearch;
         m_openSearches.TryGetValue(searchHandle, out openSearch);
         return openSearch;
     }
@@ -207,7 +209,7 @@ internal class SMB1Session
         }
     }
 
-    public string MachineName
+    public string? MachineName
     {
         get
         {

@@ -8,6 +8,8 @@
  */
 using System.Net;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public class SessionInformation
@@ -15,11 +17,11 @@ public class SessionInformation
     public IPEndPoint ClientEndPoint;
     public SMBDialect Dialect;
     public string UserName;
-    public string MachineName;
+    public string? MachineName;
     public List<OpenFileInformation> OpenFiles;
     public DateTime CreationDT;
 
-    public SessionInformation(IPEndPoint clientEndPoint, SMBDialect dialect, string userName, string machineName, List<OpenFileInformation> openFiles, DateTime creationDT)
+    public SessionInformation(IPEndPoint clientEndPoint, SMBDialect dialect, string userName, string? machineName, List<OpenFileInformation> openFiles, DateTime creationDT)
     {
         ClientEndPoint = clientEndPoint;
         Dialect = dialect;

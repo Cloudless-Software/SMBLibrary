@@ -10,14 +10,15 @@ using Cloudless.SMB.Authentication;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class ReadWriteResponseHelper
 {
-    internal static SMB2Command GetReadResponse(ReadRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetReadResponse(ReadRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Read failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
@@ -45,10 +46,9 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB2Command GetWriteResponse(WriteRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetWriteResponse(WriteRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Write failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
@@ -76,10 +76,9 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB2Command GetFlushResponse(FlushRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetFlushResponse(FlushRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Flush failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);

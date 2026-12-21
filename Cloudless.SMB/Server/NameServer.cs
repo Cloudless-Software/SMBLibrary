@@ -12,6 +12,8 @@ using System.Text;
 using Cloudless.SMB.NetBios;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 /// <summary>
@@ -24,7 +26,7 @@ public class NameServer
 
     private IPAddress m_serverAddress;
     private IPAddress m_broadcastAddress;
-    private UdpClient m_client;
+    private UdpClient? m_client;
     private bool m_listening;
 
     public NameServer(IPAddress serverAddress, IPAddress subnetMask)
@@ -50,11 +52,11 @@ public class NameServer
         {
             m_listening = true;
 
-            m_client = new UdpClient(new IPEndPoint(m_serverAddress, NetBiosNameServicePort));
-            m_client.BeginReceive(ReceiveCallback, null);
+            UdpClient client = new UdpClient(new IPEndPoint(m_serverAddress, NetBiosNameServicePort));
+            m_client = client;
+            client.BeginReceive(ReceiveCallback, client);
 
-            ThreadStart threadStart = new ThreadStart(RegisterNetBIOSName);
-            Thread thread = new Thread(threadStart);
+            Thread thread = new Thread(() => RegisterNetBIOSName(client));
             thread.Start();
         }
     }
@@ -62,7 +64,7 @@ public class NameServer
     public void Stop()
     {
         m_listening = false;
-        m_client.Close();
+        m_client?.Close();
     }
 
     private void ReceiveCallback(IAsyncResult result)
@@ -72,11 +74,12 @@ public class NameServer
             return;
         }
 
-        IPEndPoint remoteEP = null;
+        UdpClient client = (UdpClient)result.AsyncState!;
+        IPEndPoint? remoteEP = null;
         byte[] buffer;
         try
         {
-            buffer = m_client.EndReceive(result, ref remoteEP);
+            buffer = client.EndReceive(result, ref remoteEP);
         }
         catch (ObjectDisposedException)
         {
@@ -93,7 +96,7 @@ public class NameServer
             NameServicePacketHeader header = new NameServicePacketHeader(buffer, 0);
             if (header.OpCode == NameServiceOperation.QueryRequest)
             {
-                NameQueryRequest request = null;
+                NameQueryRequest? request = null;
                 try
                 {
                     request = new NameQueryRequest(buffer, 0);
@@ -118,7 +121,7 @@ public class NameServer
                             NameFlags nameFlags = new NameFlags();
                             response.Addresses.Add(m_serverAddress.GetAddressBytes(), nameFlags);
                             byte[] responseBytes = response.GetBytes();
-                            m_client.Send(responseBytes, responseBytes.Length, remoteEP);
+                            client.Send(responseBytes, responseBytes.Length, remoteEP);
                         }
                     }
                     else // NBStat
@@ -138,7 +141,7 @@ public class NameServer
                         byte[] responseBytes = response.GetBytes();
                         try
                         {
-                            m_client.Send(responseBytes, responseBytes.Length, remoteEP);
+                            client.Send(responseBytes, responseBytes.Length, remoteEP);
                         }
                         catch (ObjectDisposedException)
                         {
@@ -150,7 +153,7 @@ public class NameServer
 
         try
         {
-            m_client.BeginReceive(ReceiveCallback, null);
+            client.BeginReceive(ReceiveCallback, client);
         }
         catch (ObjectDisposedException)
         {
@@ -160,18 +163,18 @@ public class NameServer
         }
     }
 
-    private void RegisterNetBIOSName()
+    private void RegisterNetBIOSName(UdpClient client)
     {
         NameRegistrationRequest request1 = new NameRegistrationRequest(Environment.MachineName, NetBiosSuffix.WorkstationService, m_serverAddress);
         NameRegistrationRequest request2 = new NameRegistrationRequest(Environment.MachineName, NetBiosSuffix.FileServerService, m_serverAddress);
         NameRegistrationRequest request3 = new NameRegistrationRequest(WorkgroupName, NetBiosSuffix.WorkstationService, m_serverAddress);
         request3.NameFlags.WorkGroup = true;
-        RegisterName(request1);
-        RegisterName(request2);
-        RegisterName(request3);
+        RegisterName(client, request1);
+        RegisterName(client, request2);
+        RegisterName(client, request3);
     }
 
-    private void RegisterName(NameRegistrationRequest request)
+    private void RegisterName(UdpClient client, NameRegistrationRequest request)
     {
         byte[] packet = request.GetBytes();
 
@@ -180,7 +183,7 @@ public class NameServer
         {
             try
             {
-                m_client.Send(packet, packet.Length, broadcastEP);
+                client.Send(packet, packet.Length, broadcastEP);
             }
             catch (ObjectDisposedException)
             {

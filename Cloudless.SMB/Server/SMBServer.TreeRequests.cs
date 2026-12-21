@@ -8,6 +8,8 @@ using Cloudless.SMB.NetBios;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
@@ -21,7 +23,7 @@ public partial class SMBServer
     /// <returns>true if the packet was queued, false if it should be processed by the caller</returns>
     private bool TryQueueTreeRequest(SessionPacket packet, ConnectionState state)
     {
-        SMB2ConnectionState smb2State = state as SMB2ConnectionState;
+        SMB2ConnectionState? smb2State = state as SMB2ConnectionState;
         if (smb2State == null || !(packet is SessionMessagePacket) || !SMB2Header.IsValidSMB2Header(packet.Trailer))
         {
             return false;
@@ -45,7 +47,7 @@ public partial class SMBServer
             return false;
         }
 
-        SMB2Session session = smb2State.GetSession(request.Header.SessionID);
+        SMB2Session? session = smb2State.GetSession(request.Header.SessionID);
         if (session == null)
         {
             return false;
@@ -66,7 +68,7 @@ public partial class SMBServer
 
     private void ProcessTreeRequests(SMB2ConnectionState smb2State, SMB2Session session, uint treeID)
     {
-        List<SMB2Command> requestChain;
+        List<SMB2Command>? requestChain;
         while ((requestChain = session.DequeueTreeRequest(treeID)) != null)
         {
             ConnectionState state = smb2State;

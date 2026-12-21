@@ -14,6 +14,8 @@ using Cloudless.SMB.SMB1;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
@@ -30,20 +32,20 @@ public partial class SMBServer
     private Guid m_serverGuid;
 
     private ConnectionManager m_connectionManager;
-    private Thread m_sendSMBKeepAliveThread;
-    private CancellationTokenSource m_sendSMBKeepAliveCancellationTokenSource;
+    private Thread? m_sendSMBKeepAliveThread;
+    private CancellationTokenSource? m_sendSMBKeepAliveCancellationTokenSource;
 
-    private IPAddress m_serverAddress;
+    private IPAddress? m_serverAddress;
     private SMBTransportType m_transport;
     private bool m_enableSMB1;
     private bool m_enableSMB2;
     private bool m_enableSMB3;
-    private Socket m_listenerSocket;
+    private Socket? m_listenerSocket;
     private bool m_listening;
     private DateTime m_serverStartTime;
 
-    public event EventHandler<ConnectionRequestEventArgs> ConnectionRequested;
-    public event EventHandler<LogEntry> LogEntryAdded;
+    public event EventHandler<ConnectionRequestEventArgs>? ConnectionRequested;
+    public event EventHandler<LogEntry>? LogEntryAdded;
 
     public SMBServer(SMBShareCollection shares, GSSProvider securityProvider)
     {
@@ -133,14 +135,17 @@ public partial class SMBServer
         {
             m_sendSMBKeepAliveCancellationTokenSource?.Cancel();
         }
-        SocketUtils.ReleaseSocket(m_listenerSocket);
+        if (m_listenerSocket != null)
+        {
+            SocketUtils.ReleaseSocket(m_listenerSocket);
+        }
         m_connectionManager.ReleaseAllConnections();
     }
 
     // This method accepts new connections
     private void ConnectRequestCallback(IAsyncResult ar)
     {
-        Socket listenerSocket = (Socket)ar.AsyncState;
+        Socket listenerSocket = (Socket)ar.AsyncState!;
 
         Socket clientSocket;
         try
@@ -169,8 +174,9 @@ public partial class SMBServer
         SocketUtils.SetKeepAlive(clientSocket, TimeSpan.FromMinutes(2));
         // Disable the Nagle Algorithm for this tcp socket:
         clientSocket.NoDelay = true;
-        IPEndPoint clientEndPoint = (IPEndPoint)clientSocket.RemoteEndPoint;
-        EventHandler<ConnectionRequestEventArgs> handler = ConnectionRequested;
+        // An accepted socket always has a remote end point
+        IPEndPoint clientEndPoint = (IPEndPoint)clientSocket.RemoteEndPoint!;
+        EventHandler<ConnectionRequestEventArgs>? handler = ConnectionRequested;
         bool acceptConnection = true;
         if (handler != null)
         {
@@ -214,7 +220,7 @@ public partial class SMBServer
 
     private void ReceiveCallback(IAsyncResult result)
     {
-        ConnectionState state = (ConnectionState)result.AsyncState;
+        ConnectionState state = (ConnectionState)result.AsyncState!;
         Socket clientSocket = state.ClientSocket;
 
         lock (state.ReceiveBuffer)
@@ -288,7 +294,7 @@ public partial class SMBServer
         // A rejected packet releases the connection, after which the buffer is disposed and the rest of it must not be read.
         while (!state.IsReleased && receiveBuffer.HasCompletePacket())
         {
-            SessionPacket packet = null;
+            SessionPacket? packet = null;
             try
             {
                 packet = receiveBuffer.DequeuePacket();
@@ -336,7 +342,7 @@ public partial class SMBServer
                     return;
                 }
 
-                SMB1Message message = null;
+                SMB1Message? message = null;
                 try
                 {
                     message = SMB1Message.GetSMB1Message(packet.Trailer);
@@ -428,9 +434,8 @@ public partial class SMBServer
         state.LogToServer(Severity.Trace, "Entering ProcessSendQueue");
         while (true)
         {
-            SessionPacket response;
-            bool stopped = !state.SendQueue.TryDequeue(out response);
-            if (stopped)
+            SessionPacket? response;
+            if (!state.SendQueue.TryDequeue(out response))
             {
                 return;
             }
@@ -471,7 +476,7 @@ public partial class SMBServer
     private void Log(Severity severity, string message)
     {
         // To be thread-safe we must capture the delegate reference first
-        EventHandler<LogEntry> handler = LogEntryAdded;
+        EventHandler<LogEntry>? handler = LogEntryAdded;
         if (handler != null)
         {
             handler(this, new LogEntry(DateTime.Now, severity, "SMB Server", message));

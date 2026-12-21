@@ -9,6 +9,8 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class NTTransactHelper
@@ -16,7 +18,7 @@ internal class NTTransactHelper
     /// <summary>
     /// The client MUST send as many secondary requests as are needed to complete the transfer of the transaction request.
     /// </summary>
-    internal static List<SMB1Command> GetNTTransactResponse(SMB1Header header, NTTransactRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetNTTransactResponse(SMB1Header header, NTTransactRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         if (request.TransParameters.Length < request.TotalParameterCount ||
             request.TransData.Length < request.TotalDataCount)
@@ -38,7 +40,7 @@ internal class NTTransactHelper
         else
         {
             // We have a complete command
-            return GetCompleteNTTransactResponse(header, request.MaxParameterCount, request.MaxDataCount, request.Function, request.Setup, request.TransParameters, request.TransData, share, state);
+            return GetCompleteNTTransactResponse(header, request.MaxParameterCount, request.MaxDataCount, request.Function, request.Setup, request.TransParameters, request.TransData, share, state, session);
         }
     }
 
@@ -46,9 +48,9 @@ internal class NTTransactHelper
     /// There are no secondary response messages.
     /// The client MUST send as many secondary requests as are needed to complete the transfer of the transaction request.
     /// </summary>
-    internal static List<SMB1Command> GetNTTransactResponse(SMB1Header header, NTTransactSecondaryRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetNTTransactResponse(SMB1Header header, NTTransactSecondaryRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        ProcessStateObject processState = state.GetProcessState(header.PID);
+        ProcessStateObject? processState = state.GetProcessState(header.PID);
         if (processState == null)
         {
             throw new InvalidDataException();
@@ -67,11 +69,11 @@ internal class NTTransactHelper
         {
             // We have a complete command
             state.RemoveProcessState(header.PID);
-            return GetCompleteNTTransactResponse(header, processState.MaxParameterCount, processState.MaxDataCount, (NTTransactSubcommandName)processState.SubcommandID, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state);
+            return GetCompleteNTTransactResponse(header, processState.MaxParameterCount, processState.MaxDataCount, (NTTransactSubcommandName)processState.SubcommandID, processState.TransactionSetup, processState.TransactionParameters, processState.TransactionData, share, state, session);
         }
     }
 
-    internal static List<SMB1Command> GetCompleteNTTransactResponse(SMB1Header header, uint maxParameterCount, uint maxDataCount, NTTransactSubcommandName subcommandName, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state)
+    internal static List<SMB1Command> GetCompleteNTTransactResponse(SMB1Header header, uint maxParameterCount, uint maxDataCount, NTTransactSubcommandName subcommandName, byte[] requestSetup, byte[] requestParameters, byte[] requestData, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         NTTransactSubcommand subcommand;
         try
@@ -85,7 +87,7 @@ internal class NTTransactHelper
             return new ErrorResponse(CommandName.SMB_COM_NT_TRANSACT);
         }
         state.LogToServer(Severity.Verbose, "Received complete SMB_COM_NT_TRANSACT subcommand: {0}", subcommand.SubcommandName);
-        NTTransactSubcommand subcommandResponse = null;
+        NTTransactSubcommand? subcommandResponse = null;
 
         if (subcommand is NTTransactCreateRequest)
         {
@@ -93,15 +95,15 @@ internal class NTTransactHelper
         }
         else if (subcommand is NTTransactIOCTLRequest)
         {
-            subcommandResponse = GetSubcommandResponse(header, maxDataCount, (NTTransactIOCTLRequest)subcommand, share, state);
+            subcommandResponse = GetSubcommandResponse(header, maxDataCount, (NTTransactIOCTLRequest)subcommand, share, state, session);
         }
         else if (subcommand is NTTransactSetSecurityDescriptorRequest)
         {
-            subcommandResponse = GetSubcommandResponse(header, (NTTransactSetSecurityDescriptorRequest)subcommand, share, state);
+            subcommandResponse = GetSubcommandResponse(header, (NTTransactSetSecurityDescriptorRequest)subcommand, share, state, session);
         }
         else if (subcommand is NTTransactNotifyChangeRequest)
         {
-            NotifyChangeHelper.ProcessNTTransactNotifyChangeRequest(header, maxParameterCount, (NTTransactNotifyChangeRequest)subcommand, share, state);
+            NotifyChangeHelper.ProcessNTTransactNotifyChangeRequest(header, maxParameterCount, (NTTransactNotifyChangeRequest)subcommand, share, state, session);
             if (header.Status == NTStatus.STATUS_PENDING)
             {
                 return new List<SMB1Command>();
@@ -109,7 +111,7 @@ internal class NTTransactHelper
         }
         else if (subcommand is NTTransactQuerySecurityDescriptorRequest)
         {
-            subcommandResponse = GetSubcommandResponse(header, maxDataCount, (NTTransactQuerySecurityDescriptorRequest)subcommand, share, state);
+            subcommandResponse = GetSubcommandResponse(header, maxDataCount, (NTTransactQuerySecurityDescriptorRequest)subcommand, share, state, session);
         }
         else
         {
@@ -117,7 +119,16 @@ internal class NTTransactHelper
             header.Status = NTStatus.STATUS_SMB_BAD_COMMAND;
         }
 
-        if (header.Status != NTStatus.STATUS_SUCCESS && (header.Status != NTStatus.STATUS_BUFFER_OVERFLOW || subcommandResponse == null))
+        if (subcommandResponse == null)
+        {
+            if (header.Status == NTStatus.STATUS_SUCCESS)
+            {
+                throw new InvalidOperationException("The subcommand returned neither a response nor an error status");
+            }
+            return new ErrorResponse(CommandName.SMB_COM_NT_TRANSACT);
+        }
+
+        if (header.Status != NTStatus.STATUS_SUCCESS && header.Status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
             return new ErrorResponse(CommandName.SMB_COM_NT_TRANSACT);
         }
@@ -128,9 +139,8 @@ internal class NTTransactHelper
         return GetNTTransactResponse(responseSetup, responseParameters, responseData, state.MaxBufferSize);
     }
 
-    private static NTTransactIOCTLResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, NTTransactIOCTLRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    private static NTTransactIOCTLResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, NTTransactIOCTLRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         string ctlCode = Enum.IsDefined(typeof(IoControlCode), subcommand.FunctionCode) ? ((IoControlCode)subcommand.FunctionCode).ToString() : ("0x" + subcommand.FunctionCode.ToString("X8"));
         if (!subcommand.IsFsctl)
         {
@@ -140,7 +150,7 @@ internal class NTTransactHelper
             return null;
         }
 
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "IOCTL failed. CTL Code: {0}. Invalid FID. (UID: {1}, TID: {2}, FID: {3})", ctlCode, header.UID, header.TID, subcommand.FID);
@@ -163,10 +173,9 @@ internal class NTTransactHelper
         return response;
     }
 
-    private static NTTransactSetSecurityDescriptorResponse GetSubcommandResponse(SMB1Header header, NTTransactSetSecurityDescriptorRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    private static NTTransactSetSecurityDescriptorResponse? GetSubcommandResponse(SMB1Header header, NTTransactSetSecurityDescriptorRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "SetSecurityInformation failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);
@@ -186,10 +195,9 @@ internal class NTTransactHelper
         return response;
     }
 
-    private static NTTransactQuerySecurityDescriptorResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, NTTransactQuerySecurityDescriptorRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    private static NTTransactQuerySecurityDescriptorResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, NTTransactQuerySecurityDescriptorRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "GetSecurityInformation failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);

@@ -9,14 +9,21 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class NotifyChangeHelper
 {
-    internal static void ProcessNTTransactNotifyChangeRequest(SMB1Header header, uint maxParameterCount, NTTransactNotifyChangeRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static void ProcessNTTransactNotifyChangeRequest(SMB1Header header, uint maxParameterCount, NTTransactNotifyChangeRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
+        if (openFile == null)
+        {
+            state.LogToServer(Severity.Verbose, "NotifyChange failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);
+            header.Status = NTStatus.STATUS_INVALID_HANDLE;
+            return;
+        }
         SMB1AsyncContext context = state.CreateAsyncContext(header.UID, header.TID, header.PID, header.MID, subcommand.FID, state);
         // We wish to make sure that the 'Monitoring started' will appear before the 'Monitoring completed' in the log
         lock (context)
@@ -43,10 +50,10 @@ internal class NotifyChangeHelper
         {
             SMB1ConnectionState connection = asyncContext.Connection;
             connection.RemoveAsyncContext(asyncContext);
-            SMB1Session session = connection.GetSession(asyncContext.UID);
+            SMB1Session? session = connection.GetSession(asyncContext.UID);
             if (session != null)
             {
-                OpenFileObject openFile = session.GetOpenFileObject(asyncContext.FileID);
+                OpenFileObject? openFile = session.GetOpenFileObject(asyncContext.FileID);
                 if (openFile != null)
                 {
                     connection.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' completed. NTStatus: {2}. PID: {3}. MID: {4}.", openFile.ShareName, openFile.Path, status, asyncContext.PID, asyncContext.MID);

@@ -6,23 +6,25 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Diagnostics;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
+
+#nullable enable
 
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class Transaction2SubcommandHelper
 {
-    internal static Transaction2FindFirst2Response GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2FindFirst2Request subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2FindFirst2Response? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2FindFirst2Request subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         string fileNamePattern = subcommand.FileName;
         if (!fileNamePattern.StartsWith(@"\"))
         {
             fileNamePattern = @"\" + fileNamePattern;
         }
 
-        List<QueryDirectoryFileInformation> entries;
+        List<QueryDirectoryFileInformation>? entries;
         FileInformationClass informationClass;
         try
         {
@@ -42,6 +44,8 @@ internal class Transaction2SubcommandHelper
             header.Status = searchStatus;
             return null;
         }
+        // QueryDirectory sets entries when it succeeds
+        Debug.Assert(entries != null);
         // We ignore SearchAttributes
         state.LogToServer(Severity.Information, "FindFirst2: Searched for '{0}{1}', found {2} matching entries", share.Name, fileNamePattern, entries.Count);
 
@@ -92,10 +96,9 @@ internal class Transaction2SubcommandHelper
         return response;
     }
 
-    internal static Transaction2FindNext2Response GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2FindNext2Request subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2FindNext2Response? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2FindNext2Request subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenSearch openSearch = session.GetOpenSearch(subcommand.SID);
+        OpenSearch? openSearch = session.GetOpenSearch(subcommand.SID);
         if (openSearch == null)
         {
             state.LogToServer(Severity.Verbose, "FindNext2 failed. Invalid SID.");
@@ -130,9 +133,8 @@ internal class Transaction2SubcommandHelper
         return response;
     }
 
-    internal static Transaction2QueryFSInformationResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryFSInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2QueryFSInformationResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryFSInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasReadAccess(session.SecurityContext, @"\"))
@@ -159,7 +161,7 @@ internal class Transaction2SubcommandHelper
         }
         else
         {
-            QueryFSInformation queryFSInformation;
+            QueryFSInformation? queryFSInformation;
             NTStatus status = SMB1FileStoreHelper.GetFileSystemInformation(out queryFSInformation, share.FileStore, subcommand.QueryFSInformationLevel);
             if (status != NTStatus.STATUS_SUCCESS)
             {
@@ -179,9 +181,8 @@ internal class Transaction2SubcommandHelper
         return response;
     }
 
-    internal static Transaction2SetFSInformationResponse GetSubcommandResponse(SMB1Header header, Transaction2SetFSInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2SetFSInformationResponse? GetSubcommandResponse(SMB1Header header, Transaction2SetFSInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, @"\"))
@@ -229,9 +230,8 @@ internal class Transaction2SubcommandHelper
         return new Transaction2SetFSInformationResponse();
     }
 
-    internal static Transaction2QueryPathInformationResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryPathInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2QueryPathInformationResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryPathInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         string path = subcommand.FileName;
         if (!path.StartsWith(@"\"))
         {
@@ -251,7 +251,7 @@ internal class Transaction2SubcommandHelper
         Transaction2QueryPathInformationResponse response = new Transaction2QueryPathInformationResponse();
         if (subcommand.IsPassthroughInformationLevel && subcommand.FileInformationClass != FileInformationClass.FileAllInformation)
         {
-            FileInformation fileInfo;
+            FileInformation? fileInfo;
             NTStatus status = SMB1FileStoreHelper.GetFileInformation(out fileInfo, share.FileStore, path, subcommand.FileInformationClass, session.SecurityContext);
             if (status != NTStatus.STATUS_SUCCESS)
             {
@@ -269,7 +269,7 @@ internal class Transaction2SubcommandHelper
             {
                 subcommand.QueryInformationLevel = QueryInformationLevel.SMB_QUERY_FILE_ALL_INFO;
             }
-            QueryInformation queryInformation;
+            QueryInformation? queryInformation;
             NTStatus status = SMB1FileStoreHelper.GetFileInformation(out queryInformation, share.FileStore, path, subcommand.QueryInformationLevel, session.SecurityContext);
             if (status != NTStatus.STATUS_SUCCESS)
             {
@@ -289,10 +289,9 @@ internal class Transaction2SubcommandHelper
         return response;
     }
 
-    internal static Transaction2QueryFileInformationResponse GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryFileInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2QueryFileInformationResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryFileInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "QueryFileInformation failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);
@@ -331,7 +330,7 @@ internal class Transaction2SubcommandHelper
             {
                 subcommand.QueryInformationLevel = QueryInformationLevel.SMB_QUERY_FILE_ALL_INFO;
             }
-            QueryInformation queryInformation;
+            QueryInformation? queryInformation;
             NTStatus status = SMB1FileStoreHelper.GetFileInformation(out queryInformation, share.FileStore, openFile.Handle, subcommand.QueryInformationLevel);
             if (status != NTStatus.STATUS_SUCCESS)
             {
@@ -351,10 +350,9 @@ internal class Transaction2SubcommandHelper
         return response;
     }
 
-    internal static Transaction2SetFileInformationResponse GetSubcommandResponse(SMB1Header header, Transaction2SetFileInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state)
+    internal static Transaction2SetFileInformationResponse? GetSubcommandResponse(SMB1Header header, Transaction2SetFileInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(subcommand.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(subcommand.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "SetFileInformation failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, subcommand.FID);

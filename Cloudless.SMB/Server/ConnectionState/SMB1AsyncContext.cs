@@ -7,6 +7,8 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB1AsyncContext
@@ -17,5 +19,10 @@ internal class SMB1AsyncContext
     public ushort MID; // Multiplex ID
     public ushort FileID;
     public SMB1ConnectionState Connection;
-    public object IORequest;
+    public object? IORequest;
+
+    public SMB1AsyncContext(SMB1ConnectionState connection)
+    {
+        Connection = connection;
+    }
 }

@@ -9,13 +9,14 @@
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class FileStoreResponseHelper
 {
-    internal static SMB1Command GetCreateDirectoryResponse(SMB1Header header, CreateDirectoryRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetCreateDirectoryResponse(SMB1Header header, CreateDirectoryRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, request.DirectoryName))
@@ -37,9 +38,8 @@ internal class FileStoreResponseHelper
         return new CreateDirectoryResponse();
     }
 
-    internal static SMB1Command GetDeleteDirectoryResponse(SMB1Header header, DeleteDirectoryRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetDeleteDirectoryResponse(SMB1Header header, DeleteDirectoryRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, request.DirectoryName))
@@ -60,9 +60,8 @@ internal class FileStoreResponseHelper
         return new DeleteDirectoryResponse();
     }
 
-    internal static SMB1Command GetDeleteResponse(SMB1Header header, DeleteRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetDeleteResponse(SMB1Header header, DeleteRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, request.FileName))
@@ -84,9 +83,8 @@ internal class FileStoreResponseHelper
         return new DeleteResponse();
     }
 
-    internal static SMB1Command GetRenameResponse(SMB1Header header, RenameRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetRenameResponse(SMB1Header header, RenameRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, request.OldFileName))
@@ -113,9 +111,8 @@ internal class FileStoreResponseHelper
         return new RenameResponse();
     }
 
-    internal static SMB1Command GetCheckDirectoryResponse(SMB1Header header, CheckDirectoryRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetCheckDirectoryResponse(SMB1Header header, CheckDirectoryRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         string path = request.DirectoryName;
         if (!path.StartsWith(@"\"))
         {
@@ -141,9 +138,8 @@ internal class FileStoreResponseHelper
         return new CheckDirectoryResponse();
     }
 
-    internal static SMB1Command GetQueryInformationResponse(SMB1Header header, QueryInformationRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetQueryInformationResponse(SMB1Header header, QueryInformationRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         string path = request.FileName;
         if (!path.StartsWith(@"\"))
         {
@@ -160,23 +156,23 @@ internal class FileStoreResponseHelper
             }
         }
 
-        FileNetworkOpenInformation fileInfo;
+        FileNetworkOpenInformation? fileInfo;
         header.Status = SMB1FileStoreHelper.QueryInformation(out fileInfo, share.FileStore, path, session.SecurityContext);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {
             return new ErrorResponse(request.CommandName);
         }
 
+        // QueryInformation sets fileInfo when it succeeds
         QueryInformationResponse response = new QueryInformationResponse();
-        response.FileAttributes = SMB1FileStoreHelper.GetFileAttributes(fileInfo.FileAttributes);
+        response.FileAttributes = SMB1FileStoreHelper.GetFileAttributes(fileInfo!.FileAttributes);
         response.LastWriteTime = fileInfo.LastWriteTime;
         response.FileSize = (uint)Math.Min(UInt32.MaxValue, fileInfo.EndOfFile);
         return response;
     }
 
-    internal static SMB1Command GetSetInformationResponse(SMB1Header header, SetInformationRequest request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetSetInformationResponse(SMB1Header header, SetInformationRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
         if (share is FileSystemShare)
         {
             if (!((FileSystemShare)share).HasWriteAccess(session.SecurityContext, request.FileName))
@@ -198,10 +194,9 @@ internal class FileStoreResponseHelper
         return new SetInformationResponse();
     }
 
-    internal static SMB1Command GetSetInformation2Response(SMB1Header header, SetInformation2Request request, ISMBShare share, SMB1ConnectionState state)
+    internal static SMB1Command GetSetInformation2Response(SMB1Header header, SetInformation2Request request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
-        SMB1Session session = state.GetSession(header.UID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FID);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FID);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Set Information 2 failed. Invalid FID. (UID: {0}, TID: {1}, FID: {2})", header.UID, header.TID, request.FID);

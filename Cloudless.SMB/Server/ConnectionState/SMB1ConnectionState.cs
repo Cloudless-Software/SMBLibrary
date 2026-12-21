@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB1ConnectionState : ConnectionState
@@ -53,7 +55,7 @@ internal class SMB1ConnectionState : ConnectionState
         return null;
     }
 
-    public SMB1Session CreateSession(ushort userID, string userName, string machineName, byte[] sessionKey, object accessToken)
+    public SMB1Session CreateSession(ushort userID, string userName, string? machineName, byte[]? sessionKey, object? accessToken)
     {
         SMB1Session session = new SMB1Session(this, userID, userName, machineName, sessionKey, accessToken);
         lock (m_sessions)
@@ -64,7 +66,7 @@ internal class SMB1ConnectionState : ConnectionState
     }
 
     /// <returns>null if all UserID values have already been allocated</returns>
-    public SMB1Session CreateSession(string userName, string machineName, byte[] sessionKey, object accessToken)
+    public SMB1Session? CreateSession(string userName, string? machineName, byte[]? sessionKey, object? accessToken)
     {
         ushort? userID = AllocateUserID();
         if (userID.HasValue)
@@ -74,9 +76,9 @@ internal class SMB1ConnectionState : ConnectionState
         return null;
     }
 
-    public SMB1Session GetSession(ushort userID)
+    public SMB1Session? GetSession(ushort userID)
     {
-        SMB1Session session;
+        SMB1Session? session;
         lock (m_sessions)
         {
             m_sessions.TryGetValue(userID, out session);
@@ -86,7 +88,7 @@ internal class SMB1ConnectionState : ConnectionState
 
     public void RemoveSession(ushort userID)
     {
-        SMB1Session session;
+        SMB1Session? session;
         lock (m_sessions)
         {
             m_sessions.TryGetValue(userID, out session);
@@ -203,7 +205,7 @@ internal class SMB1ConnectionState : ConnectionState
         return processState;
     }
 
-    public ProcessStateObject GetProcessState(uint processID)
+    public ProcessStateObject? GetProcessState(uint processID)
     {
         if (m_processStateList.ContainsKey(processID))
         {
@@ -222,13 +224,12 @@ internal class SMB1ConnectionState : ConnectionState
 
     public SMB1AsyncContext CreateAsyncContext(ushort userID, ushort treeID, uint processID, ushort multiplexID, ushort fileID, SMB1ConnectionState connection)
     {
-        SMB1AsyncContext context = new SMB1AsyncContext();
+        SMB1AsyncContext context = new SMB1AsyncContext(connection);
         context.UID = userID;
         context.TID = treeID;
         context.MID = multiplexID;
         context.PID = processID;
         context.FileID = fileID;
-        context.Connection = connection;
         lock (m_pendingRequests)
         {
             m_pendingRequests.Add(context);
@@ -236,7 +237,7 @@ internal class SMB1ConnectionState : ConnectionState
         return context;
     }
 
-    public SMB1AsyncContext GetAsyncContext(ushort userID, ushort treeID, uint processID, ushort multiplexID)
+    public SMB1AsyncContext? GetAsyncContext(ushort userID, ushort treeID, uint processID, ushort multiplexID)
     {
         lock (m_pendingRequests)
         {

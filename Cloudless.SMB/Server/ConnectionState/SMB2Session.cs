@@ -9,17 +9,19 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB2Session
 {
     private SMB2ConnectionState m_connection;
     private ulong m_sessionID;
-    private byte[] m_sessionKey;
+    private byte[]? m_sessionKey;
     private SecurityContext m_securityContext;
     private DateTime m_creationDT;
     private bool m_signingRequired;
-    private byte[] m_signingKey;
+    private byte[]? m_signingKey;
 
     // Key is TreeID
     private Dictionary<uint, ISMBShare> m_connectedTrees = new Dictionary<uint, ISMBShare>();
@@ -35,7 +37,7 @@ internal class SMB2Session
     // Key is TreeID
     private Dictionary<uint, TreeRequestQueue> m_treeRequestQueues = new Dictionary<uint, TreeRequestQueue>();
 
-    public SMB2Session(SMB2ConnectionState connection, ulong sessionID, string userName, string machineName, byte[] sessionKey, object accessToken, bool signingRequired, byte[] signingKey)
+    public SMB2Session(SMB2ConnectionState connection, ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey)
     {
         m_connection = connection;
         m_sessionID = sessionID;
@@ -77,16 +79,16 @@ internal class SMB2Session
         }
     }
 
-    public ISMBShare GetConnectedTree(uint treeID)
+    public ISMBShare? GetConnectedTree(uint treeID)
     {
-        ISMBShare result;
+        ISMBShare? result;
         m_connectedTrees.TryGetValue(treeID, out result);
         return result;
     }
 
     public void DisconnectTree(uint treeID)
     {
-        ISMBShare share;
+        ISMBShare? share;
         m_connectedTrees.TryGetValue(treeID, out share);
         if (share != null)
         {
@@ -153,9 +155,9 @@ internal class SMB2Session
         return null;
     }
 
-    public OpenFileObject GetOpenFileObject(FileID fileID)
+    public OpenFileObject? GetOpenFileObject(FileID fileID)
     {
-        OpenFileObject result;
+        OpenFileObject? result;
         m_openFiles.TryGetValue(fileID.Volatile, out result);
         return result;
     }
@@ -195,9 +197,9 @@ internal class SMB2Session
         return openSearch;
     }
 
-    public OpenSearch GetOpenSearch(FileID fileID)
+    public OpenSearch? GetOpenSearch(FileID fileID)
     {
-        OpenSearch openSearch;
+        OpenSearch? openSearch;
         lock (m_openSearches)
         {
             m_openSearches.TryGetValue(fileID.Volatile, out openSearch);
@@ -221,7 +223,7 @@ internal class SMB2Session
     {
         lock (m_treeRequestQueues)
         {
-            TreeRequestQueue queue;
+            TreeRequestQueue? queue;
             if (!m_treeRequestQueues.TryGetValue(treeID, out queue))
             {
                 queue = new TreeRequestQueue();
@@ -240,11 +242,11 @@ internal class SMB2Session
     /// <summary>
     /// Returns the next request chain of the tree, or null (and stops processing) if there are no more.
     /// </summary>
-    public List<SMB2Command> DequeueTreeRequest(uint treeID)
+    public List<SMB2Command>? DequeueTreeRequest(uint treeID)
     {
         lock (m_treeRequestQueues)
         {
-            TreeRequestQueue queue;
+            TreeRequestQueue? queue;
             if (!m_treeRequestQueues.TryGetValue(treeID, out queue))
             {
                 return null;
@@ -274,7 +276,7 @@ internal class SMB2Session
         }
     }
 
-    public byte[] SessionKey
+    public byte[]? SessionKey
     {
         get
         {
@@ -298,7 +300,7 @@ internal class SMB2Session
         }
     }
 
-    public string MachineName
+    public string? MachineName
     {
         get
         {
@@ -322,7 +324,7 @@ internal class SMB2Session
         }
     }
 
-    public byte[] SigningKey
+    public byte[]? SigningKey
     {
         get
         {

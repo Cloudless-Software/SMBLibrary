@@ -9,6 +9,8 @@
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public class NamedPipeShare : ISMBShare

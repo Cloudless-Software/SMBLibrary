@@ -6,18 +6,20 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Diagnostics;
 using Cloudless.SMB.Authentication;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
+
+#nullable enable
 
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class SetInfoHelper
 {
-    internal static SMB2Command GetSetInfoResponse(SetInfoRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetSetInfoResponse(SetInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = null;
+        OpenFileObject? openFile = null;
         if (request.InfoType == InfoType.File || request.InfoType == InfoType.Security)
         {
             openFile = session.GetOpenFileObject(request.FileId);
@@ -50,6 +52,8 @@ internal class SetInfoHelper
 
         if (request.InfoType == InfoType.File)
         {
+            // openFile was looked up and checked above for this InfoType
+            Debug.Assert(openFile != null);
             FileInformation information;
             try
             {
@@ -138,6 +142,8 @@ internal class SetInfoHelper
         }
         else if (request.InfoType == InfoType.Security)
         {
+            // openFile was looked up and checked above for this InfoType
+            Debug.Assert(openFile != null);
             SecurityDescriptor securityDescriptor;
             try
             {

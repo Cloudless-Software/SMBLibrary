@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal partial class SMB1FileStoreHelper
@@ -22,7 +24,7 @@ internal partial class SMB1FileStoreHelper
     // '\Directory\exefile"*' (cmd.exe will use this syntax when entering an exe without its extension, explorer will use this opening a directory from the run menu)
     /// <param name="fileNamePattern">The filename pattern to search for. This field MAY contain wildcard characters</param>
     /// <exception cref="System.UnauthorizedAccessException"></exception>
-    public static NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, INTFileStore fileStore, string fileNamePattern, FileInformationClass fileInformation, SecurityContext securityContext)
+    public static NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, INTFileStore fileStore, string fileNamePattern, FileInformationClass fileInformation, SecurityContext securityContext)
     {
         int separatorIndex = fileNamePattern.LastIndexOf('\\');
         if (separatorIndex >= 0)

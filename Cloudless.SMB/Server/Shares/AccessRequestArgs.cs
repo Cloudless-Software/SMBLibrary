@@ -8,6 +8,8 @@
  */
 using System.Net;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 public class AccessRequestArgs : EventArgs
@@ -15,11 +17,11 @@ public class AccessRequestArgs : EventArgs
     public string UserName;
     public string Path;
     public FileAccess RequestedAccess;
-    public string MachineName;
+    public string? MachineName;
     public IPEndPoint ClientEndPoint;
     public bool Allow = true;
 
-    public AccessRequestArgs(string userName, string path, FileAccess requestedAccess, string machineName, IPEndPoint clientEndPoint)
+    public AccessRequestArgs(string userName, string path, FileAccess requestedAccess, string? machineName, IPEndPoint clientEndPoint)
     {
         UserName = userName;
         Path = path;

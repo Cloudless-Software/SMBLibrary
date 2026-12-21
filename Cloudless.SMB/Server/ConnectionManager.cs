@@ -9,6 +9,8 @@
 using System.Net;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class ConnectionManager
@@ -51,7 +53,7 @@ internal class ConnectionManager
 
     public void ReleaseConnection(IPEndPoint clientEndPoint)
     {
-        ConnectionState connection = FindConnection(clientEndPoint);
+        ConnectionState? connection = FindConnection(clientEndPoint);
         if (connection != null)
         {
             ReleaseConnection(connection);
@@ -95,7 +97,7 @@ internal class ConnectionManager
         }
     }
 
-    private ConnectionState FindConnection(IPEndPoint clientEndPoint)
+    private ConnectionState? FindConnection(IPEndPoint clientEndPoint)
     {
         lock (m_activeConnections)
         {

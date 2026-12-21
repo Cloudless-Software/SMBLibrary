@@ -9,6 +9,8 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class ChangeNotifyHelper
@@ -16,12 +18,21 @@ internal class ChangeNotifyHelper
     /// <remarks>
     /// 'NoRemoteChangeNotify' can be set in the registry to prevent the client from sending ChangeNotify requests altogether.
     /// </remarks>
-    internal static SMB2Command GetChangeNotifyInterimResponse(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetChangeNotifyInterimResponse(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
+        if (openFile == null)
+        {
+            state.LogToServer(Severity.Verbose, "NotifyChange failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_FILE_CLOSED);
+        }
         bool watchTree = (request.Flags & ChangeNotifyFlags.WatchTree) > 0;
-        SMB2AsyncContext asyncContext = state.CreateAsyncContext(request.FileId, state, request.Header.SessionID, request.Header.TreeID);
+        SMB2AsyncContext? asyncContext = state.CreateAsyncContext(request.FileId, state, request.Header.SessionID, request.Header.TreeID);
+        if (asyncContext == null)
+        {
+            // Every async ID is in use
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_INSUFFICIENT_RESOURCES);
+        }
         // We have to make sure that we don't send an interim response after the final response.
         lock (asyncContext)
         {
@@ -60,10 +71,10 @@ internal class ChangeNotifyHelper
         {
             SMB2ConnectionState connection = asyncContext.Connection;
             connection.RemoveAsyncContext(asyncContext);
-            SMB2Session session = connection.GetSession(asyncContext.SessionID);
+            SMB2Session? session = connection.GetSession(asyncContext.SessionID);
             if (session != null)
             {
-                OpenFileObject openFile = session.GetOpenFileObject(asyncContext.FileID);
+                OpenFileObject? openFile = session.GetOpenFileObject(asyncContext.FileID);
                 if (openFile != null)
                 {
                     connection.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' completed. NTStatus: {2}. AsyncID: {3}", openFile.ShareName, openFile.Path, status, asyncContext.AsyncID);

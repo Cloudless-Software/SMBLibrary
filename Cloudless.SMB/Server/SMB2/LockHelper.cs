@@ -9,14 +9,15 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class LockHelper
 {
-    internal static SMB2Command GetLockResponse(LockRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetLockResponse(LockRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
-        OpenFileObject openFile = session.GetOpenFileObject(request.FileId);
+        OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
         {
             state.LogToServer(Severity.Verbose, "Lock failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);

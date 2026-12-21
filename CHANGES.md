@@ -82,6 +82,27 @@ changed as follows:
   - An exception while processing a packet on the receive thread is logged as an error and disconnects that client,
     as tree requests already did. Before, it ended the whole process (it happened with the SPNEGO tokens above).
   - `NBTConnectionReceiveBuffer.IsDisposed` and `ConnectionState.IsReleased` added.
+- Server request fixes:
+  - SMB2 CHANGE_NOTIFY and SMB1 NT_TRANSACT_NOTIFY_CHANGE on a file ID that is not open now fail with
+    STATUS_FILE_CLOSED (SMB2) or STATUS_INVALID_HANDLE (SMB1). They threw a NullReferenceException, which dropped
+    the connection (SMB2) or ended the whole process (SMB1).
+  - SMB1 TRANS_WAIT_NMPIPE for a pipe that exists now gets its (empty) response. The server threw, which ended the
+    whole process. A pipe name shorter than `\PIPE\` is now refused with STATUS_INVALID_SMB; the server went on
+    after refusing it and threw on the short name.
+  - SMB2 CANCEL of a request whose tree was disconnected sends no response, as for a request that is not found.
+    It threw a NullReferenceException.
+  - SMB2 CHANGE_NOTIFY fails with STATUS_INSUFFICIENT_RESOURCES when every async ID is in use. It threw.
+  - Every command handler now gets the session from the dispatcher, which already checked it. The handlers used to
+    look it up again, so a LOGOFF processed in between could leave them with no session.
+  - A logon that is not a guest logon but has no user name or session key now throws InvalidOperationException
+    (the security provider is at fault). SMB2 used to fail later, making the signing key from a null key.
+  - `NameServer.Stop` before `Start` no longer throws.
+- Nullable reference checks are on for every file in `Server`. `SecurityContext.MachineName`,
+  `SecurityContext.AccessToken`, `SecurityContext.AuthenticationContext`, `AccessRequestArgs.MachineName`,
+  `SessionInformation.MachineName` and the session lookups (`GetSession`, `GetConnectedTree`, `GetOpenFileObject`,
+  ...) are marked nullable.
+- New tests: `ServerRequestTests` (4 integration tests: notify change on a file that is not open, SMB1 and SMB2;
+  wait for a named pipe, with a valid and a short name).
 - New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
   the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO

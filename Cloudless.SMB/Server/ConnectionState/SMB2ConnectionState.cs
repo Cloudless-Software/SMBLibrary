@@ -9,6 +9,8 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal class SMB2ConnectionState : ConnectionState
@@ -42,7 +44,7 @@ internal class SMB2ConnectionState : ConnectionState
         return null;
     }
 
-    public SMB2Session CreateSession(ulong sessionID, string userName, string machineName, byte[] sessionKey, object accessToken, bool signingRequired, byte[] signingKey)
+    public SMB2Session CreateSession(ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey)
     {
         SMB2Session session = new SMB2Session(this, sessionID, userName, machineName, sessionKey, accessToken, signingRequired, signingKey);
         lock (m_sessions)
@@ -52,9 +54,9 @@ internal class SMB2ConnectionState : ConnectionState
         return session;
     }
 
-    public SMB2Session GetSession(ulong sessionID)
+    public SMB2Session? GetSession(ulong sessionID)
     {
-        SMB2Session session;
+        SMB2Session? session;
         lock (m_sessions)
         {
             m_sessions.TryGetValue(sessionID, out session);
@@ -64,7 +66,7 @@ internal class SMB2ConnectionState : ConnectionState
 
     public void RemoveSession(ulong sessionID)
     {
-        SMB2Session session;
+        SMB2Session? session;
         lock (m_sessions)
         {
             m_sessions.TryGetValue(sessionID, out session);
@@ -123,17 +125,16 @@ internal class SMB2ConnectionState : ConnectionState
         return null;
     }
 
-    public SMB2AsyncContext CreateAsyncContext(FileID fileID, SMB2ConnectionState connection, ulong sessionID, uint treeID)
+    public SMB2AsyncContext? CreateAsyncContext(FileID fileID, SMB2ConnectionState connection, ulong sessionID, uint treeID)
     {
         ulong? asyncID = AllocateAsyncID();
         if (asyncID == null)
         {
             return null;
         }
-        SMB2AsyncContext context = new SMB2AsyncContext();
+        SMB2AsyncContext context = new SMB2AsyncContext(connection);
         context.AsyncID = asyncID.Value;
         context.FileID = fileID;
-        context.Connection = connection;
         context.SessionID = sessionID;
         context.TreeID = treeID;
         lock (m_pendingRequests)
@@ -143,9 +144,9 @@ internal class SMB2ConnectionState : ConnectionState
         return context;
     }
 
-    public SMB2AsyncContext GetAsyncContext(ulong asyncID)
+    public SMB2AsyncContext? GetAsyncContext(ulong asyncID)
     {
-        SMB2AsyncContext context;
+        SMB2AsyncContext? context;
         lock (m_pendingRequests)
         {
             m_pendingRequests.TryGetValue(asyncID, out context);

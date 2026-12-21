@@ -12,6 +12,8 @@ using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.NetBios;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server;
 
 internal delegate void LogDelegate(Severity severity, string message);
@@ -27,7 +29,7 @@ internal class ConnectionState
     private Reference<DateTime> m_lastSendDTRef; // We must use a reference because the sender thread will keep using the original ConnectionState object
     private LogDelegate LogToServerHandler;
     public SMBDialect Dialect;
-    public GSSContext AuthenticationContext;
+    public GSSContext? AuthenticationContext;
 
     public ConnectionState(Socket clientSocket, IPEndPoint clientEndPoint, LogDelegate logToServerHandler)
     {
@@ -76,7 +78,7 @@ internal class ConnectionState
         }
     }
 
-    public void LogToServer(Severity severity, string message, params object[] args)
+    public void LogToServer(Severity severity, string message, params object?[] args)
     {
         LogToServer(severity, String.Format(message, args));
     }

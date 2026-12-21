@@ -10,16 +10,17 @@ using System.Text;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB2;
 
 internal class TreeConnectHelper
 {
-    internal static SMB2Command GetTreeConnectResponse(TreeConnectRequest request, SMB2ConnectionState state, NamedPipeShare services, SMBShareCollection shares)
+    internal static SMB2Command GetTreeConnectResponse(TreeConnectRequest request, SMB2ConnectionState state, NamedPipeShare services, SMBShareCollection shares, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         TreeConnectResponse response = new TreeConnectResponse();
         string shareName = ServerPathUtils.GetShareName(request.Path);
-        ISMBShare share;
+        ISMBShare? share;
         ShareType shareType;
         ShareFlags shareFlags;
         if (String.Equals(shareName, NamedPipeShare.NamedPipeShareName, StringComparison.OrdinalIgnoreCase))
@@ -77,9 +78,8 @@ internal class TreeConnectHelper
         }
     }
 
-    internal static SMB2Command GetTreeDisconnectResponse(TreeDisconnectRequest request, ISMBShare share, SMB2ConnectionState state)
+    internal static SMB2Command GetTreeDisconnectResponse(TreeDisconnectRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        SMB2Session session = state.GetSession(request.Header.SessionID);
         session.DisconnectTree(request.Header.TreeID);
         state.LogToServer(Severity.Information, "Tree Disconnect: User '{0}' disconnected from '{1}' (SessionID: {2}, TreeID: {3})", session.UserName, share.Name, request.Header.SessionID, request.Header.TreeID);
         return new TreeDisconnectResponse();

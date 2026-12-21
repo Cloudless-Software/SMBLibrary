@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.SMB1;
 
+#nullable enable
+
 namespace Cloudless.SMB.Server.SMB1;
 
 internal class EchoHelper
