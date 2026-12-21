@@ -20,7 +20,7 @@ public abstract class SMB2Command
         Header = new SMB2Header(commandName);
     }
 
-    public SMB2Command(byte[] buffer, int offset)
+    public SMB2Command(ReadOnlySpan<byte> buffer, int offset)
     {
         Header = new SMB2Header(buffer, offset);
     }
@@ -69,7 +69,7 @@ public abstract class SMB2Command
         get;
     }
 
-    public static SMB2Command ReadRequest(byte[] buffer, int offset)
+    public static SMB2Command ReadRequest(ReadOnlySpan<byte> buffer, int offset)
     {
         SMB2CommandName commandName = (SMB2CommandName)LittleEndianConverter.ToUInt16(buffer, offset + 12);
         switch (commandName)
@@ -115,7 +115,7 @@ public abstract class SMB2Command
         }
     }
 
-    public static List<SMB2Command> ReadRequestChain(byte[] buffer, int offset)
+    public static List<SMB2Command> ReadRequestChain(ReadOnlySpan<byte> buffer, int offset)
     {
         List<SMB2Command> result = new List<SMB2Command>();
         SMB2Command command;
@@ -185,7 +185,7 @@ public abstract class SMB2Command
         return buffer;
     }
 
-    public static SMB2Command ReadResponse(byte[] buffer, int offset)
+    public static SMB2Command ReadResponse(ReadOnlySpan<byte> buffer, int offset)
     {
         SMB2CommandName commandName = (SMB2CommandName)LittleEndianConverter.ToUInt16(buffer, offset + 12);
         ushort structureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
@@ -484,7 +484,7 @@ public abstract class SMB2Command
         }
     }
 
-    public static List<SMB2Command> ReadResponseChain(byte[] buffer, int offset)
+    public static List<SMB2Command> ReadResponseChain(ReadOnlySpan<byte> buffer, int offset)
     {
         List<SMB2Command> result = new List<SMB2Command>();
         SMB2Command command;

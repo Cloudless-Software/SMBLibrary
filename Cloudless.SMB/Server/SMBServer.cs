@@ -292,6 +292,11 @@ public partial class SMBServer
         // A rejected packet releases the connection, after which the buffer is disposed and the rest of it must not be read.
         while (!state.IsReleased && receiveBuffer.HasCompletePacket())
         {
+            if (TryProcessSMB2Packet(receiveBuffer, ref state))
+            {
+                continue;
+            }
+
             SessionPacket? packet = null;
             try
             {
@@ -304,7 +309,7 @@ public partial class SMBServer
                 break;
             }
 
-            if (packet != null && !TryQueueTreeRequest(packet, state))
+            if (packet != null)
             {
                 try
                 {
@@ -322,14 +327,77 @@ public partial class SMBServer
         }
     }
 
+    /// <summary>
+    /// Processes the next packet if it is an SMB2 message. The request chain is read straight from the receive buffer,
+    /// so the message is not copied first. Each request copies the data it keeps.
+    /// </summary>
+    /// <returns>false if the next packet is not an SMB2 message, and is still in the buffer</returns>
+    private bool TryProcessSMB2Packet(NBTConnectionReceiveBuffer receiveBuffer, ref ConnectionState state)
+    {
+        ReadOnlySpan<byte> packetBytes = receiveBuffer.PeekPacket();
+        if ((SessionPacketTypeName)packetBytes[0] != SessionPacketTypeName.SessionMessage)
+        {
+            return false;
+        }
+        ReadOnlySpan<byte> message = packetBytes.Slice(SessionPacket.HeaderLength);
+        if (!SMB2Header.IsValidSMB2Header(message))
+        {
+            return false;
+        }
+
+        // The buffer is disposed when the connection is released, so the packet is only removed when it is kept.
+        if (!AcceptSMB2(state))
+        {
+            state.LogToServer(Severity.Verbose, "Rejected SMB2 message");
+            m_connectionManager.ReleaseConnection(state);
+            return true;
+        }
+
+        List<SMB2Command> requestChain;
+        try
+        {
+            requestChain = SMB2Command.ReadRequestChain(message, 0);
+        }
+        catch (Exception ex)
+        {
+            state.LogToServer(Severity.Warning, "Invalid SMB2 request chain: " + ex.Message);
+            m_connectionManager.ReleaseConnection(state);
+            return true;
+        }
+        int packetLength = packetBytes.Length;
+        receiveBuffer.RemovePacket();
+
+        if (!TryQueueTreeRequest(requestChain, state))
+        {
+            state.LogToServer(Severity.Verbose, "SMB2 request chain received: {0} requests, First request: {1}, Packet length: {2}", requestChain.Count, requestChain[0].CommandName.ToString(), packetLength);
+            try
+            {
+                ProcessSMB2RequestChain(requestChain, ref state);
+            }
+            catch (Exception ex)
+            {
+                // This runs on a socket callback, where an exception would end the whole process.
+                // Disconnect this client only, as tree requests already do (see ProcessTreeRequests).
+                state.LogToServer(Severity.Error, "Unhandled exception while processing packet: {0}", ex.ToString());
+                m_connectionManager.ReleaseConnection(state);
+            }
+        }
+        return true;
+    }
+
+    private bool AcceptSMB2(ConnectionState state)
+    {
+        return m_enableSMB2 && (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB202 || state.Dialect == SMBDialect.SMB210 || state.Dialect == SMBDialect.SMB300);
+    }
+
     private void ProcessPacket(SessionPacket packet, ref ConnectionState state)
     {
         if (packet is SessionMessagePacket)
         {
             // Note: To be compatible with SMB2 specifications, we must accept SMB_COM_NEGOTIATE.
             // We will disconnect the connection if m_enableSMB1 == false and the client does not support SMB2.
+            // SMB2 messages are processed by TryProcessSMB2Packet.
             bool acceptSMB1 = (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.NTLM012);
-            bool acceptSMB2 = (m_enableSMB2 && (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB202 || state.Dialect == SMBDialect.SMB210 || state.Dialect == SMBDialect.SMB300));
 
             if (SMB1Header.IsValidSMB1Header(packet.Trailer))
             {
@@ -381,29 +449,6 @@ public partial class SMBServer
                     m_connectionManager.ReleaseConnection(state);
                 }
             }
-            else if (SMB2Header.IsValidSMB2Header(packet.Trailer))
-            {
-                if (!acceptSMB2)
-                {
-                    state.LogToServer(Severity.Verbose, "Rejected SMB2 message");
-                    m_connectionManager.ReleaseConnection(state);
-                    return;
-                }
-
-                List<SMB2Command> requestChain;
-                try
-                {
-                    requestChain = SMB2Command.ReadRequestChain(packet.Trailer, 0);
-                }
-                catch (Exception ex)
-                {
-                    state.LogToServer(Severity.Warning, "Invalid SMB2 request chain: " + ex.Message);
-                    m_connectionManager.ReleaseConnection(state);
-                    return;
-                }
-                state.LogToServer(Severity.Verbose, "SMB2 request chain received: {0} requests, First request: {1}, Packet length: {2}", requestChain.Count, requestChain[0].CommandName.ToString(), packet.Length);
-                ProcessSMB2RequestChain(requestChain, ref state);
-            }
             else
             {
                 state.LogToServer(Severity.Warning, "Invalid SMB message");
@@ -440,8 +485,7 @@ public partial class SMBServer
             Socket clientSocket = state.ClientSocket;
             try
             {
-                byte[] responseBytes = response.GetBytes();
-                clientSocket.Send(responseBytes);
+                response.Send(clientSocket);
             }
             catch (SocketException ex)
             {

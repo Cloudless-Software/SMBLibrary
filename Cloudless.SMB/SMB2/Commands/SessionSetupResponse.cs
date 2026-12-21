@@ -30,7 +30,7 @@ public class SessionSetupResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public SessionSetupResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public SessionSetupResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         SessionFlags = (SessionFlags)LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

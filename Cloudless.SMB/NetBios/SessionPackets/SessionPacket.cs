@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Net.Sockets;
 using Cloudless.SMB.Utilities;
 
 namespace Cloudless.SMB.NetBios;
@@ -40,17 +41,33 @@ public abstract class SessionPacket
 
     public virtual byte[] GetBytes()
     {
+        byte[] buffer = new byte[HeaderLength + Trailer.Length];
+        WriteHeader(buffer);
+        ByteWriter.WriteBytes(buffer, 4, Trailer);
+
+        return buffer;
+    }
+
+    /// <summary>
+    /// Writes the 4-byte header for the current trailer.
+    /// </summary>
+    protected void WriteHeader(Span<byte> buffer)
+    {
         TrailerLength = this.Trailer.Length;
 
         byte flags = Convert.ToByte(TrailerLength >> 16);
 
-        byte[] buffer = new byte[HeaderLength + Trailer.Length];
         ByteWriter.WriteByte(buffer, 0, (byte)Type);
         ByteWriter.WriteByte(buffer, 1, flags);
         BigEndianWriter.WriteUInt16(buffer, 2, (ushort)(TrailerLength & 0xFFFF));
-        ByteWriter.WriteBytes(buffer, 4, Trailer);
+    }
 
-        return buffer;
+    /// <summary>
+    /// Sends the whole packet on a blocking socket.
+    /// </summary>
+    internal virtual void Send(Socket socket)
+    {
+        socket.Send(GetBytes());
     }
 
     public virtual int Length

@@ -168,7 +168,24 @@ changed as follows:
   session setup, and a success reply to CREATE without a create response).
 - Nullable reference checks are switched on for the whole project (`<Nullable>enable</Nullable>`), replacing the
   `#nullable enable` line in each file.
-- New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
+- Fewer copies of file data. Measured on one machine moving 256 MB in 64 KB pieces through `SMB2Client` and
+  `SMBServer`, the bytes allocated for each byte of file data went from 4 to 2 on write and from 5 to 3 on read,
+  signed or not.
+  - Session message packets are sent as header and message in one call, without first copying them into one buffer.
+  - The server and `SMB2Client` read SMB2 messages in place in their receive buffers instead of copying each message
+    out first. Each request or response still copies the data it keeps. Reading stays bounded by the packet, so a
+    message that claims more than its packet holds is still rejected.
+  - `SMB2Client` serializes a signed request once; it serialized it twice, once to sign it and once to send it.
+  - SMB2 SESSION_SETUP and other requests outside a tree are no longer parsed twice by the server.
+- The SMB2 message parsers (the command and structure constructors and `SMB2Command.ReadRequest`, `ReadResponse`
+  and their chains) take `ReadOnlySpan<byte>`; `byte[]` callers are unchanged. `SMB2Cryptography.VerifySignature`
+  takes a `Span<byte>`, and `FileTimeHelper` reads from `ReadOnlySpan<byte>`.
+- `AesCmac` is rewritten from RFC 4493 (it was based on code from a Stack Overflow answer). It reads the message in
+  place, and no longer changes the caller's array: `CalculateAesCmac(key, data)` XORed the last block of a message of
+  whole blocks with a subkey. HMAC-SHA256 signing uses `HMACSHA256.HashData`.
+- New tests: `AesCmacTests` (10: RFC 4493 vectors, long messages, the message is not changed) and
+  `FileTransferTests` (5: 3 MB written and read back, signed and unsigned, in 1 MB and 1000-byte pieces; a write
+  request that claims more data than its packet holds).- New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.

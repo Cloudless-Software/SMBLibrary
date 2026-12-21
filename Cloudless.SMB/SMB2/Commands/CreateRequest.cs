@@ -41,7 +41,7 @@ public class CreateRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public CreateRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public CreateRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         SecurityFlags = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

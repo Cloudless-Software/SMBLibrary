@@ -34,7 +34,7 @@ public class CreateContext
     {
     }
 
-    public CreateContext(byte[] buffer, int offset)
+    public CreateContext(ReadOnlySpan<byte> buffer, int offset)
     {
         Next = LittleEndianConverter.ToUInt32(buffer, offset + 0);
         NameOffset = LittleEndianConverter.ToUInt16(buffer, offset + 4);
@@ -93,7 +93,7 @@ public class CreateContext
         }
     }
 
-    public static List<CreateContext> ReadCreateContextList(byte[] buffer, int offset)
+    public static List<CreateContext> ReadCreateContextList(ReadOnlySpan<byte> buffer, int offset)
     {
         List<CreateContext> result = new List<CreateContext>();
         CreateContext createContext;

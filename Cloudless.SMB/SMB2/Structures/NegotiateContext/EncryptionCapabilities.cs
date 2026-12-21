@@ -22,7 +22,7 @@ public class EncryptionCapabilities : NegotiateContext
     {
     }
 
-    public EncryptionCapabilities(byte[] buffer, int offset) : base(buffer, offset)
+    public EncryptionCapabilities(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         ushort cipherCount = LittleEndianConverter.ToUInt16(Data, 0);
         for (int index = 0; index < cipherCount; index++)

@@ -20,7 +20,7 @@ public struct FileID
     public ulong Persistent;
     public ulong Volatile;
 
-    public FileID(byte[] buffer, int offset)
+    public FileID(ReadOnlySpan<byte> buffer, int offset)
     {
         Persistent = LittleEndianConverter.ToUInt64(buffer, offset + 0);
         Volatile = LittleEndianConverter.ToUInt64(buffer, offset + 8);

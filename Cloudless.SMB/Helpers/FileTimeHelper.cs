@@ -16,7 +16,7 @@ public class FileTimeHelper
 
     private static readonly long MaxFileTimeIntegerValue = DateTime.MaxValue.ToFileTimeUtc();
 
-    public static DateTime ReadFileTimeSafe(byte[] buffer, int offset)
+    public static DateTime ReadFileTimeSafe(ReadOnlySpan<byte> buffer, int offset)
     {
         long span = LittleEndianConverter.ToInt64(buffer, offset);
         if (span >= 0 && span <= MaxFileTimeIntegerValue)
@@ -29,7 +29,7 @@ public class FileTimeHelper
         }
     }
 
-    public static DateTime ReadFileTime(byte[] buffer, int offset)
+    public static DateTime ReadFileTime(ReadOnlySpan<byte> buffer, int offset)
     {
         long span = LittleEndianConverter.ToInt64(buffer, offset);
         if (span >= 0)
@@ -42,7 +42,7 @@ public class FileTimeHelper
         }
     }
 
-    public static DateTime ReadFileTime(byte[] buffer, ref int offset)
+    public static DateTime ReadFileTime(ReadOnlySpan<byte> buffer, ref int offset)
     {
         offset += 8;
         return ReadFileTime(buffer, offset - 8);
@@ -60,7 +60,7 @@ public class FileTimeHelper
         offset += 8;
     }
 
-    public static DateTime? ReadNullableFileTime(byte[] buffer, int offset)
+    public static DateTime? ReadNullableFileTime(ReadOnlySpan<byte> buffer, int offset)
     {
         long span = LittleEndianConverter.ToInt64(buffer, offset);
         if (span > 0)
@@ -77,7 +77,7 @@ public class FileTimeHelper
         }
     }
 
-    public static DateTime? ReadNullableFileTime(byte[] buffer, ref int offset)
+    public static DateTime? ReadNullableFileTime(ReadOnlySpan<byte> buffer, ref int offset)
     {
         offset += 8;
         return ReadNullableFileTime(buffer, offset - 8);
@@ -102,7 +102,7 @@ public class FileTimeHelper
     /// <summary>
     /// When setting file attributes, a value of -1 indicates to the server that it MUST NOT change this attribute for all subsequent operations on the same file handle.
     /// </summary>
-    public static SetFileTime ReadSetFileTime(byte[] buffer, int offset)
+    public static SetFileTime ReadSetFileTime(ReadOnlySpan<byte> buffer, int offset)
     {
         long span = LittleEndianConverter.ToInt64(buffer, offset);
         return SetFileTime.FromFileTimeUtc(span);

@@ -33,7 +33,7 @@ public class QueryDirectoryRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public QueryDirectoryRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public QueryDirectoryRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         FileInformationClass = (FileInformationClass)ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

@@ -32,7 +32,7 @@ public class WriteResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public WriteResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public WriteResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

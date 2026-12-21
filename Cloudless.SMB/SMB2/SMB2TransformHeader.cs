@@ -36,7 +36,7 @@ public class SMB2TransformHeader
         ProtocolId = ProtocolSignature;
     }
 
-    public SMB2TransformHeader(byte[] buffer, int offset)
+    public SMB2TransformHeader(ReadOnlySpan<byte> buffer, int offset)
     {
         ProtocolId = ByteReader.ReadBytes(buffer, offset + 0, 4);
         Signature = ByteReader.ReadBytes(buffer, offset + 4, SignatureLength);
@@ -70,7 +70,7 @@ public class SMB2TransformHeader
         return buffer;
     }
 
-    public static bool IsTransformHeader(byte[] buffer, int offset)
+    public static bool IsTransformHeader(ReadOnlySpan<byte> buffer, int offset)
     {
         byte[] protocolId = ByteReader.ReadBytes(buffer, offset + 0, 4);
         return ByteUtils.AreByteArraysEqual(ProtocolSignature, protocolId);

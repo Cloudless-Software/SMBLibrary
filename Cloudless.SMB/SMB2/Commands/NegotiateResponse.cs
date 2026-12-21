@@ -41,7 +41,7 @@ public class NegotiateResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public NegotiateResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public NegotiateResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         SecurityMode = (SecurityMode)LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

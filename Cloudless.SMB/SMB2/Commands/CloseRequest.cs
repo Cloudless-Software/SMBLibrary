@@ -27,7 +27,7 @@ public class CloseRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public CloseRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public CloseRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Flags = (CloseFlags)LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

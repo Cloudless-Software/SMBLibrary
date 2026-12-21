@@ -774,8 +774,7 @@ public class SMB1Client : ISMBClient
     {
         try
         {
-            byte[] packetBytes = packet.GetBytes();
-            socket.Send(packetBytes);
+            packet.Send(socket);
         }
         catch (SocketException)
         {

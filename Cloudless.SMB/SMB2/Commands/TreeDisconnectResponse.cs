@@ -26,7 +26,7 @@ public class TreeDisconnectResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public TreeDisconnectResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public TreeDisconnectResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Net.Sockets;
 using Cloudless.SMB.Utilities;
 
 namespace Cloudless.SMB.NetBios;
@@ -22,5 +23,15 @@ public class SessionMessagePacket : SessionPacket
 
     public SessionMessagePacket(byte[] buffer, int offset) : base(buffer, offset)
     {
+    }
+
+    /// <summary>
+    /// Sends the header and the trailer as two buffers in one call, so the trailer is not copied.
+    /// </summary>
+    internal override void Send(Socket socket)
+    {
+        byte[] header = new byte[HeaderLength];
+        WriteHeader(header);
+        socket.Send(new ArraySegment<byte>[] { new ArraySegment<byte>(header), new ArraySegment<byte>(Trailer) });
     }
 }

@@ -41,7 +41,7 @@ public class SMB2Header
         Signature = new byte[SignatureLength];
     }
 
-    public SMB2Header(byte[] buffer, int offset)
+    public SMB2Header(ReadOnlySpan<byte> buffer, int offset)
     {
         ProtocolId = ByteReader.ReadBytes(buffer, offset + 0, 4);
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + 4);
@@ -175,13 +175,8 @@ public class SMB2Header
         }
     }
 
-    public static bool IsValidSMB2Header(byte[] buffer)
+    public static bool IsValidSMB2Header(ReadOnlySpan<byte> buffer)
     {
-        if (buffer.Length >= 4)
-        {
-            byte[] protocol = ByteReader.ReadBytes(buffer, 0, 4);
-            return ByteUtils.AreByteArraysEqual(protocol, ProtocolSignature);
-        }
-        return false;
+        return buffer.Length >= 4 && buffer.Slice(0, 4).SequenceEqual(ProtocolSignature);
     }
 }

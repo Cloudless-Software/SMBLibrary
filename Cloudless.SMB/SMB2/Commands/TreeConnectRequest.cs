@@ -29,7 +29,7 @@ public class TreeConnectRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public TreeConnectRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public TreeConnectRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

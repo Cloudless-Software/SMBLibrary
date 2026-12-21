@@ -19,7 +19,7 @@ public struct LockElement
     public LockFlags Flags;
     public uint Reserved;
 
-    public LockElement(byte[] buffer, int offset)
+    public LockElement(ReadOnlySpan<byte> buffer, int offset)
     {
         Offset = LittleEndianConverter.ToUInt64(buffer, offset + 0);
         Length = LittleEndianConverter.ToUInt64(buffer, offset + 8);
@@ -111,7 +111,7 @@ public struct LockElement
         }
     }
 
-    public static List<LockElement> ReadLockList(byte[] buffer, int offset, int lockCount)
+    public static List<LockElement> ReadLockList(ReadOnlySpan<byte> buffer, int offset, int lockCount)
     {
         List<LockElement> result = new List<LockElement>();
         for(int lockIndex = 0; lockIndex < lockCount; lockIndex++)

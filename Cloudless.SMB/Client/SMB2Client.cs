@@ -572,8 +572,25 @@ public class SMB2Client : ISMBClient
     private void ProcessConnectionBuffer(ConnectionState state)
     {
         NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
-        while (receiveBuffer.HasCompletePacket())
+        // An invalid message disposes the buffer, after which the rest of it must not be read
+        while (!receiveBuffer.IsDisposed && receiveBuffer.HasCompletePacket())
         {
+            Span<byte> packetBytes = receiveBuffer.PeekPacket();
+            if ((SessionPacketTypeName)packetBytes[0] == SessionPacketTypeName.SessionMessage)
+            {
+                // The message is read in place, so the packet stays in the buffer until it has been processed
+                int requiredBufferLength = ProcessSessionMessage(packetBytes.Slice(SessionPacket.HeaderLength), state);
+                if (!receiveBuffer.IsDisposed)
+                {
+                    receiveBuffer.RemovePacket();
+                    if (requiredBufferLength > receiveBuffer.Buffer.Length)
+                    {
+                        receiveBuffer.IncreaseBufferSize(requiredBufferLength);
+                    }
+                }
+                continue;
+            }
+
             SessionPacket? packet = null;
             try
             {
@@ -594,109 +611,112 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    private void ProcessPacket(SessionPacket packet, ConnectionState state)
+    /// <param name="message">The SMB2 message, read in place. Its signature field is cleared when the signature is checked.</param>
+    /// <returns>The receive buffer length that the negotiated maximum message size needs, or 0</returns>
+    private int ProcessSessionMessage(Span<byte> message, ConnectionState state)
     {
-        if (packet is SessionMessagePacket)
+        int requiredBufferLength = 0;
+        Span<byte> messageBytes;
+        bool isEncrypted = m_dialect >= SMB2Dialect.SMB300 && SMB2TransformHeader.IsTransformHeader(message, 0);
+        if (isEncrypted)
         {
-            byte[] messageBytes;
-            bool isEncrypted = m_dialect >= SMB2Dialect.SMB300 && SMB2TransformHeader.IsTransformHeader(packet.Trailer, 0);
-            if (isEncrypted)
-            {
-                try
-                {
-                    if (m_decryptionKey == null)
-                    {
-                        // Keys exist only once a session is set up, so nothing sent before that can be encrypted
-                        throw new System.Security.Cryptography.CryptographicException("Encrypted message received before the session was set up");
-                    }
-                    SMB2TransformHeader transformHeader = new SMB2TransformHeader(packet.Trailer, 0);
-                    byte[] encryptedMessage = ByteReader.ReadBytes(packet.Trailer, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
-                    messageBytes = SMB2Cryptography.DecryptMessage(m_decryptionKey, transformHeader, encryptedMessage);
-                }
-                catch (Exception ex)
-                {
-                    // Before, this threw on the socket's receive thread, which ended the whole process
-                    Log("Invalid encrypted SMB2 response: " + ex.Message);
-                    state.ClientSocket.Close();
-                    m_isConnected = false;
-                    state.ReceiveBuffer.Dispose();
-                    return;
-                }
-            }
-            else
-            {
-                messageBytes = packet.Trailer;
-            }
-
-            SMB2Command command;
             try
             {
-                command = SMB2Command.ReadResponse(messageBytes, 0);
+                if (m_decryptionKey == null)
+                {
+                    // Keys exist only once a session is set up, so nothing sent before that can be encrypted
+                    throw new System.Security.Cryptography.CryptographicException("Encrypted message received before the session was set up");
+                }
+                SMB2TransformHeader transformHeader = new SMB2TransformHeader(message, 0);
+                byte[] encryptedMessage = ByteReader.ReadBytes(message, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
+                messageBytes = SMB2Cryptography.DecryptMessage(m_decryptionKey, transformHeader, encryptedMessage);
             }
             catch (Exception ex)
             {
-                Log("Invalid SMB2 response: " + ex.Message);
+                // Before, this threw on the socket's receive thread, which ended the whole process
+                Log("Invalid encrypted SMB2 response: " + ex.Message);
                 state.ClientSocket.Close();
                 m_isConnected = false;
                 state.ReceiveBuffer.Dispose();
-                return;
-            }
-
-            if (m_preauthIntegrityHashValue != null && (command is NegotiateResponse || (command is SessionSetupResponse sessionSetupResponse && sessionSetupResponse.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)))
-            {
-                m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, ByteUtils.Concatenate(m_preauthIntegrityHashValue, messageBytes));
-            }
-
-            m_availableCredits += command.Header.Credits;
-
-            if (m_transport == SMBTransportType.DirectTCPTransport && command is NegotiateResponse negotiateResponse)
-            {
-                m_connectionSupportsMultiCredit = (negotiateResponse.Capabilities & Capabilities.LargeMTU) > 0;
-                if (m_connectionSupportsMultiCredit)
-                {
-                    // [MS-SMB2] 3.2.5.1 Receiving Any Message - If the message size received exceeds Connection.MaxTransactSize, the client SHOULD disconnect the connection.
-                    // Note: Windows clients do not enforce the MaxTransactSize value.
-                    // We use a value that we have observed to work well with both Microsoft and non-Microsoft servers.
-                    // see https://github.com/TalAloni/SMBLibrary/issues/239
-                    int serverMaxTransactSize = (int)Math.Max(negotiateResponse.MaxTransactSize, negotiateResponse.MaxReadSize);
-                    int maxPacketSize = SessionPacket.HeaderLength + (int)Math.Min(serverMaxTransactSize, ClientMaxTransactSize) + 256;
-                    if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
-                    {
-                        state.ReceiveBuffer.IncreaseBufferSize(maxPacketSize);
-                    }
-                }
-            }
-
-            // [MS-SMB2] 3.2.5.1.2 - If the MessageId is 0xFFFFFFFFFFFFFFFF, this is not a reply to a previous request,
-            // and the client MUST NOT attempt to locate the request, but instead process it as follows:
-            // If the command field in the SMB2 header is SMB2 OPLOCK_BREAK, it MUST be processed as specified in 3.2.5.19.
-            // Otherwise, the response MUST be discarded as invalid.
-            if (command.Header.MessageID != 0xFFFFFFFFFFFFFFFF || command.Header.Command == SMB2CommandName.OplockBreak)
-            {
-                bool isInterimResponse = ((command.Header.Flags & SMB2PacketHeaderFlags.AsyncCommand) != 0) && command.Header.Status == NTStatus.STATUS_PENDING;
-                bool shouldBeSigned = m_isLoggedIn && m_signingRequired && !isEncrypted && !isInterimResponse;
-
-                // [MS-SMB2] 3.2.5.1.3 If signature verification fails, the client MUST discard the received message. The client MAY also choose to disconnect the connection
-                if (shouldBeSigned && !SMB2Cryptography.VerifySignature(messageBytes, m_dialect, m_signingKey!))
-                {
-                    Log("Invalid SMB2 response signature");
-                    return;
-                }
-
-                if (command.Header.IsAsync && command is ChangeNotifyResponse changeNotifyResponse)
-                {
-                    ProcessChangeNotifyResponse(changeNotifyResponse);
-                    return;
-                }
-
-                lock (m_incomingQueueLock)
-                {
-                    m_incomingQueue.Add(command);
-                    m_incomingQueueEventHandle.Set();
-                }
+                return 0;
             }
         }
-        else if ((packet is PositiveSessionResponsePacket || packet is NegativeSessionResponsePacket) && m_transport == SMBTransportType.NetBiosOverTCP)
+        else
+        {
+            messageBytes = message;
+        }
+
+        SMB2Command command;
+        try
+        {
+            command = SMB2Command.ReadResponse(messageBytes, 0);
+        }
+        catch (Exception ex)
+        {
+            Log("Invalid SMB2 response: " + ex.Message);
+            state.ClientSocket.Close();
+            m_isConnected = false;
+            state.ReceiveBuffer.Dispose();
+            return 0;
+        }
+
+        if (m_preauthIntegrityHashValue != null && (command is NegotiateResponse || (command is SessionSetupResponse sessionSetupResponse && sessionSetupResponse.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)))
+        {
+            m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, [.. m_preauthIntegrityHashValue, .. messageBytes]);
+        }
+
+        m_availableCredits += command.Header.Credits;
+
+        if (m_transport == SMBTransportType.DirectTCPTransport && command is NegotiateResponse negotiateResponse)
+        {
+            m_connectionSupportsMultiCredit = (negotiateResponse.Capabilities & Capabilities.LargeMTU) > 0;
+            if (m_connectionSupportsMultiCredit)
+            {
+                // [MS-SMB2] 3.2.5.1 Receiving Any Message - If the message size received exceeds Connection.MaxTransactSize, the client SHOULD disconnect the connection.
+                // Note: Windows clients do not enforce the MaxTransactSize value.
+                // We use a value that we have observed to work well with both Microsoft and non-Microsoft servers.
+                // see https://github.com/TalAloni/SMBLibrary/issues/239
+                int serverMaxTransactSize = (int)Math.Max(negotiateResponse.MaxTransactSize, negotiateResponse.MaxReadSize);
+                int maxPacketSize = SessionPacket.HeaderLength + (int)Math.Min(serverMaxTransactSize, ClientMaxTransactSize) + 256;
+                // The buffer is enlarged once this message has been removed from it
+                requiredBufferLength = maxPacketSize;
+            }
+        }
+
+        // [MS-SMB2] 3.2.5.1.2 - If the MessageId is 0xFFFFFFFFFFFFFFFF, this is not a reply to a previous request,
+        // and the client MUST NOT attempt to locate the request, but instead process it as follows:
+        // If the command field in the SMB2 header is SMB2 OPLOCK_BREAK, it MUST be processed as specified in 3.2.5.19.
+        // Otherwise, the response MUST be discarded as invalid.
+        if (command.Header.MessageID != 0xFFFFFFFFFFFFFFFF || command.Header.Command == SMB2CommandName.OplockBreak)
+        {
+            bool isInterimResponse = ((command.Header.Flags & SMB2PacketHeaderFlags.AsyncCommand) != 0) && command.Header.Status == NTStatus.STATUS_PENDING;
+            bool shouldBeSigned = m_isLoggedIn && m_signingRequired && !isEncrypted && !isInterimResponse;
+
+            // [MS-SMB2] 3.2.5.1.3 If signature verification fails, the client MUST discard the received message. The client MAY also choose to disconnect the connection
+            if (shouldBeSigned && !SMB2Cryptography.VerifySignature(messageBytes, m_dialect, m_signingKey!))
+            {
+                Log("Invalid SMB2 response signature");
+                return requiredBufferLength;
+            }
+
+            if (command.Header.IsAsync && command is ChangeNotifyResponse changeNotifyResponse)
+            {
+                ProcessChangeNotifyResponse(changeNotifyResponse);
+                return requiredBufferLength;
+            }
+
+            lock (m_incomingQueueLock)
+            {
+                m_incomingQueue.Add(command);
+                m_incomingQueueEventHandle.Set();
+            }
+        }
+        return requiredBufferLength;
+    }
+
+    private void ProcessPacket(SessionPacket packet, ConnectionState state)
+    {
+        if ((packet is PositiveSessionResponsePacket || packet is NegativeSessionResponsePacket) && m_transport == SMBTransportType.NetBiosOverTCP)
         {
             m_sessionResponsePacket = packet;
             m_sessionResponseEventHandle.Set();
@@ -856,21 +876,28 @@ public class SMB2Client : ISMBClient
         request.Header.MessageID = m_messageID;
         request.Header.SessionID = m_sessionID;
         // [MS-SMB2] If the client encrypts the message [..] then the client MUST set the Signature field of the SMB2 header to zero
+        bool sign = false;
         if (m_signingRequired && !encryptData)
         {
             // There is no signing key until the session is set up (a logoff after a failed login has none)
             request.Header.IsSigned = (m_signingKey != null && m_sessionID != 0 && ((request.CommandName == SMB2CommandName.TreeConnect || request.Header.TreeID != 0) ||
                                                             (m_dialect >= SMB2Dialect.SMB300 && request.CommandName == SMB2CommandName.Logoff)));
-            if (request.Header.IsSigned)
-            {
-                request.Header.Signature = new byte[16]; // Request could be reused
-                byte[] buffer = request.GetBytes();
-                byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey!, m_dialect, buffer, 0, buffer.Length);
-                // [MS-SMB2] The first 16 bytes of the hash MUST be copied into the 16-byte signature field of the SMB2 Header.
-                request.Header.Signature = ByteReader.ReadBytes(signature, 0, 16);
-            }
+            sign = request.Header.IsSigned;
         }
-        TrySendCommand(ClientSocket, request, encryptData ? m_encryptionKey : null);
+
+        if (sign)
+        {
+            request.Header.Signature = new byte[16]; // Request could be reused
+        }
+        byte[] requestBytes = request.GetBytes();
+        if (sign)
+        {
+            // The message is signed in place, so it is serialized only once
+            byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey!, m_dialect, requestBytes, 0, requestBytes.Length);
+            signature.CopyTo(requestBytes, SMB2Header.SignatureOffset);
+            request.Header.Signature = signature;
+        }
+        TrySendCommand(ClientSocket, request, requestBytes, encryptData ? m_encryptionKey : null);
         // For NegotiateRequest it is possible that at this point the response was
         // already received and m_connectionSupportsMultiCredit is set to true.
         if (!m_connectionSupportsMultiCredit || request is NegotiateRequest)
@@ -941,17 +968,17 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    private void TrySendCommand(Socket socket, SMB2Command request, byte[]? encryptionKey)
+    /// <param name="requestBytes">The request, serialized (and signed if it is signed)</param>
+    private void TrySendCommand(Socket socket, SMB2Command request, byte[] requestBytes, byte[]? encryptionKey)
     {
         SessionMessagePacket packet = new SessionMessagePacket();
         if (encryptionKey != null)
         {
-            byte[] requestBytes = request.GetBytes();
             packet.Trailer = SMB2Cryptography.TransformMessage(encryptionKey, requestBytes, request.Header.SessionID);
         }
         else
         {
-            packet.Trailer = request.GetBytes();
+            packet.Trailer = requestBytes;
             if (m_preauthIntegrityHashValue != null && (request is NegotiateRequest || request is SessionSetupRequest))
             {
                 m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, ByteUtils.Concatenate(m_preauthIntegrityHashValue, packet.Trailer));
@@ -964,8 +991,7 @@ public class SMB2Client : ISMBClient
     {
         try
         {
-            byte[] packetBytes = packet.GetBytes();
-            socket.Send(packetBytes);
+            packet.Send(socket);
         }
         catch (SocketException)
         {

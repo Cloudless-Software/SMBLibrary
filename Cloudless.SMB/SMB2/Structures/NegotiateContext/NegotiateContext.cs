@@ -26,7 +26,7 @@ public class NegotiateContext
     {
     }
 
-    public NegotiateContext(byte[] buffer, int offset)
+    public NegotiateContext(ReadOnlySpan<byte> buffer, int offset)
     {
         m_contextType = (NegotiateContextType)LittleEndianConverter.ToUInt16(buffer, offset + 0);
         int dataLength = LittleEndianConverter.ToUInt16(buffer, offset + 2);
@@ -64,7 +64,7 @@ public class NegotiateContext
         }
     }
 
-    public static NegotiateContext ReadNegotiateContext(byte[] buffer, int offset)
+    public static NegotiateContext ReadNegotiateContext(ReadOnlySpan<byte> buffer, int offset)
     {
         NegotiateContextType contextType = (NegotiateContextType)LittleEndianConverter.ToUInt16(buffer, offset + 0);
         switch (contextType)
@@ -78,7 +78,7 @@ public class NegotiateContext
         }
     }
 
-    public static List<NegotiateContext> ReadNegotiateContextList(byte[] buffer, int offset, int count)
+    public static List<NegotiateContext> ReadNegotiateContextList(ReadOnlySpan<byte> buffer, int offset, int count)
     {
         List<NegotiateContext> result = new List<NegotiateContext>();
         for (int index = 0; index < count; index++)

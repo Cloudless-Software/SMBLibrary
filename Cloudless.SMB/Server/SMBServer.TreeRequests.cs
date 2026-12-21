@@ -19,22 +19,11 @@ public partial class SMBServer
     /// (NEGOTIATE, SESSION_SETUP, LOGOFF, TREE_CONNECT, ECHO, CANCEL) are processed in order on the receive thread.
     /// </summary>
     /// <returns>true if the packet was queued, false if it should be processed by the caller</returns>
-    private bool TryQueueTreeRequest(SessionPacket packet, ConnectionState state)
+    private bool TryQueueTreeRequest(List<SMB2Command> requestChain, ConnectionState state)
     {
         SMB2ConnectionState? smb2State = state as SMB2ConnectionState;
-        if (smb2State == null || !(packet is SessionMessagePacket) || !SMB2Header.IsValidSMB2Header(packet.Trailer))
+        if (smb2State == null)
         {
-            return false;
-        }
-
-        List<SMB2Command> requestChain;
-        try
-        {
-            requestChain = SMB2Command.ReadRequestChain(packet.Trailer, 0);
-        }
-        catch
-        {
-            // ProcessPacket will log the error and close the connection
             return false;
         }
 

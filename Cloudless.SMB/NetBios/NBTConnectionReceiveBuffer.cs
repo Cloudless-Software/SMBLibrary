@@ -97,6 +97,23 @@ public class NBTConnectionReceiveBuffer : IDisposable
         return packetBytes;
     }
 
+    /// <summary>
+    /// The bytes of the next packet, header included, read in place.
+    /// HasCompletePacket must be called and return true first. The bytes are valid until RemovePacket or Dispose is called.
+    /// </summary>
+    internal Span<byte> PeekPacket()
+    {
+        return Buffer.AsSpan(m_readOffset, PacketLength);
+    }
+
+    /// <summary>
+    /// Removes the packet that PeekPacket returned.
+    /// </summary>
+    internal void RemovePacket()
+    {
+        RemovePacketBytes();
+    }
+
     private void RemovePacketBytes()
     {
         int packetLength = PacketLength;

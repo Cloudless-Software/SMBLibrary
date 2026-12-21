@@ -32,7 +32,7 @@ public class ReadResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public ReadResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public ReadResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         DataOffset = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

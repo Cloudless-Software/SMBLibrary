@@ -27,7 +27,7 @@ public class FlushRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public FlushRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public FlushRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Reserved1 = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

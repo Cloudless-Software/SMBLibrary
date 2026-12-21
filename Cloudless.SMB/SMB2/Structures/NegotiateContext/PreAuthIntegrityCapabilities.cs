@@ -24,7 +24,7 @@ public class PreAuthIntegrityCapabilities : NegotiateContext
     {
     }
 
-    public PreAuthIntegrityCapabilities(byte[] buffer, int offset) : base(buffer, offset)
+    public PreAuthIntegrityCapabilities(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         ushort hashAlgorithmCount = LittleEndianConverter.ToUInt16(Data, 0);
         ushort saltLength = LittleEndianConverter.ToUInt16(Data, 2);

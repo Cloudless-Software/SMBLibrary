@@ -35,7 +35,7 @@ public class QueryInfoRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public QueryInfoRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public QueryInfoRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         InfoType = (InfoType)ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

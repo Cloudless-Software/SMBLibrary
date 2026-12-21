@@ -45,7 +45,7 @@ public class ErrorResponse : SMB2Command
         ErrorData = errorData;
     }
 
-    public ErrorResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public ErrorResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         ErrorContextCount = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

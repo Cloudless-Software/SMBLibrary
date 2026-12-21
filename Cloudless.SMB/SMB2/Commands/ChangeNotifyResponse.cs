@@ -29,7 +29,7 @@ public class ChangeNotifyResponse : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public ChangeNotifyResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public ChangeNotifyResponse(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         OutputBufferOffset = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

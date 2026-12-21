@@ -15,26 +15,30 @@ internal class SMB2Cryptography
 {
     private const int AesCcmNonceLength = 11;
 
-    public static byte[] CalculateSignature(byte[] signingKey, SMB2Dialect dialect, byte[] buffer, int offset, int paddedLength)
+    public static byte[] CalculateSignature(byte[] signingKey, SMB2Dialect dialect, ReadOnlySpan<byte> buffer, int offset, int paddedLength)
     {
+        ReadOnlySpan<byte> message = buffer.Slice(offset, paddedLength);
         byte[] hash;
         if (dialect == SMB2Dialect.SMB202 || dialect == SMB2Dialect.SMB210)
         {
-            hash = new HMACSHA256(signingKey).ComputeHash(buffer, offset, paddedLength);
+            hash = HMACSHA256.HashData(signingKey, message);
         }
         else
         {
-            hash = AesCmac.CalculateAesCmac(signingKey, buffer, offset, paddedLength);
+            hash = AesCmac.CalculateAesCmac(signingKey, message);
         }
 
         // [MS-SMB2] The first 16 bytes of the hash MUST be copied into the 16-byte signature field of the SMB2 Header.
         return ByteReader.ReadBytes(hash, 0, SMB2Header.SignatureLength);
     }
 
-    public static bool VerifySignature(byte[] messageBytes, SMB2Dialect dialect, byte[] signingKey)
+    /// <remarks>
+    /// The signature field of the message is cleared.
+    /// </remarks>
+    public static bool VerifySignature(Span<byte> messageBytes, SMB2Dialect dialect, byte[] signingKey)
     {
         byte[] signature = ByteReader.ReadBytes(messageBytes, SMB2Header.SignatureOffset, SMB2Header.SignatureLength);
-        Array.Clear(messageBytes, SMB2Header.SignatureOffset, SMB2Header.SignatureLength);
+        messageBytes.Slice(SMB2Header.SignatureOffset, SMB2Header.SignatureLength).Clear();
         byte[] expectedSignature = CalculateSignature(signingKey, dialect, messageBytes, 0, messageBytes.Length);
         return ByteUtils.AreByteArraysEqual(signature, expectedSignature);
     }

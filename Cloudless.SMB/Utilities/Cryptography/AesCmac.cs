@@ -1,93 +1,104 @@
-/* Based on https://stackoverflow.com/a/30123190/3419770
+/* Copyright (C) 2026 Cloudless Software. All rights reserved.
+ *
+ * You can redistribute this program and/or modify it under the terms of
+ * the GNU Lesser Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later version.
  */
+using System.Buffers;
 using System.Security.Cryptography;
 
 namespace Cloudless.SMB.Utilities;
 
+/// <summary>
+/// AES-CMAC as specified in RFC 4493.
+/// </summary>
 public static class AesCmac
 {
+    private const int BlockSize = 16;
+    private const int ChunkSize = 4096;
+
     public static byte[] CalculateAesCmac(byte[] key, byte[] buffer, int offset, int length)
     {
-        byte[] data = ByteReader.ReadBytes(buffer, offset, length);
-        return CalculateAesCmac(key, data);
+        return CalculateAesCmac(key, buffer.AsSpan(offset, length));
     }
 
     public static byte[] CalculateAesCmac(byte[] key, byte[] data)
     {
-        // SubKey generation
-        // step 1, AES-128 with key K is applied to an all-zero input block.
-        byte[] L = AESEncrypt(key, new byte[16], new byte[16]);
-
-        // step 2, K1 is derived through the following operation:
-        byte[] FirstSubkey = Rol(L); //If the most significant bit of L is equal to 0, K1 is the left-shift of L by 1 bit.
-        if ((L[0] & 0x80) == 0x80)
-            FirstSubkey[15] ^= 0x87; // Otherwise, K1 is the exclusive-OR of const_Rb and the left-shift of L by 1 bit.
-
-        // step 3, K2 is derived through the following operation:
-        byte[] SecondSubkey = Rol(FirstSubkey); // If the most significant bit of K1 is equal to 0, K2 is the left-shift of K1 by 1 bit.
-        if ((FirstSubkey[0] & 0x80) == 0x80)
-            SecondSubkey[15] ^= 0x87; // Otherwise, K2 is the exclusive-OR of const_Rb and the left-shift of K1 by 1 bit.
-
-        // MAC computing
-        if (((data.Length != 0) && (data.Length % 16 == 0)) == true)
-        {
-            // If the size of the input message block is equal to a positive multiple of the block size (namely, 128 bits),
-            // the last block shall be exclusive-OR'ed with K1 before processing
-            for (int j = 0; j < FirstSubkey.Length; j++)
-                data[data.Length - 16 + j] ^= FirstSubkey[j];
-        }
-        else
-        {
-            // Otherwise, the last block shall be padded with 10^i
-            byte[] padding = new byte[16 - data.Length % 16];
-            padding[0] = 0x80;
-
-            data = ByteUtils.Concatenate(data, padding);
-
-            // and exclusive-OR'ed with K2
-            for (int j = 0; j < SecondSubkey.Length; j++)
-                data[data.Length - 16 + j] ^= SecondSubkey[j];
-        }
-
-        // The result of the previous process will be the input of the last encryption.
-        byte[] encResult = AESEncrypt(key, new byte[16], data);
-
-        byte[] HashValue = new byte[16];
-        Array.Copy(encResult, encResult.Length - HashValue.Length, HashValue, 0, HashValue.Length);
-
-        return HashValue;
+        return CalculateAesCmac(key, data.AsSpan());
     }
 
-    private static byte[] AESEncrypt(byte[] key, byte[] iv, byte[] data)
+    /// <summary>
+    /// The message is read in place and is not changed.
+    /// </summary>
+    public static byte[] CalculateAesCmac(byte[] key, ReadOnlySpan<byte> data)
     {
-        using (MemoryStream ms = new MemoryStream())
+        using Aes aes = Aes.Create();
+        aes.Key = key;
+
+        // RFC 4493 2.3: the subkeys K1 and K2
+        Span<byte> firstSubkey = stackalloc byte[BlockSize];
+        Span<byte> secondSubkey = stackalloc byte[BlockSize];
+        aes.EncryptEcb(stackalloc byte[BlockSize], firstSubkey, PaddingMode.None);
+        ShiftLeftAndReduce(firstSubkey);
+        firstSubkey.CopyTo(secondSubkey);
+        ShiftLeftAndReduce(secondSubkey);
+
+        // RFC 4493 2.4: every block but the last is CBC encrypted with a zero IV; only the last cipher block is kept
+        int blockCount = Math.Max(1, (data.Length + BlockSize - 1) / BlockSize);
+        bool isLastBlockComplete = data.Length > 0 && data.Length % BlockSize == 0;
+        ReadOnlySpan<byte> leadingBlocks = data.Slice(0, (blockCount - 1) * BlockSize);
+        Span<byte> chainValue = stackalloc byte[BlockSize];
+        byte[] cipherText = ArrayPool<byte>.Shared.Rent(Math.Min(ChunkSize, Math.Max(BlockSize, leadingBlocks.Length)));
+        try
         {
-            using Aes aes = Aes.Create();
-            aes.Mode = CipherMode.CBC;
-            aes.Padding = PaddingMode.None;
-
-            using (CryptoStream cs = new CryptoStream(ms, aes.CreateEncryptor(key, iv), CryptoStreamMode.Write))
+            while (leadingBlocks.Length > 0)
             {
-                cs.Write(data, 0, data.Length);
-                cs.FlushFinalBlock();
-
-                return ms.ToArray();
+                int length = Math.Min(ChunkSize, leadingBlocks.Length);
+                Span<byte> output = cipherText.AsSpan(0, length);
+                aes.EncryptCbc(leadingBlocks.Slice(0, length), chainValue, output, PaddingMode.None);
+                output.Slice(length - BlockSize).CopyTo(chainValue);
+                leadingBlocks = leadingBlocks.Slice(length);
             }
         }
-    }
-
-    private static byte[] Rol(byte[] b)
-    {
-        byte[] r = new byte[b.Length];
-        byte carry = 0;
-
-        for (int i = b.Length - 1; i >= 0; i--)
+        finally
         {
-            ushort u = (ushort)(b[i] << 1);
-            r[i] = (byte)((u & 0xff) + carry);
-            carry = (byte)((u & 0xff00) >> 8);
+            ArrayPool<byte>.Shared.Return(cipherText);
         }
 
-        return r;
+        // The last block is XORed with K1 when it is complete, or padded with 10^i and XORed with K2
+        Span<byte> lastBlock = stackalloc byte[BlockSize];
+        ReadOnlySpan<byte> lastData = data.Slice((blockCount - 1) * BlockSize);
+        lastData.CopyTo(lastBlock);
+        ReadOnlySpan<byte> subkey = firstSubkey;
+        if (!isLastBlockComplete)
+        {
+            lastBlock[lastData.Length] = 0x80;
+            subkey = secondSubkey;
+        }
+        for (int index = 0; index < BlockSize; index++)
+        {
+            lastBlock[index] ^= (byte)(subkey[index] ^ chainValue[index]);
+        }
+
+        byte[] mac = new byte[BlockSize];
+        aes.EncryptEcb(lastBlock, mac, PaddingMode.None);
+        return mac;
+    }
+
+    /// <summary>
+    /// Shifts the block left by one bit, and XORs the last byte with 0x87 if the bit shifted out was set.
+    /// </summary>
+    private static void ShiftLeftAndReduce(Span<byte> block)
+    {
+        bool mostSignificantBitSet = (block[0] & 0x80) != 0;
+        for (int index = 0; index < BlockSize - 1; index++)
+        {
+            block[index] = (byte)((block[index] << 1) | (block[index + 1] >> 7));
+        }
+        block[BlockSize - 1] = (byte)(block[BlockSize - 1] << 1);
+        if (mostSignificantBitSet)
+        {
+            block[BlockSize - 1] ^= 0x87;
+        }
     }
 }

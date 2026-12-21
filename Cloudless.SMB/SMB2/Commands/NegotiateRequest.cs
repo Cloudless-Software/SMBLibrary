@@ -32,7 +32,7 @@ public class NegotiateRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public NegotiateRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public NegotiateRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         ushort dialectCount = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

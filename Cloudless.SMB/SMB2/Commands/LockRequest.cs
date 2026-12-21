@@ -29,7 +29,7 @@ public class LockRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public LockRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public LockRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         ushort lockCount = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);

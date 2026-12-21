@@ -36,7 +36,7 @@ public class ReadRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public ReadRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public ReadRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Padding = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);

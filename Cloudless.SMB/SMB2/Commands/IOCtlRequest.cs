@@ -38,7 +38,7 @@ public class IOCtlRequest : SMB2Command
         StructureSize = DeclaredSize;
     }
 
-    public IOCtlRequest(byte[] buffer, int offset) : base(buffer, offset)
+    public IOCtlRequest(ReadOnlySpan<byte> buffer, int offset) : base(buffer, offset)
     {
         StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
         Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
