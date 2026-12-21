@@ -275,31 +275,15 @@ namespace Cloudless.SMB.Client
                 byte[] clientChallenge = new byte[8];
                 new Random().NextBytes(clientChallenge);
                 byte[] proofStr = null;
-                if (authenticationMethod == AuthenticationMethod.NTLMv1)
-                {
-#if ENABLE_NTLMV1
-                    request.OEMPassword = NTLMCryptography.ComputeLMv1Response(m_serverChallenge, password);
-                    request.UnicodePassword = NTLMCryptography.ComputeNTLMv1Response(m_serverChallenge, password);
-#else
-                    throw new NotSupportedException("NTLM v1 support has not been enabled");
-#endif
-                }
-                else if (authenticationMethod == AuthenticationMethod.NTLMv1ExtendedSessionSecurity)
-                {
-                    // [MS-CIFS] CIFS does not support Extended Session Security because there is no mechanism in CIFS to negotiate Extended Session Security
-                    throw new ArgumentException("SMB Extended Security must be negotiated in order for NTLMv1 Extended Session Security to be used");
-                }
-                else // NTLMv2
-                {
-                    // Note: NTLMv2 over non-extended security session setup is not supported under Windows Vista and later which will return STATUS_INVALID_PARAMETER.
-                    // https://msdn.microsoft.com/en-us/library/ee441701.aspx
-                    // https://msdn.microsoft.com/en-us/library/cc236700.aspx
-                    request.OEMPassword = NTLMCryptography.ComputeLMv2Response(m_serverChallenge, clientChallenge, password, userName, domainName);
-                    NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(DateTime.UtcNow, clientChallenge, AVPairUtils.GetAVPairSequence(domainName, Environment.MachineName));
-                    byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
-                    proofStr = NTLMCryptography.ComputeNTLMv2Proof(m_serverChallenge, clientChallengeStructurePadded, password, userName, domainName);
-                    request.UnicodePassword = ByteUtils.Concatenate(proofStr, clientChallengeStructurePadded);
-                }
+                // NTLM v2 (NTLM v1 is not supported)
+                // Note: NTLMv2 over non-extended security session setup is not supported under Windows Vista and later which will return STATUS_INVALID_PARAMETER.
+                // https://msdn.microsoft.com/en-us/library/ee441701.aspx
+                // https://msdn.microsoft.com/en-us/library/cc236700.aspx
+                request.OEMPassword = NTLMCryptography.ComputeLMv2Response(m_serverChallenge, clientChallenge, password, userName, domainName);
+                NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(DateTime.UtcNow, clientChallenge, AVPairUtils.GetAVPairSequence(domainName, Environment.MachineName));
+                byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
+                proofStr = NTLMCryptography.ComputeNTLMv2Proof(m_serverChallenge, clientChallengeStructurePadded, password, userName, domainName);
+                request.UnicodePassword = ByteUtils.Concatenate(proofStr, clientChallengeStructurePadded);
 
                 TrySendMessage(request);
 
@@ -311,9 +295,6 @@ namespace Cloudless.SMB.Client
                     {
                         m_userID = reply.Header.UID;
                         m_sessionKey =
-#if ENABLE_NTLMV1
-                            (authenticationMethod == AuthenticationMethod.NTLMv1) ? new MD4().GetByteHashFromBytes(NTLMCryptography.NTOWFv1(password)) :
-#endif
                             new HMACMD5(NTLMCryptography.NTOWFv2(password, userName, domainName)).ComputeHash(proofStr);
                     }
                     return reply.Header.Status;

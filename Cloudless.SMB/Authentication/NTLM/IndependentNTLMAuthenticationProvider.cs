@@ -108,10 +108,7 @@ namespace Cloudless.SMB.Authentication.NTLM
             {
                 challengeMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
             }
-            else if ((negotiateMessage.NegotiateFlags & NegotiateFlags.LanManagerSessionKey) > 0)
-            {
-                challengeMessage.NegotiateFlags |= NegotiateFlags.LanManagerSessionKey;
-            }
+            // The LAN Manager session key is only used by NTLM v1, which is not supported, so it is never offered.
 
             if ((negotiateMessage.NegotiateFlags & NegotiateFlags.Sign) > 0)
             {
@@ -236,54 +233,25 @@ namespace Cloudless.SMB.Authentication.NTLM
 
             bool success;
             byte[] serverChallenge = authContext.ServerChallenge;
-            byte[] sessionBaseKey;
             byte[] keyExchangeKey = null;
-            if ((message.NegotiateFlags & NegotiateFlags.ExtendedSessionSecurity) > 0)
+            // Only NTLM v2 is accepted. NTLM v1 (with or without Extended Session Security) is refused as a failed logon.
+            bool isNTLMv2 = (message.NegotiateFlags & NegotiateFlags.ExtendedSessionSecurity) > 0 &&
+                            !AuthenticationMessageUtils.IsNTLMv1ExtendedSessionSecurity(message.LmChallengeResponse);
+            if (isNTLMv2)
             {
-                if (AuthenticationMessageUtils.IsNTLMv1ExtendedSessionSecurity(message.LmChallengeResponse))
+                success = AuthenticateV2(message.DomainName, message.UserName, password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse);
+                if (success)
                 {
-#if ENABLE_NTLMV1
-                    // NTLM v1 Extended Session Security:
-                    success = AuthenticateV1Extended(password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse);
-                    if (success)
-                    {
-                        // https://msdn.microsoft.com/en-us/library/cc236699.aspx
-                        sessionBaseKey = new MD4().GetByteHashFromBytes(NTLMCryptography.NTOWFv1(password));
-                        byte[] lmowf = NTLMCryptography.LMOWFv1(password);
-                        keyExchangeKey = NTLMCryptography.KXKey(sessionBaseKey, message.NegotiateFlags, message.LmChallengeResponse, serverChallenge, lmowf);
-                    }
-#else
-                    success = false;
-#endif
-                }
-                else
-                {
-                    // NTLM v2:
-                    success = AuthenticateV2(message.DomainName, message.UserName, password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse);
-                    if (success)
-                    {
-                        // https://msdn.microsoft.com/en-us/library/cc236700.aspx
-                        byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, message.UserName, message.DomainName);
-                        byte[] ntProofStr = ByteReader.ReadBytes(message.NtChallengeResponse, 0, 16);
-                        sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
-                        keyExchangeKey = sessionBaseKey;
-                    }
+                    // https://msdn.microsoft.com/en-us/library/cc236700.aspx
+                    byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, message.UserName, message.DomainName);
+                    byte[] ntProofStr = ByteReader.ReadBytes(message.NtChallengeResponse, 0, 16);
+                    byte[] sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
+                    keyExchangeKey = sessionBaseKey;
                 }
             }
             else
             {
-#if ENABLE_NTLMV1
-                success = AuthenticateV1(password, serverChallenge, message.LmChallengeResponse, message.NtChallengeResponse);
-                if (success)
-                {
-                    // https://msdn.microsoft.com/en-us/library/cc236699.aspx
-                    sessionBaseKey = new MD4().GetByteHashFromBytes(NTLMCryptography.NTOWFv1(password));
-                    byte[] lmowf = NTLMCryptography.LMOWFv1(password);
-                    keyExchangeKey = NTLMCryptography.KXKey(sessionBaseKey, message.NegotiateFlags, message.LmChallengeResponse, serverChallenge, lmowf);
-                }
-#else
                 success = false;
-#endif
             }
 
             if (success)
@@ -352,33 +320,6 @@ namespace Cloudless.SMB.Authentication.NTLM
             }
         }
 
-#if ENABLE_NTLMV1
-        /// <summary>
-        /// LM v1 / NTLM v1
-        /// </summary>
-        private static bool AuthenticateV1(string password, byte[] serverChallenge, byte[] lmResponse, byte[] ntResponse)
-        {
-            byte[] expectedLMResponse = NTLMCryptography.ComputeLMv1Response(serverChallenge, password);
-            if (ByteUtils.AreByteArraysEqual(expectedLMResponse, lmResponse))
-            {
-                return true;
-            }
-
-            byte[] expectedNTResponse = NTLMCryptography.ComputeNTLMv1Response(serverChallenge, password);
-            return ByteUtils.AreByteArraysEqual(expectedNTResponse, ntResponse);
-        }
-
-        /// <summary>
-        /// LM v1 / NTLM v1 Extended Session Security
-        /// </summary>
-        private static bool AuthenticateV1Extended(string password, byte[] serverChallenge, byte[] lmResponse, byte[] ntResponse)
-        {
-            byte[] clientChallenge = ByteReader.ReadBytes(lmResponse, 0, 8);
-            byte[] expectedNTLMv1Response = NTLMCryptography.ComputeNTLMv1ExtendedSessionSecurityResponse(serverChallenge, clientChallenge, password);
-
-            return ByteUtils.AreByteArraysEqual(expectedNTLMv1Response, ntResponse);
-        }
-#endif
 
         /// <summary>
         /// LM v2 / NTLM v2

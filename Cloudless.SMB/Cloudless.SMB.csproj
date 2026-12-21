@@ -22,7 +22,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- 1591/1573: most public members have no XML doc comment yet. -->
     <NoWarn>1573;1591</NoWarn>
-    <DefineConstants>$(DefineConstants);ENABLE_NTLMV1</DefineConstants>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
   </PropertyGroup>

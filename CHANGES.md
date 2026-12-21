@@ -20,6 +20,11 @@ changed as follows:
 - `AesCcm` and `AesCmac` use `Aes.Create()` instead of the obsolete `RijndaelManaged` (same algorithm, AES-128).
 - SMB1 negotiate uses `TimeZoneInfo.Local` instead of the obsolete `TimeZone.CurrentTimeZone`.
 - `SocketUtils.SetKeepAlive` sets the TCP keep-alive options by name and no longer has a .NET Framework branch.
+- NTLM v1 (LM, NTLM v1 and NTLM v1 Extended Session Security) is removed; only NTLM v2 is supported. The server
+  refuses an NTLM v1 logon as a failed logon and never offers the LAN Manager session key. The client's
+  `AuthenticationMethod` has only `NTLMv2`. Removed with it: the `ENABLE_NTLMV1` define, the v1 functions in
+  `NTLMCryptography` (including the weak-DES reflection workaround) and 8 tests of v1 hashes, responses and MICs.
+  Windows logon through Cloudless.SMB.Win32 still follows Windows' own NTLM settings.
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is

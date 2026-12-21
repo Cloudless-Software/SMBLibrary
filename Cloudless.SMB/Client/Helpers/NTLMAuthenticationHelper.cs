@@ -44,14 +44,7 @@ namespace Cloudless.SMB.Client
                 negotiateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
             }
 
-            if (authenticationMethod == AuthenticationMethod.NTLMv1)
-            {
-                negotiateMessage.NegotiateFlags |= NegotiateFlags.LanManagerSessionKey;
-            }
-            else
-            {
-                negotiateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
-            }
+            negotiateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
 
             negotiateMessage.Version = NTLMVersion.Server2003;
             return negotiateMessage.GetBytes();
@@ -98,14 +91,7 @@ namespace Cloudless.SMB.Client
                 authenticateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
             }
 
-            if (authenticationMethod == AuthenticationMethod.NTLMv1)
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.LanManagerSessionKey;
-            }
-            else
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
-            }
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
 
             if (userName == String.Empty && password == String.Empty)
             {
@@ -117,54 +103,25 @@ namespace Cloudless.SMB.Client
             authenticateMessage.WorkStation = Environment.MachineName;
             byte[] sessionBaseKey;
             byte[] keyExchangeKey;
-            if (authenticationMethod == AuthenticationMethod.NTLMv1 || authenticationMethod == AuthenticationMethod.NTLMv1ExtendedSessionSecurity)
+            // NTLM v2 (NTLM v1 is not supported)
+            // https://msdn.microsoft.com/en-us/library/cc236700.aspx
+            NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(time, clientChallenge, challengeMessage.TargetInfo, spn);
+            byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
+            byte[] ntProofStr = NTLMCryptography.ComputeNTLMv2Proof(challengeMessage.ServerChallenge, clientChallengeStructurePadded, password, userName, domainName);
+            if (userName == String.Empty && password == String.Empty)
             {
-#if ENABLE_NTLMV1
-                // https://msdn.microsoft.com/en-us/library/cc236699.aspx
-                if (userName == String.Empty && password == String.Empty)
-                {
-                    authenticateMessage.LmChallengeResponse = new byte[1];
-                    authenticateMessage.NtChallengeResponse = new byte[0];
-                }
-                else if (authenticationMethod == AuthenticationMethod.NTLMv1)
-                {
-                    authenticateMessage.LmChallengeResponse = NTLMCryptography.ComputeLMv1Response(challengeMessage.ServerChallenge, password);
-                    authenticateMessage.NtChallengeResponse = NTLMCryptography.ComputeNTLMv1Response(challengeMessage.ServerChallenge, password);
-                }
-                else // NTLMv1ExtendedSessionSecurity
-                {
-                    authenticateMessage.LmChallengeResponse = ByteUtils.Concatenate(clientChallenge, new byte[16]);
-                    authenticateMessage.NtChallengeResponse = NTLMCryptography.ComputeNTLMv1ExtendedSessionSecurityResponse(challengeMessage.ServerChallenge, clientChallenge, password);
-                }
-                
-                sessionBaseKey = new MD4().GetByteHashFromBytes(NTLMCryptography.NTOWFv1(password));
-                byte[] lmowf = NTLMCryptography.LMOWFv1(password);
-                keyExchangeKey = NTLMCryptography.KXKey(sessionBaseKey, authenticateMessage.NegotiateFlags, authenticateMessage.LmChallengeResponse, challengeMessage.ServerChallenge, lmowf);
-#else
-                throw new NotSupportedException("NTLM v1 support has not been enabled");
-#endif
+                authenticateMessage.LmChallengeResponse = new byte[1];
+                authenticateMessage.NtChallengeResponse = new byte[0];
             }
-            else // NTLMv2
+            else
             {
-                // https://msdn.microsoft.com/en-us/library/cc236700.aspx
-                NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(time, clientChallenge, challengeMessage.TargetInfo, spn);
-                byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
-                byte[] ntProofStr = NTLMCryptography.ComputeNTLMv2Proof(challengeMessage.ServerChallenge, clientChallengeStructurePadded, password, userName, domainName);
-                if (userName == String.Empty && password == String.Empty)
-                {
-                    authenticateMessage.LmChallengeResponse = new byte[1];
-                    authenticateMessage.NtChallengeResponse = new byte[0];
-                }
-                else
-                {
-                    authenticateMessage.LmChallengeResponse = NTLMCryptography.ComputeLMv2Response(challengeMessage.ServerChallenge, clientChallenge, password, userName, challengeMessage.TargetName);
-                    authenticateMessage.NtChallengeResponse = ByteUtils.Concatenate(ntProofStr, clientChallengeStructurePadded);
-                }
-                
-                byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, userName, domainName);
-                sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
-                keyExchangeKey = sessionBaseKey;
+                authenticateMessage.LmChallengeResponse = NTLMCryptography.ComputeLMv2Response(challengeMessage.ServerChallenge, clientChallenge, password, userName, challengeMessage.TargetName);
+                authenticateMessage.NtChallengeResponse = ByteUtils.Concatenate(ntProofStr, clientChallengeStructurePadded);
             }
+            
+            byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, userName, domainName);
+            sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
+            keyExchangeKey = sessionBaseKey;
 
             authenticateMessage.Version = NTLMVersion.Server2003;
 
