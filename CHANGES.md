@@ -72,6 +72,18 @@ changed as follows:
   - HMAC-MD5 and MD5 use the static `HashData` methods, so no hash objects are left undisposed.
 - Nullable reference checks are on for every file in `Authentication`. Optional fields (`Version`, `MIC`, the SPNEGO
   fields, `AuthContext` values) and the `IGSSMechanism` context and output token are marked nullable.
+- Server connection fixes:
+  - When the server rejects a packet (invalid NetBIOS or SMB message, wrong dialect state, a second NEGOTIATE) it
+    now releases the connection through `ConnectionManager.ReleaseConnection`. It used to close only the socket,
+    so the connection's sender thread waited forever on its send queue, its sessions and open files stayed open,
+    and an SMB2 connection stayed in the connection list. 100 rejected connections left 100 threads behind.
+  - Packets that follow a rejected packet in the same read, and later requests in a rejected SMB2 compound chain,
+    are no longer processed.
+  - An exception while processing a packet on the receive thread is logged as an error and disconnects that client,
+    as tree requests already did. Before, it ended the whole process (it happened with the SPNEGO tokens above).
+  - `NBTConnectionReceiveBuffer.IsDisposed` and `ConnectionState.IsReleased` added.
+- New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
+  the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

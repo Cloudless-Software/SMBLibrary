@@ -263,7 +263,8 @@ public partial class SMBServer
             receiveBuffer.SetNumberOfBytesReceived(numberOfBytesReceived);
             ProcessConnectionBuffer(ref state);
 
-            if (clientSocket.Connected)
+            // ProcessConnectionBuffer releases the connection when it rejects a packet; there is nothing more to receive then.
+            if (!state.IsReleased && clientSocket.Connected)
             {
                 try
                 {
@@ -284,7 +285,8 @@ public partial class SMBServer
     private void ProcessConnectionBuffer(ref ConnectionState state)
     {
         NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
-        while (receiveBuffer.HasCompletePacket())
+        // A rejected packet releases the connection, after which the buffer is disposed and the rest of it must not be read.
+        while (!state.IsReleased && receiveBuffer.HasCompletePacket())
         {
             SessionPacket packet = null;
             try
@@ -293,15 +295,25 @@ public partial class SMBServer
             }
             catch (Exception ex)
             {
-                state.ClientSocket.Close();
-                state.ReceiveBuffer.Dispose();
                 state.LogToServer(Severity.Warning, "Rejected Invalid NetBIOS session packet: {0}", ex.Message);
+                m_connectionManager.ReleaseConnection(state);
                 break;
             }
 
             if (packet != null && !TryQueueTreeRequest(packet, state))
             {
-                ProcessPacket(packet, ref state);
+                try
+                {
+                    ProcessPacket(packet, ref state);
+                }
+                catch (Exception ex)
+                {
+                    // This runs on a socket callback, where an exception would end the whole process.
+                    // Disconnect this client only, as tree requests already do (see ProcessTreeRequests).
+                    state.LogToServer(Severity.Error, "Unhandled exception while processing packet: {0}", ex.ToString());
+                    m_connectionManager.ReleaseConnection(state);
+                    break;
+                }
             }
         }
     }
@@ -320,8 +332,7 @@ public partial class SMBServer
                 if (!acceptSMB1)
                 {
                     state.LogToServer(Severity.Verbose, "Rejected SMB1 message");
-                    state.ClientSocket.Close();
-                    state.ReceiveBuffer.Dispose();
+                    m_connectionManager.ReleaseConnection(state);
                     return;
                 }
 
@@ -333,8 +344,7 @@ public partial class SMBServer
                 catch (Exception ex)
                 {
                     state.LogToServer(Severity.Warning, "Invalid SMB1 message: " + ex.Message);
-                    state.ClientSocket.Close();
-                    state.ReceiveBuffer.Dispose();
+                    m_connectionManager.ReleaseConnection(state);
                     return;
                 }
                 state.LogToServer(Severity.Verbose, "SMB1 message received: {0} requests, First request: {1}, Packet length: {2}", message.Commands.Count, message.Commands[0].CommandName.ToString(), packet.Length);
@@ -364,7 +374,7 @@ public partial class SMBServer
                     // [MS-SMB2] 3.3.5.3.2 If the string is not present in the dialect list and the server does not implement SMB,
                     // the server MUST disconnect the connection [..] without sending a response.
                     state.LogToServer(Severity.Verbose, "Rejected SMB1 message");
-                    state.ClientSocket.Close();
+                    m_connectionManager.ReleaseConnection(state);
                 }
             }
             else if (SMB2Header.IsValidSMB2Header(packet.Trailer))
@@ -372,8 +382,7 @@ public partial class SMBServer
                 if (!acceptSMB2)
                 {
                     state.LogToServer(Severity.Verbose, "Rejected SMB2 message");
-                    state.ClientSocket.Close();
-                    state.ReceiveBuffer.Dispose();
+                    m_connectionManager.ReleaseConnection(state);
                     return;
                 }
 
@@ -385,8 +394,7 @@ public partial class SMBServer
                 catch (Exception ex)
                 {
                     state.LogToServer(Severity.Warning, "Invalid SMB2 request chain: " + ex.Message);
-                    state.ClientSocket.Close();
-                    state.ReceiveBuffer.Dispose();
+                    m_connectionManager.ReleaseConnection(state);
                     return;
                 }
                 state.LogToServer(Severity.Verbose, "SMB2 request chain received: {0} requests, First request: {1}, Packet length: {2}", requestChain.Count, requestChain[0].CommandName.ToString(), packet.Length);
@@ -395,7 +403,7 @@ public partial class SMBServer
             else
             {
                 state.LogToServer(Severity.Warning, "Invalid SMB message");
-                state.ClientSocket.Close();
+                m_connectionManager.ReleaseConnection(state);
             }
         }
         else if (packet is SessionRequestPacket && m_transport == SMBTransportType.NetBiosOverTCP)
@@ -410,8 +418,7 @@ public partial class SMBServer
         else
         {
             state.LogToServer(Severity.Warning, "Inappropriate NetBIOS session packet");
-            state.ClientSocket.Close();
-            state.ReceiveBuffer.Dispose();
+            m_connectionManager.ReleaseConnection(state);
             return;
         }
     }

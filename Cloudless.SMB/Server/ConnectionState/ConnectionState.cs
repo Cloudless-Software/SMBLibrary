@@ -155,6 +155,18 @@ internal class ConnectionState
         m_lastSendDTRef.Value = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// True once ConnectionManager.ReleaseConnection has run for this connection. Every copy of the state
+    /// (ConnectionState, SMB1ConnectionState, SMB2ConnectionState) shares the receive buffer, which is disposed only there.
+    /// </summary>
+    public bool IsReleased
+    {
+        get
+        {
+            return m_receiveBuffer.IsDisposed;
+        }
+    }
+
     public string ConnectionIdentifier
     {
         get

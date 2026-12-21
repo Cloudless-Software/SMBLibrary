@@ -129,6 +129,14 @@ public class NBTConnectionReceiveBuffer : IDisposable
         }
     }
 
+    public bool IsDisposed
+    {
+        get
+        {
+            return m_buffer == null;
+        }
+    }
+
     private int PacketLength
     {
         get
