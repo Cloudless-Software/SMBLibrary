@@ -5,7 +5,14 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <AssemblyName>Cloudless.SMB.Win32</AssemblyName>
     <RootNamespace>Cloudless.SMB.Win32</RootNamespace>
-    <Version>1.5.8</Version>
+    <Version>2.0.0</Version>
+    <Authors>Tal Aloni; Cloudless Software</Authors>
+    <Company>Cloudless Software</Company>
+    <Product>Cloudless.SMB</Product>
+    <Copyright>Copyright (C) 2014-2026 Tal Aloni. Modifications Copyright (C) 2026 Cloudless Software.</Copyright>
+    <Description>Windows-specific extensions for Cloudless.SMB: Integrated Windows Authentication and the Windows storage subsystem.</Description>
+    <PackageProjectUrl>https://github.com/Cloudless-Software/SMBLibrary</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Cloudless-Software/SMBLibrary</RepositoryUrl>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <NoWarn>1573;1591</NoWarn>

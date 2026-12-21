@@ -7,8 +7,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>SMBServer</AssemblyName>
     <RootNamespace>SMBServer</RootNamespace>
-    <Version>1.5.8</Version>
-    <Copyright>Copyright © Tal Aloni 2014-2026</Copyright>
+    <Version>2.0.0</Version>
+    <Copyright>Copyright (C) 2014-2026 Tal Aloni. Modifications Copyright (C) 2026 Cloudless Software.</Copyright>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>

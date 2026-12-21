@@ -1,43 +1,49 @@
-About SMBLibrary:
-=================
-SMBLibrary is an open-source C# SMB 1.0/CIFS, SMB 2.0, SMB 2.1 and SMB 3.0 server and client implementation.  
-SMBLibrary gives .NET developers an easy way to share a directory / file system / virtual file system or to connect to an existing share, with any operating system that supports the SMB protocol.  
-SMBLibrary is modular, you can take advantage of Integrated Windows Authentication and the Windows storage subsystem on a Windows host or use independent implementations that allow for cross-platform compatibility.  
-SMBLibrary can communicate with any Windows version since Windows NT 4.0.  
+About Cloudless.SMB:
+====================
+Cloudless.SMB is Cloudless Software's fork of [SMBLibrary](https://github.com/TalAloni/SMBLibrary) by Tal Aloni. It is
+a modified version of SMBLibrary, maintained by Cloudless Software separately from the original project, and built for
+.NET 10. What has changed, and when, is listed in [CHANGES.md](CHANGES.md).
+
+Cloudless.SMB is an open-source C# SMB 1.0/CIFS, SMB 2.0, SMB 2.1 and SMB 3.0 server and client implementation.  
+It gives .NET developers an easy way to share a directory / file system / virtual file system or to connect to an existing share, with any operating system that supports the SMB protocol.  
+It is modular, you can take advantage of Integrated Windows Authentication and the Windows storage subsystem on a Windows host (Cloudless.SMB.Win32) or use independent implementations that allow for cross-platform compatibility.  
 
 Supported SMB / CIFS transport methods:
 =======================================
-• NetBIOS over TCP (port 139)  
-• Direct TCP hosting (port 445)
+- NetBIOS over TCP (port 139)  
+- Direct TCP hosting (port 445)
 
 ###### 'NetBIOS over TCP' and 'Direct TCP hosting' are almost identical, the only differences:
 - A 'session request' packet is initiating the NBT connection.
 - A 'keep alive' packet is sent from time to time over NBT connections.
 - SMB2: Direct TCP hosting supports large MTUs.
 
-Using SMBLibrary:
-=================
+Building:
+=========
+Open `Cloudless.SMB.sln` in Visual Studio, or run `dotnet build Cloudless.SMB.sln -c Release`. It needs the .NET 10 SDK.
+
+| Project | Output | Target |
+| --- | --- | --- |
+| `Cloudless.SMB/Cloudless.SMB.csproj` | `Cloudless.SMB.dll`, the library | net10.0 |
+| `Cloudless.SMB.Win32/Cloudless.SMB.Win32.csproj` | `Cloudless.SMB.Win32.dll`, Windows-only extensions | net10.0-windows |
+| `Cloudless.SMB.Tests/Cloudless.SMB.Tests.csproj` | Tests (`dotnet test`) | net10.0-windows |
+| `SMBServer/SMBServer.csproj` | Sample server app | net10.0-windows |
+
+Using Cloudless.SMB:
+====================
 Server notes can be found [here](ServerNotes.md).
 
 Client code examples can be found [here](ClientExamples.md).
 
-NuGet Packages:
-===============
-[SMBLibrary](https://www.nuget.org/packages/SMBLibrary/) - Cross-platform server and client implementation.  
-[SMBLibrary.Win32](https://www.nuget.org/packages/SMBLibrary.Win32/) - Allows utilizing Integrated Windows Authentication and/or the Windows storage subsystem on a Windows host.  
-[SMBLibrary.Adapters](https://www.nuget.org/packages/SMBLibrary.Adapters/) - IFileSystem to INTFileStore adapter for SMBLibrary.  
-
 Licensing:
 ==========
-A commercial license of SMBLibrary is available for a fee.  
-This is intended for companies who are unable to use the LGPL version.  
-Please contact me for additional details.  
+Cloudless.SMB is licensed under the GNU Lesser General Public License, version 3 or (at your option) any later version
+(LGPL-3.0-or-later). [License.txt](License.txt) holds the LGPL and the GNU General Public License it builds on.
 
-Contributions:
-==============
-If you choose to make a contribution to this project, you must agree to irrevocably assign to SMBLibrary and/or Tal Aloni all worldwide copyright and intellectual property rights in and to your contribution, effective upon submission.  
+- Copyright (C) 2005-2026 Tal Aloni <tal.aloni.il@gmail.com>, the original author of SMBLibrary.
+- Modifications Copyright (C) 2026 Cloudless Software.
 
-Contact:
-========
-If you have any question, feel free to contact me.  
-Tal Aloni <tal.aloni.il@gmail.com>
+The source code of every released build is in this repository, under the release's tag.
+
+Ship `Cloudless.SMB.dll` as its own file, together with License.txt, so that users can replace it with a modified
+version as the LGPL requires.

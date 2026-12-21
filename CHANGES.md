@@ -5,8 +5,15 @@ LGPL-3.0-or-later (License.txt). It starts from upstream master at commit 3c84fd
 immediate SMB2 change notify completion", #374). Cloudless Software maintains it separately from upstream. It has
 changed as follows:
 
-## 2026-12-21
+## 2.0.0 (not yet released), changes of 2026-12-21
 
+- Version 2.0.0, Cloudless Software's own numbering (major = breaking change, minor = new feature, patch = fix).
+  Releases are tagged `vX.Y.Z`.
+- License.txt now holds the GNU General Public License version 3 as well as the LGPL, since the LGPL builds on it.
+- Readme.md describes Cloudless.SMB as a modified version of SMBLibrary, with build and licence notes. Tal Aloni's
+  NuGet, commercial licence, contribution and contact sections were removed, since they apply to his project only.
+- Every source file with Tal Aloni's copyright header now also says "Modified by Cloudless Software in 2026 (see
+  CHANGES.md)". Project files name both copyright holders.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is
   now `Cloudless.SMB.Utilities`. Folders: `SMBLibrary` is now `Cloudless.SMB`, `SMBLibrary.Win32` is now
   `Cloudless.SMB.Win32`, `SMBLibrary.Tests` is now `Cloudless.SMB.Tests`, and the `Utilities` sources moved into
