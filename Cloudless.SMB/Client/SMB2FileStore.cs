@@ -83,22 +83,39 @@ public class SMB2FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
     {
-        data = null;
+        numberOfBytesRead = 0;
         ReadRequest request = new ReadRequest();
-        request.Header.CreditCharge = (ushort)Math.Ceiling((double)maxCount / BytesPerCredit);
+        request.Header.CreditCharge = (ushort)Math.Ceiling((double)buffer.Length / BytesPerCredit);
         request.FileId = (FileID)handle;
         request.Offset = (ulong)offset;
-        request.ReadLength = (uint)maxCount;
+        request.ReadLength = (uint)buffer.Length;
         
         TrySendCommand(request);
         SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
         if (response != null)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is ReadResponse)
+            if (response is ReadResponse readResponse)
             {
-                data = ((ReadResponse)response).Data;
+                // The response holds its data in a pooled buffer, which goes back to the pool once copied
+                try
+                {
+                    if (response.Header.Status == NTStatus.STATUS_SUCCESS)
+                    {
+                        if (readResponse.Data.Length > buffer.Length)
+                        {
+                            // The server sent more than was asked for
+                            return NTStatus.STATUS_INVALID_SMB;
+                        }
+                        readResponse.Data.Span.CopyTo(buffer.Span);
+                        numberOfBytesRead = readResponse.Data.Length;
+                    }
+                }
+                finally
+                {
+                    readResponse.ReturnPooledBuffer();
+                }
             }
             else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
             {
@@ -111,7 +128,7 @@ public class SMB2FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
     {
         numberOfBytesWritten = 0;
         WriteRequest request = new WriteRequest();

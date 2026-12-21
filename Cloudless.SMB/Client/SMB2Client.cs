@@ -33,6 +33,7 @@ public class SMB2Client : ISMBClient
     private SMBTransportType m_transport;
     private bool m_isConnected;
     private bool m_isLoggedIn;
+    private bool m_requireSigning;
     private Socket? m_clientSocket;
     private ConnectionState? m_connectionState;
     private int m_responseTimeoutInMilliseconds;
@@ -296,6 +297,12 @@ public class SMB2Client : ISMBClient
         if (!m_isConnected)
         {
             throw new InvalidOperationException("A connection must be successfully established before attempting login");
+        }
+
+        if (m_requireSigning)
+        {
+            // A guest session has no signing key, so the session setup below turns signing off again for one
+            m_signingRequired = true;
         }
 
         // NegotiateDialect set the security blob before the connection was marked as established
@@ -889,15 +896,17 @@ public class SMB2Client : ISMBClient
         {
             request.Header.Signature = new byte[16]; // Request could be reused
         }
-        byte[] requestBytes = request.GetBytes();
+        // The request is written into a pooled buffer, which goes back to the pool once it is sent
+        PooledSessionMessagePacket packet = new PooledSessionMessagePacket(request.Length);
+        request.WriteBytes(packet.MessageBuffer, 0);
         if (sign)
         {
             // The message is signed in place, so it is serialized only once
-            byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey!, m_dialect, requestBytes, 0, requestBytes.Length);
-            signature.CopyTo(requestBytes, SMB2Header.SignatureOffset);
+            byte[] signature = SMB2Cryptography.CalculateSignature(m_signingKey!, m_dialect, packet.MessageBuffer, 0, packet.MessageLength);
+            signature.CopyTo(packet.MessageBuffer, SMB2Header.SignatureOffset);
             request.Header.Signature = signature;
         }
-        TrySendCommand(ClientSocket, request, requestBytes, encryptData ? m_encryptionKey : null);
+        TrySendCommand(ClientSocket, request, packet, encryptData ? m_encryptionKey : null);
         // For NegotiateRequest it is possible that at this point the response was
         // already received and m_connectionSupportsMultiCredit is set to true.
         if (!m_connectionSupportsMultiCredit || request is NegotiateRequest)
@@ -960,6 +969,32 @@ public class SMB2Client : ISMBClient
         }
     }
 
+    /// <summary>
+    /// Signs every message of the session that Login sets up, even when the server does not require signing.
+    /// Without signing, anyone on the network path can change file contents in transit.
+    /// </summary>
+    /// <remarks>
+    /// Every SMB2 server supports signing and signs its replies to signed requests. A guest session has no signing key,
+    /// so it stays unsigned, as [MS-SMB2] 3.2.5.3.1 describes for a client that does not require signing.
+    /// Set it before Login.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">Set while logged in.</exception>
+    public bool RequireSigning
+    {
+        get
+        {
+            return m_requireSigning;
+        }
+        set
+        {
+            if (m_isLoggedIn)
+            {
+                throw new InvalidOperationException("RequireSigning must be set before Login");
+            }
+            m_requireSigning = value;
+        }
+    }
+
     public bool IsConnected
     {
         get
@@ -968,23 +1003,25 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    /// <param name="requestBytes">The request, serialized (and signed if it is signed)</param>
-    private void TrySendCommand(Socket socket, SMB2Command request, byte[] requestBytes, byte[]? encryptionKey)
+    /// <param name="packet">The request, serialized (and signed if it is signed)</param>
+    private void TrySendCommand(Socket socket, SMB2Command request, PooledSessionMessagePacket packet, byte[]? encryptionKey)
     {
-        SessionMessagePacket packet = new SessionMessagePacket();
+        ReadOnlySpan<byte> requestBytes = packet.MessageBuffer.AsSpan(0, packet.MessageLength);
         if (encryptionKey != null)
         {
-            packet.Trailer = SMB2Cryptography.TransformMessage(encryptionKey, requestBytes, request.Header.SessionID);
+            SessionMessagePacket encryptedPacket = new SessionMessagePacket();
+            encryptedPacket.Trailer = SMB2Cryptography.TransformMessage(encryptionKey, requestBytes.ToArray(), request.Header.SessionID);
+            packet.ReturnBuffer();
+            TrySendPacket(socket, encryptedPacket);
         }
         else
         {
-            packet.Trailer = requestBytes;
             if (m_preauthIntegrityHashValue != null && (request is NegotiateRequest || request is SessionSetupRequest))
             {
-                m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, ByteUtils.Concatenate(m_preauthIntegrityHashValue, packet.Trailer));
+                m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, [.. m_preauthIntegrityHashValue, .. requestBytes]);
             }
+            TrySendPacket(socket, packet);
         }
-        TrySendPacket(socket, packet);
     }
 
     private void TrySendPacket(Socket socket, SessionPacket packet)

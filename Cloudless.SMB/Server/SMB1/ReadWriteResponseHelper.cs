@@ -36,8 +36,8 @@ internal class ReadWriteResponseHelper
             }
         }
 
-        byte[]? data;
-        header.Status = share.FileStore.ReadFile(out data, openFile.Handle, request.ReadOffsetInBytes, request.CountOfBytesToRead);
+        byte[] data = new byte[request.CountOfBytesToRead];
+        header.Status = share.FileStore.ReadFile(out int numberOfBytesRead, openFile.Handle, request.ReadOffsetInBytes, data);
         if (header.Status != NTStatus.STATUS_SUCCESS)
         {
             state.LogToServer(Severity.Verbose, "Read from '{0}{1}' failed. NTStatus: {2}. (FID: {3})", share.Name, openFile.Path, header.Status, request.FID);
@@ -45,8 +45,8 @@ internal class ReadWriteResponseHelper
         }
 
         ReadResponse response = new ReadResponse();
-        response.Bytes = data!;
-        response.CountOfBytesReturned = (ushort)data!.Length;
+        response.Bytes = TrimToLength(data, numberOfBytesRead);
+        response.CountOfBytesReturned = (ushort)response.Bytes.Length;
         return response;
     }
 
@@ -75,8 +75,9 @@ internal class ReadWriteResponseHelper
         {
             maxCount = request.MaxCountLarge;
         }
-        byte[]? data;
-        header.Status = share.FileStore.ReadFile(out data, openFile.Handle, (long)request.Offset, (int)maxCount);
+        byte[] data = new byte[maxCount];
+        header.Status = share.FileStore.ReadFile(out int numberOfBytesRead, openFile.Handle, (long)request.Offset, data);
+        data = TrimToLength(data, numberOfBytesRead);
         if (header.Status == NTStatus.STATUS_END_OF_FILE)
         {
             // [MS-CIFS] Windows servers set the DataLength field to 0x0000 and return STATUS_SUCCESS.
@@ -96,8 +97,18 @@ internal class ReadWriteResponseHelper
             // If the client reads from a disk file, this field MUST be set to -1 (0xFFFF)
             response.Available = 0xFFFF;
         }
-        response.Data = data!;
+        response.Data = data;
         return response;
+    }
+
+    /// <exception cref="InvalidOperationException">The file store reported reading more than the buffer holds.</exception>
+    private static byte[] TrimToLength(byte[] data, int numberOfBytesRead)
+    {
+        if (numberOfBytesRead < 0 || numberOfBytesRead > data.Length)
+        {
+            throw new InvalidOperationException(String.Format("The file store reported reading {0} bytes into a {1} byte buffer", numberOfBytesRead, data.Length));
+        }
+        return numberOfBytesRead == data.Length ? data : data.AsSpan(0, numberOfBytesRead).ToArray();
     }
 
     internal static SMB1Command GetWriteResponse(SMB1Header header, WriteRequest request, ISMBShare share, SMB1ConnectionState state, SMB1Session session)

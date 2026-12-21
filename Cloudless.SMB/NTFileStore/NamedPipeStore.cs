@@ -67,23 +67,17 @@ public class NamedPipeStore : INTFileStore
         return null;
     }
 
-    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
     {
         Stream stream = ((FileHandle)handle).Stream;
-        data = new byte[maxCount];
-        int bytesRead = stream.Read(data, 0, maxCount);
-        if (bytesRead < maxCount)
-        {
-            // EOF, we must trim the response data array
-            data = ByteReader.ReadBytes(data, 0, bytesRead);
-        }
+        numberOfBytesRead = stream.Read(buffer.Span);
         return NTStatus.STATUS_SUCCESS;
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
     {
         Stream stream = ((FileHandle)handle).Stream;
-        stream.Write(data, 0, data.Length);
+        stream.Write(data.Span);
         numberOfBytesWritten = data.Length;
         return NTStatus.STATUS_SUCCESS;
     }
@@ -145,13 +139,15 @@ public class NamedPipeStore : INTFileStore
                 return writeStatus;
             }
             int messageLength = ((RPCPipeStream)((FileHandle)handle).Stream).MessageLength;
-            NTStatus readStatus = ReadFile(out output, handle, 0, maxOutputLength);
+            byte[] buffer = new byte[maxOutputLength];
+            NTStatus readStatus = ReadFile(out int numberOfBytesRead, handle, 0, buffer);
             if (readStatus != NTStatus.STATUS_SUCCESS)
             {
                 return readStatus;
             }
+            output = numberOfBytesRead == buffer.Length ? buffer : buffer.AsSpan(0, numberOfBytesRead).ToArray();
 
-            if (output!.Length < messageLength)
+            if (output.Length < messageLength)
             {
                 return NTStatus.STATUS_BUFFER_OVERFLOW;
             }

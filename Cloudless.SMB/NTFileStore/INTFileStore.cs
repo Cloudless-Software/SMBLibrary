@@ -25,9 +25,15 @@ public interface INTFileStore
 
     NTStatus CloseFile(object handle);
 
-    NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount);
+    /// <summary>
+    /// Reads into the start of the buffer.
+    /// </summary>
+    /// <param name="numberOfBytesRead">The number of bytes read. Fewer than the buffer holds at the end of the file.</param>
+    /// <param name="buffer">Receives the data. Its length is the most to read. It may be a pooled buffer, so it must not be kept after the call.</param>
+    NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer);
 
-    NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data);
+    /// <param name="data">The data to write. It may be a pooled buffer, so it must not be kept after the call: copy what is kept.</param>
+    NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data);
 
     NTStatus FlushFileBuffers(object handle);
 

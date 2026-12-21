@@ -42,8 +42,7 @@ public class SMB2DfsFileStoreTests
         Assert.AreEqual("file.txt", targetStore.LastCreateFilePath);
 
         // The returned handle must route subsequent operations to the target it was opened against.
-        byte[] data;
-        dfsFileStore.ReadFile(out data, handle, 0, 3);
+        dfsFileStore.ReadFile(out int numberOfBytesRead, handle, 0, new byte[3]);
         Assert.AreEqual(1, targetStore.ReadFileCount);
         Assert.AreEqual(0, rootStore.ReadFileCount);
     }
@@ -67,8 +66,7 @@ public class SMB2DfsFileStoreTests
         // DFS name normalization and must be a full path rather than a share-relative one.
         Assert.AreEqual(@"SERVER1\DfsRoot\folder\file.txt", rootStore.LastCreateFilePath);
 
-        byte[] data;
-        dfsFileStore.ReadFile(out data, handle, 0, 3);
+        dfsFileStore.ReadFile(out int numberOfBytesRead, handle, 0, new byte[3]);
         Assert.AreEqual(1, rootStore.ReadFileCount);
     }
 
@@ -378,10 +376,10 @@ public class SMB2DfsFileStoreTests
             return (ReferralResponseBytes != null) ? NTStatus.STATUS_SUCCESS : NTStatus.STATUS_NOT_SUPPORTED;
         }
 
-        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
         {
             ReadFileCount++;
-            data = new byte[maxCount];
+            numberOfBytesRead = buffer.Length;
             return NTStatus.STATUS_SUCCESS;
         }
 
@@ -390,7 +388,7 @@ public class SMB2DfsFileStoreTests
         public uint MaxReadSize { get { return 65536; } }
         public uint MaxWriteSize { get { return 65536; } }
 
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data) { throw new NotImplementedException(); }
+        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data) { throw new NotImplementedException(); }
         public NTStatus FlushFileBuffers(object handle) { throw new NotImplementedException(); }
         public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) { throw new NotImplementedException(); }
         public NTStatus UnlockFile(object handle, long byteOffset, long length) { throw new NotImplementedException(); }

@@ -185,7 +185,30 @@ changed as follows:
   whole blocks with a subkey. HMAC-SHA256 signing uses `HMACSHA256.HashData`.
 - New tests: `AesCmacTests` (10: RFC 4493 vectors, long messages, the message is not changed) and
   `FileTransferTests` (5: 3 MB written and read back, signed and unsigned, in 1 MB and 1000-byte pieces; a write
-  request that claims more data than its packet holds).- New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
+  request that claims more data than its packet holds).
+- File data is no longer copied into new arrays. On the same measurement, the bytes allocated for each byte of file
+  data went from 2 to 0.05 on write and from 3 to 0.05 on read, signed or not; in 1 MB pieces nothing is allocated
+  per piece, so 1 MB reads and writes no longer go to the large object heap.
+  - `INTFileStore.ReadFile` reads into a buffer the caller gives: `ReadFile(out int numberOfBytesRead, object handle,
+    long offset, Memory<byte> buffer)`. It returned a new array.
+  - `INTFileStore.WriteFile` takes `ReadOnlyMemory<byte>` (a `byte[]` still converts). A file store must not keep the
+    buffer of either call after it returns, because it may be pooled.
+  - SMB2 `WriteRequest.Data` and `ReadResponse.Data` are `ReadOnlyMemory<byte>`. Read from a message, they are held in
+    pooled buffers, which the server and `SMB2Client` give back once they are done with them.
+  - The server and `SMB2Client` write outgoing messages into pooled buffers (`PooledSessionMessagePacket`), cleared
+    first so that reserved fields and padding are zero.
+  - The pool (`BufferPool`) keeps returned buffers for every thread. `ArrayPool<byte>.Shared` keeps them per thread
+    first, and the thread that processes a tree's requests ends when it has none, so its buffers were lost.
+- The server fails an SMB2 READ longer than the negotiated maximum read size, and a WRITE longer than the maximum
+  write size, with STATUS_INVALID_PARAMETER ([MS-SMB2] 3.3.5.12, 3.3.5.13). Before, it asked the file store for
+  whatever length the client sent, up to 4 GB.
+- `SMB1FileStore.ReadFile` and `SMB2FileStore.ReadFile` return STATUS_INVALID_SMB when the server sends more data than
+  was asked for.
+- `SMB2Client.RequireSigning`: signs every message of a logged-in session even when the server does not require
+  signing. A guest session stays unsigned. It replaces setting the private field `m_signingRequired`.
+- New tests: `RequireSigningTests` (4), `FileTransferTests.ReadLongerThanNegotiated_FailsWithInvalidParameter` and
+  `SMB2ClientResponseTests.When_ServerSendsMoreDataThanAskedFor_ReadFileFails`.
+- New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.

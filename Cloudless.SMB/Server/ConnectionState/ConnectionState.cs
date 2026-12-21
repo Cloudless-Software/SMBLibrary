@@ -28,6 +28,10 @@ internal class ConnectionState
     private LogDelegate LogToServerHandler;
     public SMBDialect Dialect;
     public GSSContext? AuthenticationContext;
+    /// <summary>The largest SMB2 READ the client may ask for, as negotiated</summary>
+    public uint MaxReadSize;
+    /// <summary>The largest SMB2 WRITE the client may send, as negotiated</summary>
+    public uint MaxWriteSize;
 
     public ConnectionState(Socket clientSocket, IPEndPoint clientEndPoint, LogDelegate logToServerHandler)
     {
@@ -53,6 +57,8 @@ internal class ConnectionState
         m_lastSendDTRef = state.LastSendDTRef;
         LogToServerHandler = state.LogToServerHandler;
         Dialect = state.Dialect;
+        MaxReadSize = state.MaxReadSize;
+        MaxWriteSize = state.MaxWriteSize;
     }
 
     /// <summary>

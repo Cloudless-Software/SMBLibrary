@@ -142,6 +142,13 @@ public abstract class SMB2Command
     /// </param>
     public static byte[] GetCommandChainBytes(List<SMB2Command> commands, byte[]? signingKey, SMB2Dialect dialect)
     {
+        byte[] buffer = new byte[GetCommandChainLength(commands)];
+        WriteCommandChain(commands, buffer, signingKey, dialect);
+        return buffer;
+    }
+
+    internal static int GetCommandChainLength(List<SMB2Command> commands)
+    {
         int totalLength = 0;
         for (int index = 0; index < commands.Count; index++)
         {
@@ -157,7 +164,14 @@ public abstract class SMB2Command
                 totalLength += length;
             }
         }
-        byte[] buffer = new byte[totalLength];
+        return totalLength;
+    }
+
+    /// <param name="buffer">
+    /// Must be zero over the length of the chain: fields that are reserved or padding are not written.
+    /// </param>
+    internal static void WriteCommandChain(List<SMB2Command> commands, byte[] buffer, byte[]? signingKey, SMB2Dialect dialect)
+    {
         int offset = 0;
         for (int index = 0; index < commands.Count; index++)
         {
@@ -182,7 +196,6 @@ public abstract class SMB2Command
             }
             offset += paddedLength;
         }
-        return buffer;
     }
 
     public static SMB2Command ReadResponse(ReadOnlySpan<byte> buffer, int offset)

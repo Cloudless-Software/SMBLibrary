@@ -305,13 +305,13 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.CloseFile(dfsHandle.Handle);
     }
 
-    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.ReadFile(out data, dfsHandle.Handle, offset, maxCount);
+        return dfsHandle.FileStore.ReadFile(out numberOfBytesRead, dfsHandle.Handle, offset, buffer);
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.WriteFile(out numberOfBytesWritten, dfsHandle.Handle, offset, data);

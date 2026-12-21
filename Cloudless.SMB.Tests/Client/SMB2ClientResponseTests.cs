@@ -41,6 +41,68 @@ public class SMB2ClientResponseTests
     }
 
     [TestMethod]
+    public void When_ServerSendsMoreDataThanAskedFor_ReadFileFails()
+    {
+        using ScriptedSMB2Server server = new ScriptedSMB2Server(request =>
+        {
+            if (request is ReadRequest)
+            {
+                ReadResponse response = new ReadResponse();
+                response.Data = new byte[10];
+                return response;
+            }
+            return AnswerLoginAndTreeConnect(request);
+        });
+        ISMBFileStore share = LoginAndTreeConnect(server, out SMB2Client client);
+
+        byte[] buffer = new byte[5];
+        NTStatus status = share.ReadFile(out int numberOfBytesRead, new FileID(), 0, buffer);
+
+        // The reply cannot fit in the buffer that was asked for
+        Assert.AreEqual(NTStatus.STATUS_INVALID_SMB, status);
+        Assert.AreEqual(0, numberOfBytesRead);
+        client.Disconnect();
+    }
+
+    private static int s_sessionSetupCount;
+
+    private static SMB2Command AnswerLoginAndTreeConnect(SMB2Command request)
+    {
+        switch (request)
+        {
+            case NegotiateRequest:
+                s_sessionSetupCount = 0;
+                return CreateNegotiateResponse(SMB2Dialect.SMB210);
+            case SessionSetupRequest:
+                s_sessionSetupCount++;
+                SessionSetupResponse sessionSetupResponse = new SessionSetupResponse();
+                sessionSetupResponse.Header.SessionID = 1;
+                if (s_sessionSetupCount == 1)
+                {
+                    sessionSetupResponse.Header.Status = NTStatus.STATUS_MORE_PROCESSING_REQUIRED;
+                    sessionSetupResponse.SecurityBuffer = CreateChallengeMessage();
+                }
+                return sessionSetupResponse;
+            case TreeConnectRequest:
+                TreeConnectResponse treeConnectResponse = new TreeConnectResponse();
+                treeConnectResponse.Header.TreeID = 1;
+                return treeConnectResponse;
+            default:
+                return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
+        }
+    }
+
+    private static ISMBFileStore LoginAndTreeConnect(ScriptedSMB2Server server, out SMB2Client client)
+    {
+        client = new SMB2Client(2000, false, false);
+        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        ISMBFileStore share = client.TreeConnect("Share", out NTStatus status);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        return share;
+    }
+
+    [TestMethod]
     public void When_ServerAnswersCreateWithSuccessButNoCreateResponse_CreateFileFails()
     {
         int sessionSetupCount = 0;

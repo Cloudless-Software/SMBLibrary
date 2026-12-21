@@ -117,9 +117,9 @@ public class ParallelTreeRequestsTests
 
         public NTStatus CloseFile(object handle) { return NTStatus.STATUS_SUCCESS; }
 
-        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount) { data = null; return NTStatus.STATUS_NOT_SUPPORTED; }
+        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer) { numberOfBytesRead = 0; return NTStatus.STATUS_NOT_SUPPORTED; }
 
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data) { numberOfBytesWritten = 0; return NTStatus.STATUS_NOT_SUPPORTED; }
+        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data) { numberOfBytesWritten = 0; return NTStatus.STATUS_NOT_SUPPORTED; }
 
         public NTStatus FlushFileBuffers(object handle) { return NTStatus.STATUS_SUCCESS; }
 

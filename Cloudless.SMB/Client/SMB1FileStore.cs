@@ -69,21 +69,27 @@ public class SMB1FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus ReadFile(out byte[]? data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
     {
-        data = null;
+        numberOfBytesRead = 0;
         ReadAndXRequest request = new ReadAndXRequest();
         request.FID = (ushort)handle;
         request.Offset = (ulong)offset;
-        request.MaxCountLarge = (uint)maxCount;
+        request.MaxCountLarge = (uint)buffer.Length;
 
         TrySendMessage(request);
         SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_READ_ANDX, out bool connectionTerminated);
         if (reply != null)
         {
-            if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is ReadAndXResponse)
+            if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is ReadAndXResponse readResponse)
             {
-                data = ((ReadAndXResponse)reply.Commands[0]).Data;
+                if (readResponse.Data.Length > buffer.Length)
+                {
+                    // The server sent more than was asked for
+                    return NTStatus.STATUS_INVALID_SMB;
+                }
+                readResponse.Data.CopyTo(buffer);
+                numberOfBytesRead = readResponse.Data.Length;
             }
             else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
             {
@@ -95,13 +101,13 @@ public class SMB1FileStore : ISMBFileStore
         return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
     {
         numberOfBytesWritten = 0;
         WriteAndXRequest request = new WriteAndXRequest();
         request.FID = (ushort)handle;
         request.Offset = (ulong)offset;
-        request.Data = data;
+        request.Data = data.ToArray();
 
         TrySendMessage(request);
         SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_WRITE_ANDX, out bool connectionTerminated);

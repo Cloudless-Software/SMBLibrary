@@ -53,7 +53,15 @@ public abstract class SessionPacket
     /// </summary>
     protected void WriteHeader(Span<byte> buffer)
     {
-        TrailerLength = this.Trailer.Length;
+        WriteHeader(buffer, this.Trailer.Length);
+    }
+
+    /// <summary>
+    /// Writes the 4-byte header for a trailer of the given length.
+    /// </summary>
+    protected void WriteHeader(Span<byte> buffer, int trailerLength)
+    {
+        TrailerLength = trailerLength;
 
         byte flags = Convert.ToByte(TrailerLength >> 16);
 

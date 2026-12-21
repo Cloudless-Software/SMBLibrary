@@ -17,6 +17,25 @@ public partial class SMBServer
 {
     private void ProcessSMB2RequestChain(List<SMB2Command> requestChain, ref ConnectionState state)
     {
+        try
+        {
+            ProcessSMB2RequestChainCommands(requestChain, ref state);
+        }
+        finally
+        {
+            // Write requests hold their data in pooled buffers, which the file store must not keep
+            foreach (SMB2Command request in requestChain)
+            {
+                if (request is WriteRequest writeRequest)
+                {
+                    writeRequest.ReturnPooledBuffer();
+                }
+            }
+        }
+    }
+
+    private void ProcessSMB2RequestChainCommands(List<SMB2Command> requestChain, ref ConnectionState state)
+    {
         List<SMB2Command> responseChain = new List<SMB2Command>();
         FileID? fileID = null;
         NTStatus? fileIDStatus = null;
@@ -251,9 +270,29 @@ public partial class SMBServer
             }
         }
 
-        SessionMessagePacket packet = new SessionMessagePacket();
         SMB2Dialect smb2Dialect = (signingKey != null) ? ToSMB2Dialect(state.Dialect) : SMB2Dialect.SMB2xx;
-        packet.Trailer = SMB2Command.GetCommandChainBytes(responseChain, signingKey, smb2Dialect);
+        // The chain is written into a pooled buffer, which the sender thread gives back once the packet is sent
+        PooledSessionMessagePacket packet = new PooledSessionMessagePacket(SMB2Command.GetCommandChainLength(responseChain));
+        try
+        {
+            SMB2Command.WriteCommandChain(responseChain, packet.MessageBuffer, signingKey, smb2Dialect);
+        }
+        catch
+        {
+            packet.ReturnBuffer();
+            throw;
+        }
+        finally
+        {
+            // Read responses hold their data in pooled buffers, which are copied into the packet
+            foreach (SMB2Command response in responseChain)
+            {
+                if (response is ReadResponse readResponse)
+                {
+                    readResponse.ReturnPooledBuffer();
+                }
+            }
+        }
         state.SendQueue.Enqueue(packet);
         state.LogToServer(Severity.Verbose, "SMB2 response chain queued: Response count: {0}, First response: {1}, Packet length: {2}", responseChain.Count, responseChain[0].CommandName.ToString(), packet.Length);
     }

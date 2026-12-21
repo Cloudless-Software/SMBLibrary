@@ -28,8 +28,9 @@ public class WriteRequest : SMB2Command
     private ushort WriteChannelInfoOffset;
     private ushort WriteChannelInfoLength;
     public WriteFlags Flags;
-    public byte[] Data = new byte[0];
+    public ReadOnlyMemory<byte> Data = ReadOnlyMemory<byte>.Empty;
     public byte[] WriteChannelInfo = new byte[0];
+    private byte[]? m_pooledBuffer;
 
     public WriteRequest() : base(SMB2CommandName.Write)
     {
@@ -48,8 +49,25 @@ public class WriteRequest : SMB2Command
         WriteChannelInfoOffset = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 40);
         WriteChannelInfoLength = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 42);
         Flags = (WriteFlags)LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 44);
-        Data = ByteReader.ReadBytes(buffer, offset + DataOffset, (int)DataLength);
+        // The data is copied into a pooled buffer, which ReturnPooledBuffer gives back once the request has been processed
+        ReadOnlySpan<byte> data = buffer.Slice(offset + DataOffset, (int)DataLength);
+        m_pooledBuffer = BufferPool.Shared.Rent(data.Length);
+        data.CopyTo(m_pooledBuffer);
+        Data = m_pooledBuffer.AsMemory(0, data.Length);
         WriteChannelInfo = ByteReader.ReadBytes(buffer, offset + WriteChannelInfoOffset, WriteChannelInfoLength);
+    }
+
+    /// <summary>
+    /// Gives the pooled buffer that holds the data back to the pool. Data is empty afterwards.
+    /// </summary>
+    internal void ReturnPooledBuffer()
+    {
+        Data = ReadOnlyMemory<byte>.Empty;
+        if (m_pooledBuffer != null)
+        {
+            BufferPool.Shared.Return(m_pooledBuffer);
+            m_pooledBuffer = null;
+        }
     }
 
     public override void WriteCommandBytes(byte[] buffer, int offset)
@@ -84,7 +102,7 @@ public class WriteRequest : SMB2Command
         }
         if (Data.Length > 0)
         {
-            ByteWriter.WriteBytes(buffer, offset + FixedSize + WriteChannelInfo.Length, Data);
+            Data.Span.CopyTo(buffer.AsSpan(offset + FixedSize + WriteChannelInfo.Length));
         }
     }
 

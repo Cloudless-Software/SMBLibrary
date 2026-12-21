@@ -32,15 +32,30 @@ internal class ReadWriteResponseHelper
             }
         }
 
-        byte[]? data;
-        NTStatus readStatus = share.FileStore.ReadFile(out data, openFile.Handle, (long)request.Offset, (int)request.ReadLength);
+        // [MS-SMB2] 3.3.5.12 If Length is greater than Connection.MaxReadSize, the server MUST fail the request with STATUS_INVALID_PARAMETER.
+        if (request.ReadLength > state.MaxReadSize)
+        {
+            state.LogToServer(Severity.Verbose, "Read from '{0}{1}' failed. {2} bytes is more than the negotiated maximum. (FileId: {3})", share.Name, openFile.Path, request.ReadLength, request.FileId.Volatile);
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
+        }
+
+        // The file store reads into a pooled buffer, which goes back to the pool once the response is serialized
+        int readLength = (int)request.ReadLength;
+        byte[] buffer = BufferPool.Shared.Rent(readLength);
+        NTStatus readStatus = share.FileStore.ReadFile(out int numberOfBytesRead, openFile.Handle, (long)request.Offset, buffer.AsMemory(0, readLength));
         if (readStatus != NTStatus.STATUS_SUCCESS)
         {
+            BufferPool.Shared.Return(buffer);
             state.LogToServer(Severity.Verbose, "Read from '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, readStatus, request.FileId.Volatile);
             return new ErrorResponse(request.CommandName, readStatus);
         }
+        if (numberOfBytesRead < 0 || numberOfBytesRead > readLength)
+        {
+            BufferPool.Shared.Return(buffer);
+            throw new InvalidOperationException(String.Format("The file store reported reading {0} bytes into a {1} byte buffer", numberOfBytesRead, readLength));
+        }
         ReadResponse response = new ReadResponse();
-        response.Data = data!;
+        response.SetPooledData(buffer, numberOfBytesRead);
         return response;
     }
 
@@ -60,6 +75,13 @@ internal class ReadWriteResponseHelper
                 state.LogToServer(Severity.Verbose, "Write to '{0}{1}' failed. User '{2}' was denied access.", share.Name, openFile.Path, session.UserName);
                 return new ErrorResponse(request.CommandName, NTStatus.STATUS_ACCESS_DENIED);
             }
+        }
+
+        // [MS-SMB2] 3.3.5.13 If Length is greater than Connection.MaxWriteSize, the server MUST fail the request with STATUS_INVALID_PARAMETER.
+        if (request.Data.Length > state.MaxWriteSize)
+        {
+            state.LogToServer(Severity.Verbose, "Write to '{0}{1}' failed. {2} bytes is more than the negotiated maximum. (FileId: {3})", share.Name, openFile.Path, request.Data.Length, request.FileId.Volatile);
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
         }
 
         int numberOfBytesWritten;

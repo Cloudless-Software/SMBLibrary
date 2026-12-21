@@ -66,12 +66,13 @@ public class ServerServiceHelper
         byte[] responseData = responsePDU.Data;
         while ((responsePDU.Flags & PacketFlags.LastFragment) == 0)
         {
-            status = namedPipeShare.ReadFile(out output, pipeHandle!, 0, maxOutputLength);
+            byte[] buffer = new byte[maxOutputLength];
+            status = namedPipeShare.ReadFile(out int numberOfBytesRead, pipeHandle!, 0, buffer);
             if (status != NTStatus.STATUS_SUCCESS)
             {
                 return null;
             }
-            responsePDU = RPCPDU.GetPDU(output!, 0) as ResponsePDU;
+            responsePDU = RPCPDU.GetPDU(buffer.AsSpan(0, numberOfBytesRead).ToArray(), 0) as ResponsePDU;
             if (responsePDU == null)
             {
                 status = NTStatus.STATUS_NOT_SUPPORTED;

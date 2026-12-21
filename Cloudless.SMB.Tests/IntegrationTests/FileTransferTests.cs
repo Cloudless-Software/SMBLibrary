@@ -6,7 +6,6 @@
  */
 using System.Net;
 using System.Net.Sockets;
-using System.Reflection;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Client;
@@ -62,12 +61,8 @@ public class FileTransferTests
     public void WriteAndRead_ReturnsTheSameData(bool signed, bool smallPieces)
     {
         SMB2Client client = new SMB2Client();
+        client.RequireSigning = signed;
         Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
-        if (signed)
-        {
-            // As MtAnything does: SMB2Client signs only when the server requires it
-            typeof(SMB2Client).GetField("m_signingRequired", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(client, true);
-        }
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
         ISMBFileStore share = client.TreeConnect("Memory", out NTStatus status);
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
@@ -90,12 +85,36 @@ public class FileTransferTests
         byte[] actual = new byte[FileSize];
         for (int offset = 0; offset < FileSize; offset += readSize)
         {
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.ReadFile(out byte[] data, handle, offset, Math.Min(readSize, FileSize - offset)));
-            data.CopyTo(actual, offset);
+            int length = Math.Min(readSize, FileSize - offset);
+            Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.ReadFile(out int numberOfBytesRead, handle, offset, actual.AsMemory(offset, length)));
+            Assert.AreEqual(length, numberOfBytesRead);
         }
         CollectionAssert.AreEqual(expected, actual);
 
         share.CloseFile(handle);
+        client.Disconnect();
+    }
+
+    [TestMethod]
+    public void ReadLongerThanNegotiated_FailsWithInvalidParameter()
+    {
+        SMB2Client client = new SMB2Client();
+        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        SMB2FileStore share = (SMB2FileStore)client.TreeConnect("Memory", out NTStatus status);
+        status = share.CreateFile(out object handle, out FileStatus fileStatus, "File.bin", AccessMask.GENERIC_READ, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN_IF, 0, null);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+
+        ReadRequest request = new ReadRequest();
+        request.Header.TreeID = share.TreeID;
+        request.FileId = (FileID)handle;
+        request.ReadLength = client.MaxReadSize + 1;
+        client.TrySendCommand(request);
+        SMB2Command response = client.WaitForCommand(request.MessageID);
+
+        // [MS-SMB2] 3.3.5.12. Before the fix, the server asked the file store for whatever length the client sent.
+        Assert.IsNotNull(response);
+        Assert.AreEqual(NTStatus.STATUS_INVALID_PARAMETER, response.Header.Status);
         client.Disconnect();
     }
 
@@ -153,15 +172,16 @@ public class FileTransferTests
 
         public NTStatus CloseFile(object handle) => NTStatus.STATUS_SUCCESS;
 
-        public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
         {
-            data = Data.AsSpan((int)offset, Math.Min(maxCount, Data.Length - (int)offset)).ToArray();
+            numberOfBytesRead = Math.Min(buffer.Length, Data.Length - (int)offset);
+            Data.AsSpan((int)offset, numberOfBytesRead).CopyTo(buffer.Span);
             return NTStatus.STATUS_SUCCESS;
         }
 
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
         {
-            data.CopyTo(Data, (int)offset);
+            data.Span.CopyTo(Data.AsSpan((int)offset));
             numberOfBytesWritten = data.Length;
             return NTStatus.STATUS_SUCCESS;
         }

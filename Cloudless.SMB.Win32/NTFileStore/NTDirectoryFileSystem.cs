@@ -73,10 +73,10 @@ public class NTDirectoryFileSystem : INTFileStore
     private static extern NTStatus NtClose(IntPtr handle);
 
     [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
-    private static extern NTStatus NtReadFile(IntPtr handle, IntPtr evt, IntPtr apcRoutine, IntPtr apcContext, out IO_STATUS_BLOCK ioStatusBlock, byte[] buffer, uint length, ref long byteOffset, IntPtr key);
+    private static extern NTStatus NtReadFile(IntPtr handle, IntPtr evt, IntPtr apcRoutine, IntPtr apcContext, out IO_STATUS_BLOCK ioStatusBlock, ref byte buffer, uint length, ref long byteOffset, IntPtr key);
 
     [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
-    private static extern NTStatus NtWriteFile(IntPtr handle, IntPtr evt, IntPtr apcRoutine, IntPtr apcContext, out IO_STATUS_BLOCK ioStatusBlock, byte[] buffer, uint length, ref long byteOffset, IntPtr key);
+    private static extern NTStatus NtWriteFile(IntPtr handle, IntPtr evt, IntPtr apcRoutine, IntPtr apcContext, out IO_STATUS_BLOCK ioStatusBlock, in byte buffer, uint length, ref long byteOffset, IntPtr key);
 
     [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
     private static extern NTStatus NtFlushBuffersFile(IntPtr handle, out IO_STATUS_BLOCK ioStatusBlock);
@@ -208,26 +208,21 @@ public class NTDirectoryFileSystem : INTFileStore
         return NtClose((IntPtr)handle);
     }
 
-    public NTStatus ReadFile(out byte[] data, object handle, long offset, int maxCount)
+    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
     {
         IO_STATUS_BLOCK ioStatusBlock;
-        data = new byte[maxCount];
-        NTStatus status = NtReadFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, data, (uint)maxCount, ref offset, IntPtr.Zero);
-        if (status == NTStatus.STATUS_SUCCESS)
-        {
-            int bytesRead = (int)ioStatusBlock.Information;
-            if (bytesRead < maxCount)
-            {
-                data = ByteReader.ReadBytes(data, 0, bytesRead);
-            }
-        }
+        Span<byte> span = buffer.Span;
+        // The buffer is pinned for the call, and NtReadFile reads into it directly
+        NTStatus status = NtReadFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, ref MemoryMarshal.GetReference(span), (uint)span.Length, ref offset, IntPtr.Zero);
+        numberOfBytesRead = (status == NTStatus.STATUS_SUCCESS) ? (int)ioStatusBlock.Information : 0;
         return status;
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, byte[] data)
+    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
     {
         IO_STATUS_BLOCK ioStatusBlock;
-        NTStatus status = NtWriteFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, data, (uint)data.Length, ref offset, IntPtr.Zero);
+        ReadOnlySpan<byte> span = data.Span;
+        NTStatus status = NtWriteFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, in MemoryMarshal.GetReference(span), (uint)span.Length, ref offset, IntPtr.Zero);
         if (status == NTStatus.STATUS_SUCCESS)
         {
             numberOfBytesWritten = (int)ioStatusBlock.Information;

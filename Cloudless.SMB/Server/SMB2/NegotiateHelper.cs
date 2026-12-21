@@ -54,6 +54,8 @@ internal class NegotiateHelper
             response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
             response.MaxReadSize = ServerMaxReadSizeLargeMTU;
             response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
+            state.MaxReadSize = ServerMaxReadSizeLargeMTU;
+            state.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
             // [MS-SMB2] 3.3.5.2 Receiving Any Message - If the length of the message exceeds Connection.MaxTransactSize + 256, the server MUST disconnect the connection.
             int maxPacketSize = SessionPacket.HeaderLength + (int)ServerMaxTransactSizeLargeMTU + 256;
             if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
@@ -66,6 +68,8 @@ internal class NegotiateHelper
             response.MaxTransactSize = ServerMaxTransactSize;
             response.MaxReadSize = ServerMaxReadSize;
             response.MaxWriteSize = ServerMaxWriteSize;
+            state.MaxReadSize = ServerMaxReadSize;
+            state.MaxWriteSize = ServerMaxWriteSize;
         }
         response.SystemTime = DateTime.Now;
         response.ServerStartTime = serverStartTime;
@@ -104,6 +108,8 @@ internal class NegotiateHelper
             response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
             response.MaxReadSize = ServerMaxReadSizeLargeMTU;
             response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
+            state.MaxReadSize = ServerMaxReadSizeLargeMTU;
+            state.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
             // [MS-SMB2] 3.3.5.2 Receiving Any Message - If the length of the message exceeds Connection.MaxTransactSize + 256, the server MUST disconnect the connection.
             int maxPacketSize = SessionPacket.HeaderLength + (int)ServerMaxTransactSizeLargeMTU + 256;
             if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
@@ -116,6 +122,8 @@ internal class NegotiateHelper
             response.MaxTransactSize = ServerMaxTransactSize;
             response.MaxReadSize = ServerMaxReadSize;
             response.MaxWriteSize = ServerMaxWriteSize;
+            state.MaxReadSize = ServerMaxReadSize;
+            state.MaxWriteSize = ServerMaxWriteSize;
         }
         response.SystemTime = DateTime.Now;
         response.ServerStartTime = serverStartTime;

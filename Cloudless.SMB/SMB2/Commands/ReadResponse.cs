@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Buffers;
 using Cloudless.SMB.Utilities;
 
 namespace Cloudless.SMB.SMB2;
@@ -24,7 +25,8 @@ public class ReadResponse : SMB2Command
     private uint DataLength;
     public uint DataRemaining;
     public uint Reserved2;
-    public byte[] Data = new byte[0];
+    public ReadOnlyMemory<byte> Data = ReadOnlyMemory<byte>.Empty;
+    private byte[]? m_pooledBuffer;
 
     public ReadResponse() : base(SMB2CommandName.Read)
     {
@@ -42,7 +44,33 @@ public class ReadResponse : SMB2Command
         Reserved2 = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 12);
         if (DataLength > 0)
         {
-            Data = ByteReader.ReadBytes(buffer, offset + DataOffset, (int)DataLength);
+            // The data is copied into a pooled buffer, which ReturnPooledBuffer gives back once it has been read
+            ReadOnlySpan<byte> data = buffer.Slice(offset + DataOffset, (int)DataLength);
+            m_pooledBuffer = BufferPool.Shared.Rent(data.Length);
+            data.CopyTo(m_pooledBuffer);
+            Data = m_pooledBuffer.AsMemory(0, data.Length);
+        }
+    }
+
+    /// <summary>
+    /// Takes ownership of a buffer rented from ArrayPool&lt;byte&gt;.Shared that holds the data.
+    /// </summary>
+    internal void SetPooledData(byte[] pooledBuffer, int length)
+    {
+        m_pooledBuffer = pooledBuffer;
+        Data = pooledBuffer.AsMemory(0, length);
+    }
+
+    /// <summary>
+    /// Gives the pooled buffer that holds the data back to the pool. Data is empty afterwards.
+    /// </summary>
+    internal void ReturnPooledBuffer()
+    {
+        Data = ReadOnlyMemory<byte>.Empty;
+        if (m_pooledBuffer != null)
+        {
+            BufferPool.Shared.Return(m_pooledBuffer);
+            m_pooledBuffer = null;
         }
     }
 
@@ -60,10 +88,7 @@ public class ReadResponse : SMB2Command
         LittleEndianWriter.WriteUInt32(buffer, offset + 4, DataLength);
         LittleEndianWriter.WriteUInt32(buffer, offset + 8, DataRemaining);
         LittleEndianWriter.WriteUInt32(buffer, offset + 12, Reserved2);
-        if (Data.Length > 0)
-        {
-            ByteWriter.WriteBytes(buffer, offset + FixedSize, Data);
-        }
+        Data.Span.CopyTo(buffer.AsSpan(offset + FixedSize));
     }
 
     public override int CommandLength
