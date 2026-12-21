@@ -39,15 +39,19 @@ internal class ConnectionManager
         }
     }
 
+    /// <summary>
+    /// Closes the connection and its sessions. The receive buffer is left to the connection's receive loop, which
+    /// disposes it once its receive has ended. Releasing a connection again does nothing.
+    /// </summary>
     public void ReleaseConnection(ConnectionState connection)
     {
-        connection.SendQueue.Abort();
+        if (!connection.TryMarkReleased())
+        {
+            return;
+        }
+        connection.SendQueue.Close();
         SocketUtils.ReleaseSocket(connection.ClientSocket);
         connection.CloseSessions();
-        lock (connection.ReceiveBuffer)
-        {
-            connection.ReceiveBuffer.Dispose();
-        }
         RemoveConnection(connection);
         TrackSessionsClosing(connection.SessionsClosed);
     }

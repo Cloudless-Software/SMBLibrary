@@ -336,6 +336,21 @@ changed as follows:
     shares, `StopAsync` waits for open files to close), `DirectoryListingTests.CancelWhileTheStoreReads_EndsTheListing`,
     `FileTransferTests` (2: lock and unlock reach the store, a failed flush returns the server's status) and
     `SMB2ClientResponseTests.When_CreateIsCancelledAndTheServerOpensTheFileAnyway_ClientClosesTheHandle`.
+- The server's sockets are asynchronous. It accepts, receives and sends with `AcceptAsync`, `ReceiveAsync` and
+  `SendAsync`, so a connection no longer holds a thread of its own: before, every connection had a sender thread
+  that waited for as long as the connection was open (100 idle connections took 104 more threads, now 3 or 4). The
+  keep-alive check runs on a timer instead of a thread.
+  - Each connection's packets go out in order through a send queue (`PacketSendQueue`, replacing `BlockingQueue`,
+    which is removed from `Cloudless.SMB.Utilities`). Packets still queued when the connection ends give their
+    pooled buffers back.
+  - The receive buffer is given back only by the connection's receive loop, once its receive has ended. Before,
+    releasing the connection gave it back from whichever thread released it, while a receive could still be
+    writing into it.
+  - Releasing a connection twice does nothing. A failed send closes the socket, and the receive loop releases the
+    connection, so a connection that had not yet negotiated is released too (the sender looked it up in the
+    connection list, where it was not yet).
+  - New tests: `ServerConnectionTests` (2: 100 idle connections do not each hold a thread, which fails on the old
+    code; stopping the server closes its clients).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

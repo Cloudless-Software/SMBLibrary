@@ -19,7 +19,7 @@ public partial class SMBServer
 {
     public static readonly int NetBiosOverTCPPort = 139;
     public static readonly int DirectTCPPort = 445;
-    private static readonly int InactivityMonitoringInterval = 30000; // Check every 30 seconds
+    private static readonly TimeSpan InactivityMonitoringInterval = TimeSpan.FromSeconds(30);
 
     private SMBShareCollection m_shares; // e.g. Shared folders
     private GSSProvider m_securityProvider;
@@ -27,7 +27,6 @@ public partial class SMBServer
     private Guid m_serverGuid;
 
     private ConnectionManager m_connectionManager;
-    private Thread? m_sendSMBKeepAliveThread;
     private CancellationTokenSource? m_sendSMBKeepAliveCancellationTokenSource;
 
     private IPAddress? m_serverAddress;
@@ -81,25 +80,12 @@ public partial class SMBServer
             m_listenerSocket = new Socket(m_serverAddress.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
             m_listenerSocket.Bind(new IPEndPoint(m_serverAddress, port));
             m_listenerSocket.Listen((int)SocketOptionName.MaxConnections);
-            m_listenerSocket.BeginAccept(ConnectRequestCallback, m_listenerSocket);
+            _ = AcceptConnectionsAsync(m_listenerSocket);
 
             if (connectionInactivityTimeout.HasValue)
             {
                 m_sendSMBKeepAliveCancellationTokenSource = new CancellationTokenSource();
-                m_sendSMBKeepAliveThread = new Thread(delegate()
-                {
-                    while (m_listening)
-                    {
-                        bool cancelled = m_sendSMBKeepAliveCancellationTokenSource.Token.WaitHandle.WaitOne(InactivityMonitoringInterval);
-                        if (cancelled)
-                        {
-                            return;
-                        }
-                        m_connectionManager.SendSMBKeepAlive(connectionInactivityTimeout.Value);
-                    }
-                });
-                m_sendSMBKeepAliveThread.IsBackground = true;
-                m_sendSMBKeepAliveThread.Start();
+                _ = SendSMBKeepAliveAsync(connectionInactivityTimeout.Value, m_sendSMBKeepAliveCancellationTokenSource.Token);
             }
         }
     }
@@ -112,10 +98,7 @@ public partial class SMBServer
     {
         Log(Severity.Information, "Stopping server");
         m_listening = false;
-        if (m_sendSMBKeepAliveThread != null)
-        {
-            m_sendSMBKeepAliveCancellationTokenSource?.Cancel();
-        }
+        m_sendSMBKeepAliveCancellationTokenSource?.Cancel();
         if (m_listenerSocket != null)
         {
             SocketUtils.ReleaseSocket(m_listenerSocket);
@@ -133,34 +116,73 @@ public partial class SMBServer
         return m_connectionManager.WaitForSessionsClosedAsync();
     }
 
-    // This method accepts new connections
-    private void ConnectRequestCallback(IAsyncResult ar)
+    private async Task SendSMBKeepAliveAsync(TimeSpan connectionInactivityTimeout, CancellationToken cancellationToken)
     {
-        Socket listenerSocket = (Socket)ar.AsyncState!;
-
-        Socket clientSocket;
+        using PeriodicTimer timer = new PeriodicTimer(InactivityMonitoringInterval);
         try
         {
-            clientSocket = listenerSocket.EndAccept(ar);
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
-        catch (SocketException ex)
-        {
-            const int WSAECONNRESET = 10054; // The client may have closed the connection before we start to process the connection request.
-            const int WSAETIMEDOUT = 10060; // The client did not properly respond after a period of time.
-            // When we get WSAECONNRESET or WSAETIMEDOUT, we have to continue to accept other connection requests.
-            // See http://stackoverflow.com/questions/7704417/socket-endaccept-error-10054
-            if (ex.ErrorCode == WSAECONNRESET || ex.ErrorCode == WSAETIMEDOUT)
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                AcceptNextConnection(listenerSocket);
+                m_connectionManager.SendSMBKeepAlive(connectionInactivityTimeout);
             }
-            Log(Severity.Debug, "Connection request error {0}", ex.ErrorCode);
-            return;
         }
+        catch (OperationCanceledException)
+        {
+            // The server stopped
+        }
+        catch (Exception ex)
+        {
+            // This runs on its own, so an exception would go unseen
+            Log(Severity.Error, "Unhandled exception while sending keep-alives: {0}", ex.ToString());
+        }
+    }
 
+    /// <summary>
+    /// Accepts connections until the listener is closed.
+    /// </summary>
+    private async Task AcceptConnectionsAsync(Socket listenerSocket)
+    {
+        while (true)
+        {
+            Socket clientSocket;
+            try
+            {
+                clientSocket = await listenerSocket.AcceptAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset || ex.SocketErrorCode == SocketError.TimedOut)
+            {
+                // The client closed the connection, or stopped answering, before it was accepted
+                Log(Severity.Debug, "Connection request error {0}", ex.ErrorCode);
+                continue;
+            }
+            catch (SocketException ex)
+            {
+                if (m_listening)
+                {
+                    Log(Severity.Error, "The server stopped accepting connections. Socket error code: {0}", ex.ErrorCode);
+                }
+                return;
+            }
+
+            try
+            {
+                AcceptConnection(clientSocket);
+            }
+            catch (Exception ex)
+            {
+                // A ConnectionRequested handler threw, or the socket closed while it was being set up
+                Log(Severity.Error, "Unhandled exception while accepting a connection: {0}", ex.ToString());
+                clientSocket.Close();
+            }
+        }
+    }
+
+    private void AcceptConnection(Socket clientSocket)
+    {
         // Windows will set the TCP keepalive timeout to 120 seconds for an SMB connection
         SocketUtils.SetKeepAlive(clientSocket, TimeSpan.FromMinutes(2));
         // Disable the Nagle Algorithm for this tcp socket:
@@ -176,122 +198,94 @@ public partial class SMBServer
             acceptConnection = connectionRequestArgs.Accept;
         }
 
-        if (acceptConnection)
-        {
-            ConnectionState state = new ConnectionState(clientSocket, clientEndPoint, Log);
-            state.LogToServer(Severity.Verbose, "New connection request accepted");
-            Thread senderThread = new Thread(delegate()
-            {
-                ProcessSendQueue(state);
-            });
-            senderThread.IsBackground = true;
-            senderThread.Start();
-
-            try
-            {
-                // Direct TCP transport packet is actually an NBT Session Message Packet,
-                // So in either case (NetBios over TCP or Direct TCP Transport) we will receive an NBT packet.
-                clientSocket.BeginReceive(state.ReceiveBuffer.Buffer, state.ReceiveBuffer.WriteOffset, state.ReceiveBuffer.AvailableLength, 0, ReceiveCallback, state);
-            }
-            catch (ObjectDisposedException)
-            {
-            }
-            catch (SocketException)
-            {
-            }
-        }
-        else
+        if (!acceptConnection)
         {
             Log(Severity.Verbose, "[{0}:{1}] New connection request rejected", clientEndPoint.Address, clientEndPoint.Port);
             clientSocket.Close();
+            return;
         }
 
-        AcceptNextConnection(listenerSocket);
+        ConnectionState state = new ConnectionState(clientSocket, clientEndPoint, Log);
+        state.LogToServer(Severity.Verbose, "New connection request accepted");
+        _ = ProcessSendQueueAsync(state);
+        _ = ProcessConnectionAsync(state);
     }
 
-    private void AcceptNextConnection(Socket listenerSocket)
+    /// <summary>
+    /// Receives and processes the connection's packets until it ends, then gives back its receive buffer. Only this
+    /// loop uses the receive buffer, so it is never given back while a receive may still write into it.
+    /// </summary>
+    private async Task ProcessConnectionAsync(ConnectionState state)
     {
+        Socket clientSocket = state.ClientSocket;
+        NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
         try
         {
-            listenerSocket.BeginAccept(ConnectRequestCallback, listenerSocket);
-        }
-        catch (ObjectDisposedException)
-        {
-            // Stop closed the listener while this connection was being accepted. Before, this exception was thrown on a
-            // thread pool thread, which ended the whole process.
-        }
-    }
-
-    private void ReceiveCallback(IAsyncResult result)
-    {
-        ConnectionState state = (ConnectionState)result.AsyncState!;
-        Socket clientSocket = state.ClientSocket;
-
-        lock (state.ReceiveBuffer)
-        {
-            if (!m_listening)
+            while (true)
             {
-                clientSocket.Close();
-                return;
-            }
-
-            int numberOfBytesReceived;
-            try
-            {
-                numberOfBytesReceived = clientSocket.EndReceive(result);
-            }
-            catch (ObjectDisposedException)
-            {
-                state.LogToServer(Severity.Debug, "The connection was terminated");
-                m_connectionManager.ReleaseConnection(state);
-                return;
-            }
-            catch (SocketException ex)
-            {
-                const int WSAECONNRESET = 10054;
-                if (ex.ErrorCode == WSAECONNRESET)
-                {
-                    state.LogToServer(Severity.Debug, "The connection was forcibly closed by the remote host");
-                }
-                else
-                {
-                    state.LogToServer(Severity.Debug, "The connection was terminated, Socket error code: {0}", ex.ErrorCode);
-                }
-                m_connectionManager.ReleaseConnection(state);
-                return;
-            }
-
-            if (numberOfBytesReceived == 0)
-            {
-                state.LogToServer(Severity.Debug, "The client closed the connection");
-                m_connectionManager.ReleaseConnection(state);
-                return;
-            }
-
-            state.UpdateLastReceiveDT();
-            NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
-            receiveBuffer.SetNumberOfBytesReceived(numberOfBytesReceived);
-            ProcessConnectionBuffer(ref state);
-
-            // ProcessConnectionBuffer releases the connection when it rejects a packet; there is nothing more to receive then.
-            if (!state.IsReleased && clientSocket.Connected)
-            {
+                int numberOfBytesReceived;
                 try
                 {
-                    clientSocket.BeginReceive(state.ReceiveBuffer.Buffer, state.ReceiveBuffer.WriteOffset, state.ReceiveBuffer.AvailableLength, 0, ReceiveCallback, state);
+                    // Direct TCP transport packet is actually an NBT Session Message Packet,
+                    // So in either case (NetBios over TCP or Direct TCP Transport) we will receive an NBT packet.
+                    Memory<byte> available = receiveBuffer.Buffer.AsMemory(receiveBuffer.WriteOffset, receiveBuffer.AvailableLength);
+                    numberOfBytesReceived = await clientSocket.ReceiveAsync(available, SocketFlags.None).ConfigureAwait(false);
                 }
                 catch (ObjectDisposedException)
                 {
+                    state.LogToServer(Severity.Debug, "The connection was terminated");
                     m_connectionManager.ReleaseConnection(state);
+                    return;
                 }
-                catch (SocketException)
+                catch (SocketException ex)
+                {
+                    if (ex.SocketErrorCode == SocketError.ConnectionReset)
+                    {
+                        state.LogToServer(Severity.Debug, "The connection was forcibly closed by the remote host");
+                    }
+                    else
+                    {
+                        state.LogToServer(Severity.Debug, "The connection was terminated, Socket error code: {0}", ex.ErrorCode);
+                    }
+                    m_connectionManager.ReleaseConnection(state);
+                    return;
+                }
+
+                if (!m_listening || state.IsReleased)
                 {
                     m_connectionManager.ReleaseConnection(state);
+                    return;
+                }
+
+                if (numberOfBytesReceived == 0)
+                {
+                    state.LogToServer(Severity.Debug, "The client closed the connection");
+                    m_connectionManager.ReleaseConnection(state);
+                    return;
+                }
+
+                state.UpdateLastReceiveDT();
+                receiveBuffer.SetNumberOfBytesReceived(numberOfBytesReceived);
+                // Becomes the connection's SMB2ConnectionState once it negotiates SMB2
+                ProcessConnectionBuffer(ref state);
+                // ProcessConnectionBuffer releases the connection when it rejects a packet; there is nothing more to receive then.
+                if (state.IsReleased)
+                {
+                    return;
                 }
             }
         }
+        catch (Exception ex)
+        {
+            // This runs on its own, so an exception would go unseen. Disconnect this client only.
+            state.LogToServer(Severity.Error, "Unhandled exception while receiving: {0}", ex.ToString());
+            m_connectionManager.ReleaseConnection(state);
+        }
+        finally
+        {
+            receiveBuffer.Dispose();
+        }
     }
-
     private void ProcessConnectionBuffer(ref ConnectionState state)
     {
         NBTConnectionReceiveBuffer receiveBuffer = state.ReceiveBuffer;
@@ -445,39 +439,47 @@ public partial class SMBServer
         }
     }
 
-    private void ProcessSendQueue(ConnectionState state)
+    /// <summary>
+    /// Sends the connection's packets in order until its send queue is closed. A failed send closes the socket, which
+    /// ends the receive loop, and the receive loop releases the connection.
+    /// </summary>
+    private static async Task ProcessSendQueueAsync(ConnectionState state)
     {
-        state.LogToServer(Severity.Trace, "Entering ProcessSendQueue");
-        while (true)
+        try
         {
-            SessionPacket? response;
-            if (!state.SendQueue.TryDequeue(out response))
+            await foreach (SessionPacket packet in state.SendQueue.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                return;
+                try
+                {
+                    await packet.SendAsync(state.ClientSocket).ConfigureAwait(false);
+                }
+                catch (SocketException ex)
+                {
+                    state.LogToServer(Severity.Debug, "Failed to send packet. SocketException: {0}", ex.Message);
+                    SocketUtils.ReleaseSocket(state.ClientSocket);
+                    return;
+                }
+                catch (ObjectDisposedException)
+                {
+                    state.LogToServer(Severity.Debug, "Failed to send packet. ObjectDisposedException.");
+                    return;
+                }
+                state.UpdateLastSendDT();
             }
-            Socket clientSocket = state.ClientSocket;
-            try
-            {
-                response.Send(clientSocket);
-            }
-            catch (SocketException ex)
-            {
-                state.LogToServer(Severity.Debug, "Failed to send packet. SocketException: {0}", ex.Message);
-                // Note: m_connectionManager contains SMB2ConnectionState instances that were constructed from the initial
-                // ConnectionState instance given to this method. for this reason, we must use state.ClientEndPoint to find and release the connection.
-                m_connectionManager.ReleaseConnection(state.ClientEndPoint);
-                return;
-            }
-            catch (ObjectDisposedException)
-            {
-                state.LogToServer(Severity.Debug, "Failed to send packet. ObjectDisposedException.");
-                m_connectionManager.ReleaseConnection(state.ClientEndPoint);
-                return;
-            }
-            state.UpdateLastSendDT();
+        }
+        catch (Exception ex)
+        {
+            // This runs on its own, so an exception would go unseen. Disconnect this client only.
+            state.LogToServer(Severity.Error, "Unhandled exception while sending: {0}", ex.ToString());
+            SocketUtils.ReleaseSocket(state.ClientSocket);
+        }
+        finally
+        {
+            // Packets queued from now on are dropped, and those still queued give back their buffers
+            state.SendQueue.Close();
+            state.SendQueue.DiscardQueued();
         }
     }
-
     public List<SessionInformation> GetSessionsInformation()
     {
         return m_connectionManager.GetSessionsInformation();

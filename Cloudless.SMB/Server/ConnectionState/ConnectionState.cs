@@ -21,10 +21,12 @@ internal class ConnectionState
     private Socket m_clientSocket;
     private IPEndPoint m_clientEndPoint;
     private NBTConnectionReceiveBuffer m_receiveBuffer;
-    private BlockingQueue<SessionPacket> m_sendQueue;
+    private PacketSendQueue m_sendQueue;
+    // Shared by every copy of the state, so the connection is released once
+    private ReleaseFlag m_releaseFlag;
     private DateTime m_creationDT;
     private DateTime m_lastReceiveDT;
-    private Reference<DateTime> m_lastSendDTRef; // We must use a reference because the sender thread will keep using the original ConnectionState object
+    private Reference<DateTime> m_lastSendDTRef; // A reference, because the sender keeps using the original ConnectionState object
     private LogDelegate LogToServerHandler;
     public SMBDialect Dialect;
     public GSSContext? AuthenticationContext;
@@ -38,7 +40,8 @@ internal class ConnectionState
         m_clientSocket = clientSocket;
         m_clientEndPoint = clientEndPoint;
         m_receiveBuffer = new NBTConnectionReceiveBuffer();
-        m_sendQueue = new BlockingQueue<SessionPacket>();
+        m_sendQueue = new PacketSendQueue();
+        m_releaseFlag = new ReleaseFlag();
         m_creationDT = DateTime.UtcNow;
         m_lastReceiveDT = DateTime.UtcNow;
         m_lastSendDTRef = DateTime.UtcNow;
@@ -52,6 +55,7 @@ internal class ConnectionState
         m_clientEndPoint = state.ClientEndPoint;
         m_receiveBuffer = state.ReceiveBuffer;
         m_sendQueue = state.SendQueue;
+        m_releaseFlag = state.m_releaseFlag;
         m_creationDT = state.CreationDT;
         m_lastReceiveDT = state.LastReceiveDT;
         m_lastSendDTRef = state.LastSendDTRef;
@@ -120,7 +124,7 @@ internal class ConnectionState
         }
     }
 
-    public BlockingQueue<SessionPacket> SendQueue
+    public PacketSendQueue SendQueue
     {
         get
         {
@@ -171,15 +175,21 @@ internal class ConnectionState
     }
 
     /// <summary>
-    /// True once ConnectionManager.ReleaseConnection has run for this connection. Every copy of the state
-    /// (ConnectionState, SMB2ConnectionState) shares the receive buffer, which is disposed only there.
+    /// True once ConnectionManager.ReleaseConnection has run for this connection, through any copy of the state
+    /// (ConnectionState, SMB2ConnectionState).
     /// </summary>
     public bool IsReleased
     {
         get
         {
-            return m_receiveBuffer.IsDisposed;
+            return Volatile.Read(ref m_releaseFlag.Value) != 0;
         }
+    }
+
+    /// <returns>true the first time, false if the connection was already released</returns>
+    internal bool TryMarkReleased()
+    {
+        return Interlocked.Exchange(ref m_releaseFlag.Value, 1) == 0;
     }
 
     public string ConnectionIdentifier
@@ -192,5 +202,10 @@ internal class ConnectionState
             }
             return String.Empty;
         }
+    }
+
+    private sealed class ReleaseFlag
+    {
+        public int Value;
     }
 }
