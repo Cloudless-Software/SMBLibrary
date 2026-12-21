@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.RPC;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -16,7 +18,7 @@ namespace Cloudless.SMB.Services;
 public class ServerInfo : INDRStructure
 {
     public uint Level;
-    public ServerInfoLevel Info;
+    public ServerInfoLevel? Info;
 
     public ServerInfo()
     {
@@ -45,12 +47,12 @@ public class ServerInfo : INDRStructure
         switch (Level)
         {
             case 100:
-                ServerInfo100 info100 = null;
+                ServerInfo100? info100 = null;
                 parser.ReadEmbeddedStructureFullPointer<ServerInfo100>(ref info100);
                 Info = info100;
                 break;
             case 101:
-                ServerInfo101 info101 = null;
+                ServerInfo101? info101 = null;
                 parser.ReadEmbeddedStructureFullPointer<ServerInfo101>(ref info101);
                 Info = info101;
                 break;

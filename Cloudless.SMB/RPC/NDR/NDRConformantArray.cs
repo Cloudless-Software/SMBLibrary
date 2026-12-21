@@ -8,6 +8,8 @@
  */
 using System.Text;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 public class NDRConformantArray<T> : List<T>, INDRStructure where T : INDRStructure, new()

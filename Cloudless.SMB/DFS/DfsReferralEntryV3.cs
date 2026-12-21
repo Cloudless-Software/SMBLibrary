@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.DFS;
 
 /// <summary>
@@ -25,14 +27,14 @@ public class DfsReferralEntryV3 : DfsReferralEntry
     public uint TimeToLive;
 
     // Normal referral fields (when IsNameListReferral is false)
-    public string DfsPath;
-    public string DfsAlternatePath;
-    public string NetworkAddress;
+    public string DfsPath = String.Empty;
+    public string DfsAlternatePath = String.Empty;
+    public string NetworkAddress = String.Empty;
     public Guid ServiceSiteGuid;
 
     // NameListReferral fields (when IsNameListReferral is true)
-    public string SpecialName;
-    public List<string> ExpandedNames;
+    public string SpecialName = String.Empty;
+    public List<string> ExpandedNames = new List<string>();
 
     public DfsReferralEntryV3()
     {

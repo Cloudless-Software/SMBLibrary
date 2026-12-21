@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.DFS;
 
 /// <summary>
@@ -16,7 +18,7 @@ namespace Cloudless.SMB.DFS;
 public class RequestGetDfsReferral
 {
     public ushort MaxReferralLevel;
-    public string RequestFileName; // Unicode
+    public string RequestFileName = String.Empty; // Unicode
 
     public RequestGetDfsReferral()
     {

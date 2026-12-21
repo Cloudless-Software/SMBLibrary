@@ -1,4 +1,6 @@
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 public enum FaultStatus : uint

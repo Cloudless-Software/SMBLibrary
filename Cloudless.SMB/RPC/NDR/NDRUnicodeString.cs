@@ -9,13 +9,15 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 public class NDRUnicodeString : INDRStructure
 {
     private bool m_writeNullTerminationCharacter;
 
-    public string Value;
+    public string Value = String.Empty;
 
     public NDRUnicodeString() : this(String.Empty, true)
     {

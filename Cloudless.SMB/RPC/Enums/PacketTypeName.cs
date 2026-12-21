@@ -1,4 +1,6 @@
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 // Commented out packet types are connectionless-only

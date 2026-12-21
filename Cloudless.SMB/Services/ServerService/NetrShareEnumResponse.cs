@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.Services;
 /// </summary>
 public class NetrShareEnumResponse
 {
-    public ShareEnum InfoStruct;
+    public ShareEnum InfoStruct = new ShareEnum();
     public uint TotalEntries; // The total number of entries that could have been enumerated if the buffer had been big enough to hold all the entries
     public uint ResumeHandle;
     public Win32Error Result;

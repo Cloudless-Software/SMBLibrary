@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -17,8 +19,8 @@ namespace Cloudless.SMB.Services;
 /// </summary>
 public class NetrShareEnumRequest
 {
-    public string ServerName;
-    public ShareEnum InfoStruct;
+    public string? ServerName;
+    public ShareEnum InfoStruct = new ShareEnum();
     public uint PreferedMaximumLength; // Preferred maximum length, in bytes, of the returned data
     public uint ResumeHandle;
 

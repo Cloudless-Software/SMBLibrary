@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -102,4 +103,46 @@ public class RPCTests
         Assert.AreEqual((uint)2, request.Level);
         Assert.AreEqual("Shared", request.NetName);
     }
-}
+
+    [TestMethod]
+    public void WorkstationService_GetInfoLevel101_RoundTrips()
+    {
+        WorkstationService service = new WorkstationService("HOST", "WORKGROUP");
+        NetrWkstaGetInfoRequest request = new NetrWkstaGetInfoRequest();
+        request.Level = 101;
+
+        NetrWkstaGetInfoResponse decoded = new NetrWkstaGetInfoResponse(service.GetNetrWkstaGetInfoResponse(request).GetBytes());
+
+        WorkstationInfo101 info = (WorkstationInfo101)decoded.WkstaInfo.Info;
+        Assert.AreEqual("HOST", info.ComputerName.Value);
+        Assert.AreEqual("WORKGROUP", info.LanGroup.Value);
+        Assert.AreEqual("WORKGROUP", info.LanRoot.Value);
+    }
+
+    [TestMethod]
+    public void ServerService_GetInfoLevel101_RoundTrips()
+    {
+        ServerService service = new ServerService("HOST", new List<string> { "Data" });
+        NetrServerGetInfoRequest request = new NetrServerGetInfoRequest();
+        request.Level = 101;
+
+        NetrServerGetInfoResponse decoded = new NetrServerGetInfoResponse(service.GetNetrWkstaGetInfoResponse(request).GetBytes());
+
+        ServerInfo101 info = (ServerInfo101)decoded.InfoStruct.Info;
+        Assert.AreEqual("HOST", info.ServerName.Value);
+        Assert.AreEqual(String.Empty, info.Comment.Value);
+    }
+
+    [TestMethod]
+    public void ShareInfo2Entry_NullPassword_RoundTripsAsNullPointer()
+    {
+        ShareInfo2Entry entry = new ShareInfo2Entry("Data", new ShareTypeExtended(ShareType.DiskDrive));
+        NDRWriter writer = new NDRWriter();
+        writer.WriteStructure(entry);
+
+        ShareInfo2Entry decoded = new ShareInfo2Entry(new NDRParser(writer.GetBytes()));
+
+        Assert.AreEqual("Data", decoded.NetName.Value);
+        Assert.AreEqual(String.Empty, decoded.Path.Value);
+        Assert.IsNull(decoded.Password);
+    }}

@@ -131,6 +131,13 @@ changed as follows:
   as empty values instead of null. `NTTransactCreateRequest.SecurityDescriptor` and
   `NTTransactQuerySecurityDescriptorResponse.SecurityDescriptor` are nullable (both are optional).
 - `SP800_1008.DeriveKey` no longer accepts a null label or context (every caller passes both).
+- Nullable reference checks are on for every file in `RPC`, `Services` and `DFS`. NDR full pointers are nullable,
+  because null is a valid value on the wire: the string and container fields of the share, server and workstation
+  info structures, the `Info` of their unions, and `ServerName` in the requests.
+  `NDRParser.ReadEmbeddedStructureFullPointer` now needs a class type. Request and response structures, DFS
+  referral strings and `NDRUnicodeString.Value` start as empty values instead of null.
+- `BindNakPDU.GetBytes` writes the supported versions only when there are some, which matches its `Length`.
+- New tests in `RPCTests` (3: server and workstation info round trips, NDR null pointer round trip).
 - New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
   the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO

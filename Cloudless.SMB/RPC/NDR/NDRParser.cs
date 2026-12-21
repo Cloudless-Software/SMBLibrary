@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 /// <summary>
@@ -78,7 +80,7 @@ public class NDRParser
     }
 
     // 14.3.11.1 - Top-level Full Pointers
-    public string ReadTopLevelUnicodeStringPointer()
+    public string? ReadTopLevelUnicodeStringPointer()
     {
         uint referentID = ReadUInt32();
         if (referentID == 0)
@@ -99,12 +101,12 @@ public class NDRParser
         }
     }
 
-    public void ReadEmbeddedStructureFullPointer(ref NDRUnicodeString structure)
+    public void ReadEmbeddedStructureFullPointer(ref NDRUnicodeString? structure)
     {
         ReadEmbeddedStructureFullPointer<NDRUnicodeString>(ref structure);
     }
 
-    public void ReadEmbeddedStructureFullPointer<T>(ref T structure) where T : INDRStructure, new ()
+    public void ReadEmbeddedStructureFullPointer<T>(ref T? structure) where T : class, INDRStructure, new ()
     {
         uint referentID = ReadUInt32();
         if (referentID != 0) // not null
@@ -117,7 +119,7 @@ public class NDRParser
         }
         else
         {
-            structure = default(T);
+            structure = null;
         }
     }
 

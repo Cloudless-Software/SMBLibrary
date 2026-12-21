@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.DFS;
 
 /// <summary>
@@ -23,9 +25,9 @@ public class DfsReferralEntryV2 : DfsReferralEntry
     public DfsReferralEntryFlags ReferralEntryFlags;
     public uint Proximity;
     public uint TimeToLive;
-    public string DfsPath;
-    public string DfsAlternatePath;
-    public string NetworkAddress;
+    public string DfsPath = String.Empty;
+    public string DfsAlternatePath = String.Empty;
+    public string NetworkAddress = String.Empty;
 
     public DfsReferralEntryV2()
     {

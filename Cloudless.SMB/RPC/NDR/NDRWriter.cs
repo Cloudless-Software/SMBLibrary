@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 /// <summary>
@@ -70,7 +72,7 @@ public class NDRWriter
         structure.Write(this);
     }
 
-    public void WriteTopLevelUnicodeStringPointer(string value)
+    public void WriteTopLevelUnicodeStringPointer(string? value)
     {
         if (value == null)
         {
@@ -87,7 +89,7 @@ public class NDRWriter
     }
 
     // 14.3.12.1 Embedded Full Pointers
-    public void WriteEmbeddedStructureFullPointer(INDRStructure structure)
+    public void WriteEmbeddedStructureFullPointer(INDRStructure? structure)
     {
         if (structure == null)
         {

@@ -9,11 +9,13 @@
 using System.Text;
 using Cloudless.SMB.RPC;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 public class NetrWkstaGetInfoResponse
 {
-    public WorkstationInfo WkstaInfo;
+    public WorkstationInfo WkstaInfo = new WorkstationInfo();
     public Win32Error Result;
 
     public NetrWkstaGetInfoResponse()

@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.Services;
 /// </summary>
 public class NetrShareGetInfoResponse
 {
-    public ShareInfo InfoStruct;
+    public ShareInfo InfoStruct = new ShareInfo();
     public Win32Error Result;
 
     public NetrShareGetInfoResponse()

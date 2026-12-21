@@ -1,3 +1,4 @@
+using Cloudless.SMB.RPC;
 /* Copyright (C) 2014-2024 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
  * 
  * You can redistribute this program and/or modify it under the terms of
@@ -6,6 +7,8 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+
+#nullable enable
 
 namespace Cloudless.SMB.Services;
 
@@ -194,7 +197,7 @@ public class ServerService : RemoteService
                 {
                     ServerInfo100 info = new ServerInfo100();
                     info.PlatformID = m_platformID;
-                    info.ServerName.Value = m_serverName;
+                    info.ServerName = new NDRUnicodeString(m_serverName);
                     response.InfoStruct = new ServerInfo(info);
                     response.Result = Win32Error.ERROR_SUCCESS;
                     return response;
@@ -203,11 +206,11 @@ public class ServerService : RemoteService
                 {
                     ServerInfo101 info = new ServerInfo101();
                     info.PlatformID = m_platformID;
-                    info.ServerName.Value = m_serverName;
+                    info.ServerName = new NDRUnicodeString(m_serverName);
                     info.VerMajor = m_verMajor;
                     info.VerMinor = m_verMinor;
                     info.Type = m_serverType;
-                    info.Comment.Value = String.Empty;
+                    info.Comment = new NDRUnicodeString(String.Empty);
                     response.InfoStruct = new ServerInfo(info);
                     response.Result = Win32Error.ERROR_SUCCESS;
                     return response;

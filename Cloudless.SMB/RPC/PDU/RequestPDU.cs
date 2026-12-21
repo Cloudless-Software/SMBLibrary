@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class RequestPDU : RPCPDU
     public ushort ContextID;
     public ushort OpNum;
     public Guid ObjectGuid; // Optional field
-    public byte[] Data;
+    public byte[] Data = [];
     public byte[] AuthVerifier;
 
     public RequestPDU() : base()

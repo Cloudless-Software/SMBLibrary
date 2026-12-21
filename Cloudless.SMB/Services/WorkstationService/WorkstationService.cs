@@ -7,6 +7,9 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System.Text;
+using Cloudless.SMB.RPC;
+
+#nullable enable
 
 namespace Cloudless.SMB.Services;
 
@@ -56,8 +59,8 @@ public class WorkstationService : RemoteService
                 {
                     WorkstationInfo100 info = new WorkstationInfo100();
                     info.PlatformID = m_platformID;
-                    info.ComputerName.Value = m_computerName;
-                    info.LanGroup.Value = m_lanGroup;
+                    info.ComputerName = new NDRUnicodeString(m_computerName);
+                    info.LanGroup = new NDRUnicodeString(m_lanGroup);
                     info.VerMajor = m_verMajor;
                     info.VerMinor = m_verMinor;
                     response.WkstaInfo = new WorkstationInfo(info);
@@ -68,11 +71,11 @@ public class WorkstationService : RemoteService
                 {
                     WorkstationInfo101 info = new WorkstationInfo101();
                     info.PlatformID = m_platformID;
-                    info.ComputerName.Value = m_computerName;
-                    info.LanGroup.Value = m_lanGroup;
+                    info.ComputerName = new NDRUnicodeString(m_computerName);
+                    info.LanGroup = new NDRUnicodeString(m_lanGroup);
                     info.VerMajor = m_verMajor;
                     info.VerMinor = m_verMinor;
-                    info.LanRoot.Value = m_lanGroup;
+                    info.LanRoot = new NDRUnicodeString(m_lanGroup);
                     response.WkstaInfo = new WorkstationInfo(info);
                     response.Result = Win32Error.ERROR_SUCCESS;
                     return response;

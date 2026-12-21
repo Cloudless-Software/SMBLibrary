@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.Services;
 /// </summary>
 public class ShareInfo0Container : IShareInfoContainer
 {
-    public NDRConformantArray<ShareInfo0Entry> Entries;
+    public NDRConformantArray<ShareInfo0Entry>? Entries;
 
     public ShareInfo0Container()
     {

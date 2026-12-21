@@ -10,6 +10,8 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -18,7 +20,7 @@ namespace Cloudless.SMB.Services;
 public class ServerInfo100 : ServerInfoLevel
 {
     public PlatformName PlatformID;
-    public NDRUnicodeString ServerName;
+    public NDRUnicodeString? ServerName;
 
     public ServerInfo100()
     {

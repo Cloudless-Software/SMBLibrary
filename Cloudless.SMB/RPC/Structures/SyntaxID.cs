@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 /// <summary>
@@ -39,7 +41,7 @@ public struct SyntaxID
         LittleEndianWriter.WriteUInt32(buffer, offset + 16, InterfaceVersion);
     }
 
-    public override bool Equals(object obj)
+    public override bool Equals(object? obj)
     {
         if (obj is SyntaxID)
         {

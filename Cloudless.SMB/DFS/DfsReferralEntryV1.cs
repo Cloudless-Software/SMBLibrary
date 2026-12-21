@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.DFS;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class DfsReferralEntryV1 : DfsReferralEntry
     public ushort Size;
     public DfsServerType ServerType;
     public DfsReferralEntryFlags ReferralEntryFlags;
-    public string ShareName;
+    public string ShareName = String.Empty;
 
     public DfsReferralEntryV1()
     {

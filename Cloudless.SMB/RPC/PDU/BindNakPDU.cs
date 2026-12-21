@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.RPC;
 
 /// <summary>
@@ -18,7 +20,7 @@ public class BindNakPDU : RPCPDU
     public const int BindNakFieldsFixedLength = 2;
 
     public RejectionReason RejectReason; // provider_reject_reason
-    public VersionsSupported Versions; // versions
+    public VersionsSupported? Versions; // versions
 
     public BindNakPDU() : base()
     {
@@ -39,7 +41,10 @@ public class BindNakPDU : RPCPDU
         WriteCommonFieldsBytes(buffer);
         int offset = CommonFieldsLength;
         LittleEndianWriter.WriteUInt16(buffer, ref offset, (ushort)RejectReason);
-        Versions.WriteBytes(buffer, offset);
+        if (Versions != null)
+        {
+            Versions.WriteBytes(buffer, offset);
+        }
         
         return buffer;
     }

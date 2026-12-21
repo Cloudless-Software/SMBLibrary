@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.RPC;
 
+#nullable enable
+
 namespace Cloudless.SMB.Services;
 
 /// <summary>
@@ -17,11 +19,11 @@ namespace Cloudless.SMB.Services;
 public class WorkstationInfo101 : WorkstationInfoLevel
 {
     public uint PlatformID;
-    public NDRUnicodeString ComputerName;
-    public NDRUnicodeString LanGroup;
+    public NDRUnicodeString? ComputerName;
+    public NDRUnicodeString? LanGroup;
     public uint VerMajor;
     public uint VerMinor;
-    public NDRUnicodeString LanRoot;
+    public NDRUnicodeString? LanRoot;
 
     public WorkstationInfo101()
     {
