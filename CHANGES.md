@@ -1,13 +1,29 @@
-# Cloudless Software changes to SMBLibrary
+# Cloudless.SMB changes
 
-This is SMBLibrary by Tal Aloni (https://github.com/TalAloni/SMBLibrary), LGPL-3.0-or-later (License.txt), from
-upstream master at commit 3c84fd8 (SMBLibrary 1.5.8.1 plus "Handle immediate SMB2 change notify completion", #374),
-changed by Cloudless Software as follows:
+Cloudless.SMB is Cloudless Software's fork of SMBLibrary by Tal Aloni (https://github.com/TalAloni/SMBLibrary),
+LGPL-3.0-or-later (License.txt). It starts from upstream master at commit 3c84fd8 (SMBLibrary 1.5.8.1 plus "Handle
+immediate SMB2 change notify completion", #374). Cloudless Software maintains it separately from upstream. It has
+changed as follows:
+
+## 2026-12-21
+
+- Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is
+  now `Cloudless.SMB.Utilities`. Folders: `SMBLibrary` is now `Cloudless.SMB`, `SMBLibrary.Win32` is now
+  `Cloudless.SMB.Win32`, `SMBLibrary.Tests` is now `Cloudless.SMB.Tests`, and the `Utilities` sources moved into
+  `Cloudless.SMB/Utilities`.
+- Build: one solution, `Cloudless.SMB.sln`. `Cloudless.SMB/Cloudless.SMB.csproj` builds a single Cloudless.SMB.dll
+  (Utilities compiled in) for net10.0 only. Cloudless.SMB.Win32, the tests and the SMBServer sample target
+  net10.0-windows. The net20, net40, netstandard2.0, netcoreapp3.1, net472 and net6.0 targets, the ILRepack step and the
+  System.Buffers package are gone.
+- Removed SMBLibrary.Adapters.
+- `SMB2Cryptography.cs` names `Utilities.AesCcm` in full, because .NET 10 also has a
+  `System.Security.Cryptography.AesCcm`.
+- Tests use MSTest 4.5.3 and Microsoft.NET.Test.Sdk 18.13.0.
+
+## Earlier
 
 - Server: SMB2 requests of different tree connects (shares) on one connection are processed in parallel, while the
-  requests of each tree connect stay in arrival order (`SMBLibrary/Server/SMBServer.TreeRequests.cs` and
-  `SMBLibrary/Server/ConnectionState/TreeRequestQueue.cs`, new; `SMBServer.cs`; `SMB2Session.cs` locks the state
-  that trees now share across threads). Test: `SMBLibrary.Tests/IntegrationTests/ParallelTreeRequestsTests.cs`.
+  requests of each tree connect stay in arrival order (`Cloudless.SMB/Server/SMBServer.TreeRequests.cs` and
+  `Cloudless.SMB/Server/ConnectionState/TreeRequestQueue.cs`, new; `SMBServer.cs`; `SMB2Session.cs` locks the state
+  that trees now share across threads). Test: `Cloudless.SMB.Tests/IntegrationTests/ParallelTreeRequestsTests.cs`.
   This change is offered upstream as TalAloni/SMBLibrary#377.
-- Build: `SMBLibrary.csproj` at the top of the repository builds SMBLibrary and Utilities into a single
-  netstandard2.0 SMBLibrary.dll (the published NuGet package does this with ILRepack).

@@ -8,7 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.IO;
-using Utilities;
+using Cloudless.SMB.Utilities;
 
 namespace SMBServer
 {

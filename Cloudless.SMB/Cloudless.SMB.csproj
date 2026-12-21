@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Cloudless.SMB, Cloudless Software's fork of SMBLibrary by Tal Aloni (https://github.com/TalAloni/SMBLibrary).
+    LGPL-3.0-or-later (License.txt). Changes are listed in CHANGES.md. Built as its own Cloudless.SMB.dll, so it can
+    be replaced by users as the license requires.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Cloudless.SMB</AssemblyName>
+    <RootNamespace>Cloudless.SMB</RootNamespace>
+    <Version>1.5.8.1</Version>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>1573;1591;CS0618;CS0168;CS0219</NoWarn>
+    <DefineConstants>$(DefineConstants);ENABLE_NTLMV1</DefineConstants>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Cloudless.SMB.Tests" />
+  </ItemGroup>
+
+</Project>

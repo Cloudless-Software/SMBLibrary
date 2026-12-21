@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Windows-only extensions for Cloudless.SMB (NTFS file system store, Windows login). LGPL-3.0-or-later. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Cloudless.SMB.Win32</AssemblyName>
+    <RootNamespace>Cloudless.SMB.Win32</RootNamespace>
+    <Version>1.5.8</Version>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>1573;1591</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Cloudless.SMB\Cloudless.SMB.csproj" />
+  </ItemGroup>
+
+</Project>

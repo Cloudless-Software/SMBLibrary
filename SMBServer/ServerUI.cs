@@ -12,20 +12,20 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
-using SMBLibrary;
-using SMBLibrary.Authentication.GSSAPI;
-using SMBLibrary.Authentication.NTLM;
-using SMBLibrary.Server;
-using SMBLibrary.Win32;
-using SMBLibrary.Win32.Security;
-using Utilities;
+using Cloudless.SMB;
+using Cloudless.SMB.Authentication.GSSAPI;
+using Cloudless.SMB.Authentication.NTLM;
+using Cloudless.SMB.Server;
+using Cloudless.SMB.Win32;
+using Cloudless.SMB.Win32.Security;
+using Cloudless.SMB.Utilities;
 
 namespace SMBServer
 {
     public partial class ServerUI : Form
     {
-        private SMBLibrary.Server.SMBServer m_server;
-        private SMBLibrary.Server.NameServer m_nameServer;
+        private Cloudless.SMB.Server.SMBServer m_server;
+        private Cloudless.SMB.Server.NameServer m_nameServer;
         private LogWriter m_logWriter;
 
         public ServerUI()
@@ -100,7 +100,7 @@ namespace SMBServer
             }
 
             GSSProvider securityProvider = new GSSProvider(authenticationMechanism);
-            m_server = new SMBLibrary.Server.SMBServer(shares, securityProvider);
+            m_server = new Cloudless.SMB.Server.SMBServer(shares, securityProvider);
             m_logWriter = new LogWriter();
             // The provided logging mechanism will synchronously write to the disk during server activity.
             // To maximize server performance, you can disable logging by commenting out the following line.
