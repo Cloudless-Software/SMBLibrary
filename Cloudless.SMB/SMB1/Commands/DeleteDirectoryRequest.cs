@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -18,7 +20,7 @@ public class DeleteDirectoryRequest : SMB1Command
     public const int SupportedBufferFormat = 0x04;
     // Data:
     public byte BufferFormat;
-    public string DirectoryName; // SMB_STRING
+    public string DirectoryName = String.Empty; // SMB_STRING
 
     public DeleteDirectoryRequest() : base()
     {

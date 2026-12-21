@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.SMB1;
 public class QueryFileAltNameInfo : QueryInformation
 {
     //uint FileNameLength; // In bytes
-    public string FileName; // Unicode, 8.3 name of the file
+    public string FileName = String.Empty; // Unicode, 8.3 name of the file
 
     public QueryFileAltNameInfo()
     {

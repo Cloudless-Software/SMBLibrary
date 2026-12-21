@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -17,7 +19,7 @@ public class Transaction2QueryFSInformationResponse : Transaction2Subcommand
 {
     public const int ParametersLength = 0;
     // Data:
-    public byte[] InformationBytes;
+    public byte[] InformationBytes = [];
 
     public Transaction2QueryFSInformationResponse() : base()
     {

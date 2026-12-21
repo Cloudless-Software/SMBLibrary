@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -33,13 +35,13 @@ public class TransactionRequest : SMB1Command
     // ushort DataOffset;
     // byte SetupCount; // In 2-byte words
     public byte Reserved3;
-    public byte[] Setup;
+    public byte[] Setup = [];
     // Data:
-    public string Name; // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
+    public string Name = String.Empty; // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransParameters; // Trans_Parameters
+    public byte[] TransParameters = []; // Trans_Parameters
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransData; // Trans_Data
+    public byte[] TransData = []; // Trans_Data
 
     public TransactionRequest() : base()
     {

@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class TransactionPeekNamedPipeResponse : TransactionSubcommand
     public ushort MessageBytesLength;
     public NamedPipeState NamedPipeState;
     // Data:
-    public byte[] ReadData;
+    public byte[] ReadData = [];
 
     public TransactionPeekNamedPipeResponse() : base()
     { }

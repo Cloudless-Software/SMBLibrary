@@ -74,7 +74,7 @@ internal class NotifyChangeHelper
                 if (status == NTStatus.STATUS_SUCCESS)
                 {
                     NTTransactNotifyChangeResponse notifyChangeResponse = new NTTransactNotifyChangeResponse();
-                    notifyChangeResponse.FileNotifyInformationBytes = buffer;
+                    notifyChangeResponse.FileNotifyInformationBytes = buffer ?? [];
                     byte[] responseSetup = notifyChangeResponse.GetSetup();
                     byte[] responseParameters = notifyChangeResponse.GetParameters(false);
                     byte[] responseData = notifyChangeResponse.GetData();

@@ -1,4 +1,6 @@
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 public enum NamedPipeState : ushort

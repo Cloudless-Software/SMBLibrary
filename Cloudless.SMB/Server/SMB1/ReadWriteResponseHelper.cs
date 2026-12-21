@@ -47,7 +47,7 @@ internal class ReadWriteResponseHelper
         }
 
         ReadResponse response = new ReadResponse();
-        response.Bytes = data;
+        response.Bytes = data!;
         response.CountOfBytesReturned = (ushort)data!.Length;
         return response;
     }
@@ -98,7 +98,7 @@ internal class ReadWriteResponseHelper
             // If the client reads from a disk file, this field MUST be set to -1 (0xFFFF)
             response.Available = 0xFFFF;
         }
-        response.Data = data;
+        response.Data = data!;
         return response;
     }
 

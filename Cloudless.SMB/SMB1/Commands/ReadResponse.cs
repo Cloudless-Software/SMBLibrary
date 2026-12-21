@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -23,7 +25,7 @@ public class ReadResponse : SMB1Command
     // Data:
     public byte BufferFormat;
     // ushort CountOfBytesRead;
-    public byte[] Bytes;
+    public byte[] Bytes = [];
 
     public ReadResponse() : base()
     {

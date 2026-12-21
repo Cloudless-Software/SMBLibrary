@@ -1,4 +1,6 @@
 
+#nullable enable
+
 namespace Cloudless.SMB;
 
 public enum SMBTransportType

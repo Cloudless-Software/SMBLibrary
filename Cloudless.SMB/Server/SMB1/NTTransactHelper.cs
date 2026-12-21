@@ -169,7 +169,7 @@ internal class NTTransactHelper
 
         state.LogToServer(Severity.Verbose, "IOCTL succeeded. CTL Code: {0}. (FID: {1})", ctlCode, subcommand.FID);
         NTTransactIOCTLResponse response = new NTTransactIOCTLResponse();
-        response.Data = output;
+        response.Data = output!;
         return response;
     }
 

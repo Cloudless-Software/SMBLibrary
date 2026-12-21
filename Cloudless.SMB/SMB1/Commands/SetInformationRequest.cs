@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -23,7 +25,7 @@ public class SetInformationRequest : SMB1Command
     public byte[] Reserved; // 10 bytes
     // Data:
     public byte BufferFormat;
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
 
     public SetInformationRequest() : base()
     {

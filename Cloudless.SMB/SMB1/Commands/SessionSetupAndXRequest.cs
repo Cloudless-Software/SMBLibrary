@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -27,8 +29,8 @@ public class SessionSetupAndXRequest : SMBAndXCommand
     public uint Reserved;
     public Capabilities Capabilities;
     // Data:
-    public byte[] OEMPassword;
-    public byte[] UnicodePassword;
+    public byte[] OEMPassword = [];
+    public byte[] UnicodePassword = [];
     // Padding
     public string AccountName;   // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
     public string PrimaryDomain; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)

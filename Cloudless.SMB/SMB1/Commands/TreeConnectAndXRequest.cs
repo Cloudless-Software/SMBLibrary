@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -23,7 +25,7 @@ public class TreeConnectAndXRequest : SMBAndXCommand
     // Data:
     public byte[] Password;
     // Padding
-    public string Path;         // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
+    public string Path = String.Empty;         // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
     public ServiceName Service; // OEM string
 
     public TreeConnectAndXRequest()

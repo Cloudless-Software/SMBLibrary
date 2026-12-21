@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class DeleteRequest : SMB1Command
     public SMBFileAttributes SearchAttributes;
     // Data:
     public byte BufferFormat;
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
 
     public DeleteRequest() : base()
     {

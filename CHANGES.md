@@ -126,6 +126,11 @@ changed as follows:
 - Nullable reference checks are on for every file in `SMB2` and `NTFileStore`.
 - New tests in `ServerRequestTests` (2 more: create and query information when the file store cannot read the
   file information).
+- Nullable reference checks are on for every file in `SMB1`, `SMB1FileStore`, `Enums`, `Helpers` and `Exceptions`.
+  Message fields that a new message leaves empty (names, paths, data, extended attribute lists, DFS referrals) start
+  as empty values instead of null. `NTTransactCreateRequest.SecurityDescriptor` and
+  `NTTransactQuerySecurityDescriptorResponse.SecurityDescriptor` are nullable (both are optional).
+- `SP800_1008.DeriveKey` no longer accepts a null label or context (every caller passes both).
 - New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
   the process, threads left by rejected connections).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO

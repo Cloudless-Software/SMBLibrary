@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -32,7 +34,7 @@ public class WriteAndXRequest : SMBAndXCommand
     // ulong OffsetHigh; // Optional
     // Data:
     // Optional 1 byte padding
-    public byte[] Data;
+    public byte[] Data = [];
 
     public WriteAndXRequest() : base()
     {}

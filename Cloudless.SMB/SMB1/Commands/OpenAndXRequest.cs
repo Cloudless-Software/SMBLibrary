@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -31,7 +33,7 @@ public class OpenAndXRequest : SMBAndXCommand
     public uint Timeout;
     public uint Reserved;
     // Data:
-    public string FileName; // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
+    public string FileName = String.Empty; // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
 
     public OpenAndXRequest() : base()
     {

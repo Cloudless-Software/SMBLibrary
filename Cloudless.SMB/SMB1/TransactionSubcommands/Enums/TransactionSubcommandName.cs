@@ -1,6 +1,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 public enum TransactionSubcommandName : ushort

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -20,9 +22,9 @@ public class Transaction2QueryPathInformationRequest : Transaction2Subcommand
     // Parameters:
     public ushort InformationLevel;
     public uint Reserved;
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
     // Data:
-    public FullExtendedAttributeList GetExtendedAttributeList; // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
+    public FullExtendedAttributeList GetExtendedAttributeList = new FullExtendedAttributeList(); // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
 
     public Transaction2QueryPathInformationRequest() : base()
     {

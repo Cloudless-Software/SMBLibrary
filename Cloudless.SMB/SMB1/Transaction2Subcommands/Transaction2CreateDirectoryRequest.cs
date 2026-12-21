@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -18,9 +20,9 @@ public class Transaction2CreateDirectoryRequest : Transaction2Subcommand
 {
     // Parameters
     public uint Reserved;
-    public string DirectoryName; // SMB_STRING
+    public string DirectoryName = String.Empty; // SMB_STRING
     // Data
-    public FullExtendedAttributeList ExtendedAttributeList;
+    public FullExtendedAttributeList ExtendedAttributeList = new FullExtendedAttributeList();
 
     public Transaction2CreateDirectoryRequest() : base()
     {}

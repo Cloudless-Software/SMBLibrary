@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -29,7 +31,7 @@ public class FindFileFullDirectoryInfo : FindInformation
     public ExtendedFileAttributes ExtFileAttributes;
     //uint FileNameLength; // In bytes, MUST exclude the null termination.
     public uint EASize;
-    public string FileName; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
+    public string FileName = String.Empty; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
 
     public FindFileFullDirectoryInfo() : base()
     {

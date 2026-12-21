@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -19,7 +21,7 @@ public class TransactionWriteNamedPipeRequest : TransactionSubcommand
     // Setup:
     public ushort FID;
     // Data:
-    public byte[] WriteData;
+    public byte[] WriteData = [];
 
     public TransactionWriteNamedPipeRequest() : base()
     {

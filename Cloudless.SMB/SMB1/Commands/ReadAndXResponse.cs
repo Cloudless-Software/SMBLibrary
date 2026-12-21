@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -30,7 +32,7 @@ public class ReadAndXResponse : SMBAndXCommand
     public byte[] Reserved2; // 8 bytes
     // Data:
     // 1 byte padding - if unicode strings are being used, this field MUST be present, otherwise it's optional.
-    public byte[] Data;
+    public byte[] Data = [];
 
     public ReadAndXResponse() : base()
     {

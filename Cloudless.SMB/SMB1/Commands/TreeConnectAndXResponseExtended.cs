@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -26,7 +28,7 @@ public class TreeConnectAndXResponseExtended : SMBAndXCommand
     public AccessMask GuestMaximalShareAccessRights;
     // Data:
     public ServiceName Service;     // OEM String
-    public string NativeFileSystem; // SMB_STRING
+    public string NativeFileSystem = String.Empty; // SMB_STRING
 
     public TreeConnectAndXResponseExtended() : base()
     {

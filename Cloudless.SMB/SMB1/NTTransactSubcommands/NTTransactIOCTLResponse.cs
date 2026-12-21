@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class NTTransactIOCTLResponse : NTTransactSubcommand
     // Setup:
     public ushort TransactionDataSize; // in bytes
     // Data:
-    public byte[] Data;
+    public byte[] Data = [];
 
     public NTTransactIOCTLResponse() : base()
     {

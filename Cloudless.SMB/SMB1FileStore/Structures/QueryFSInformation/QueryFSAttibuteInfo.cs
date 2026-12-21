@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class QueryFSAttibuteInfo : QueryFSInformation
     public FileSystemAttributes FileSystemAttributes;
     public uint MaxFileNameLengthInBytes;
     //uint LengthOfFileSystemName; // In bytes
-    public string FileSystemName; // Unicode
+    public string FileSystemName = String.Empty; // Unicode
 
     public QueryFSAttibuteInfo()
     {

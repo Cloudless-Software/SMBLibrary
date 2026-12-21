@@ -9,6 +9,8 @@
 using Cloudless.SMB.DFS;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.SMB1;
 public class Transaction2GetDfsReferralRequest : Transaction2Subcommand
 {
     // Parameters:
-    public RequestGetDfsReferral ReferralRequest;
+    public RequestGetDfsReferral ReferralRequest = new RequestGetDfsReferral();
 
     public Transaction2GetDfsReferralRequest() : base()
     {

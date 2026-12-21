@@ -157,7 +157,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileSystemInformation on '{0}' succeeded. Information class: {1}", share.Name, subcommand.FileSystemInformationClass);
-            response.SetFileSystemInformation(fileSystemInfo);
+            response.SetFileSystemInformation(fileSystemInfo!);
         }
         else
         {
@@ -170,7 +170,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileSystemInformation on '{0}' succeeded. Information level: {1}", share.Name, subcommand.QueryFSInformationLevel);
-            response.SetQueryFSInformation(queryFSInformation, header.UnicodeFlag);
+            response.SetQueryFSInformation(queryFSInformation!, header.UnicodeFlag);
         }
 
         if (response.InformationBytes.Length > maxDataCount)
@@ -260,7 +260,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information class: {2}", share.Name, path, subcommand.FileInformationClass);
-            response.SetFileInformation(fileInfo);
+            response.SetFileInformation(fileInfo!);
         }
         else
         {
@@ -278,7 +278,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information level: {2}", share.Name, path, subcommand.QueryInformationLevel);
-            response.SetQueryInformation(queryInformation);
+            response.SetQueryInformation(queryInformation!);
         }
 
         if (response.InformationBytes.Length > maxDataCount)
@@ -321,7 +321,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information class: {2}. (FID: {3})", share.Name, openFile.Path, subcommand.FileInformationClass, subcommand.FID);
-            response.SetFileInformation(fileInfo);
+            response.SetFileInformation(fileInfo!);
         }
         else
         {
@@ -339,7 +339,7 @@ internal class Transaction2SubcommandHelper
                 return null;
             }
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information level: {2}. (FID: {3})", share.Name, openFile.Path, subcommand.QueryInformationLevel, subcommand.FID);
-            response.SetQueryInformation(queryInformation);
+            response.SetQueryInformation(queryInformation!);
         }
 
         if (response.InformationBytes.Length > maxDataCount)

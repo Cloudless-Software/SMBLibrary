@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -22,9 +24,9 @@ public class Transaction2FindNext2Request : Transaction2Subcommand
     public FindInformationLevel InformationLevel;
     public uint ResumeKey;
     public FindFlags Flags;
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
     // Data:
-    public ExtendedAttributeNameList GetExtendedAttributeList; // Used with FindInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
+    public ExtendedAttributeNameList GetExtendedAttributeList = new ExtendedAttributeNameList(); // Used with FindInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
 
     public Transaction2FindNext2Request() : base()
     {

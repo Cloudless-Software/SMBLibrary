@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -31,10 +33,10 @@ public class NTTransactCreateRequest : NTTransactSubcommand
     // uint NameLength;
     public ImpersonationLevel ImpersonationLevel;
     public SecurityFlags SecurityFlags;
-    public string Name; // OEM / Unicode. NOT null terminated. (MUST be aligned to start on a 2-byte boundary from the start of the NT_Trans_Parameters)
+    public string Name = String.Empty; // OEM / Unicode. NOT null terminated. (MUST be aligned to start on a 2-byte boundary from the start of the NT_Trans_Parameters)
     // Data:
-    public SecurityDescriptor SecurityDescriptor;
-    public List<FileFullEAEntry> ExtendedAttributes;
+    public SecurityDescriptor? SecurityDescriptor;
+    public List<FileFullEAEntry> ExtendedAttributes = new List<FileFullEAEntry>();
 
     public NTTransactCreateRequest()
     {

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -19,7 +21,7 @@ public class Transaction2QueryPathInformationResponse : Transaction2Subcommand
     // Parameters:
     public ushort EaErrorOffset; // Meaningful only when request's InformationLevel is SMB_INFO_QUERY_EAS_FROM_LIST
     // Data:
-    public byte[] InformationBytes;
+    public byte[] InformationBytes = [];
 
     public Transaction2QueryPathInformationResponse() : base()
     {

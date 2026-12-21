@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.DFS;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -17,7 +19,7 @@ public class Transaction2GetDfsReferralResponse : Transaction2Subcommand
 {
     public const int ParametersLength = 0;
     // Data:
-    public ResponseGetDfsReferral ReferralResponse; 
+    public ResponseGetDfsReferral ReferralResponse = new ResponseGetDfsReferral(); 
 
     public Transaction2GetDfsReferralResponse() : base()
     {

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -31,7 +33,7 @@ public class QueryFileAllInfo : QueryInformation
     public ushort Reserved2;
     public uint EaSize;
     // uint FileNameLength; // In bytes
-    public string FileName; // Unicode
+    public string FileName = String.Empty; // Unicode
 
     public QueryFileAllInfo()
     {

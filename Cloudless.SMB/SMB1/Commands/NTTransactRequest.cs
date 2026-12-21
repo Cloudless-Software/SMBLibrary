@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -30,12 +32,12 @@ public class NTTransactRequest : SMB1Command
     //uint DataOffset;
     //byte SetupCount; // In 2-byte words
     public NTTransactSubcommandName Function;
-    public byte[] Setup;
+    public byte[] Setup = [];
     // Data:
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransParameters; // Trans_Parameters
+    public byte[] TransParameters = []; // Trans_Parameters
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransData; // Trans_Data
+    public byte[] TransData = []; // Trans_Data
 
     public NTTransactRequest() : base()
     {

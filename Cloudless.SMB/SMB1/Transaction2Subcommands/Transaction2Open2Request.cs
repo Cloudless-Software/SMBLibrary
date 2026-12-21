@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -25,9 +27,9 @@ public class Transaction2Open2Request : Transaction2Subcommand
     public OpenMode OpenMode;
     public uint AllocationSize;
     public byte[] Reserved; // 10 bytes
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
     // Data:
-    public FullExtendedAttributeList ExtendedAttributeList;
+    public FullExtendedAttributeList ExtendedAttributeList = new FullExtendedAttributeList();
 
     public Transaction2Open2Request() : base()
     {

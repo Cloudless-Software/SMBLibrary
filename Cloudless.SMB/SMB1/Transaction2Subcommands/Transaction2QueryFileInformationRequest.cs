@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class Transaction2QueryFileInformationRequest : Transaction2Subcommand
     public ushort FID;
     public ushort InformationLevel;
     // Data:
-    public FullExtendedAttributeList GetExtendedAttributeList; // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
+    public FullExtendedAttributeList GetExtendedAttributeList = new FullExtendedAttributeList(); // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
 
     public Transaction2QueryFileInformationRequest() : base()
     {

@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -23,7 +25,7 @@ public class TransactionQueryNamedPipeInfoResponse : TransactionSubcommand
     public byte MaximumInstances;
     public byte CurrentInstances;
     public byte PipeNameLength;
-    public string PipeName; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)
+    public string PipeName = String.Empty; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)
 
     public TransactionQueryNamedPipeInfoResponse() : base()
     {}

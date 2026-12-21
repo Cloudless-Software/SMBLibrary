@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -17,7 +19,7 @@ namespace Cloudless.SMB.SMB1;
 public class ExtendedAttributeName
 {
     private byte AttributeNameLengthInBytes;
-    public string AttributeName; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
+    public string AttributeName = String.Empty; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
 
     public ExtendedAttributeName()
     {

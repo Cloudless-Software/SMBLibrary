@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -20,7 +22,7 @@ public class NTTransactQuerySecurityDescriptorResponse : NTTransactSubcommand
     // Parameters:
     public uint LengthNeeded;
     // Data
-    public SecurityDescriptor SecurityDescriptor; // We might return STATUS_BUFFER_TOO_SMALL without the SecurityDescriptor field
+    public SecurityDescriptor? SecurityDescriptor; // We might return STATUS_BUFFER_TOO_SMALL without the SecurityDescriptor field
 
     public NTTransactQuerySecurityDescriptorResponse()
     {

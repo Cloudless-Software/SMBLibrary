@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -31,10 +33,10 @@ public class FindFileIDBothDirectoryInfo : FindInformation
     public uint EASize;
     //byte ShortNameLength; // In bytes
     public byte Reserved;
-    public string ShortName; // 24 bytes, 8.3 name of the file in Unicode format
+    public string ShortName = String.Empty; // 24 bytes, 8.3 name of the file in Unicode format
     public ushort Reserved2;
     public ulong FileID;
-    public string FileName; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
+    public string FileName = String.Empty; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
     // Omitting the NULL termination from the FileName field in a single SMB_FIND_FILE_BOTH_DIRECTORY_INFO structure
     // (as a response to TRANS2_QUERY_PATH_INFORMATION on a single directory)
     // Will, in some rare but repeatable cases, cause issues with Windows XP SP3 as a client

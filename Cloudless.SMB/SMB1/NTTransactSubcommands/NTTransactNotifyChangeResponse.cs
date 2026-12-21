@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -16,7 +18,7 @@ namespace Cloudless.SMB.SMB1;
 public class NTTransactNotifyChangeResponse : NTTransactSubcommand
 {
     // Parameters:
-    public byte[] FileNotifyInformationBytes;
+    public byte[] FileNotifyInformationBytes = [];
 
     public NTTransactNotifyChangeResponse() : base()
     {

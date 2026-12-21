@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -26,7 +28,7 @@ public class SessionSetupAndXRequestExtended : SMBAndXCommand
     public uint Reserved;
     public Capabilities Capabilities;
     // Data:
-    public byte[] SecurityBlob;
+    public byte[] SecurityBlob = [];
     public string NativeOS;     // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
     public string NativeLanMan; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)
 

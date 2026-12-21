@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class FindFileNamesInfo : FindInformation
     // uint NextEntryOffset;
     public uint FileIndex; // SHOULD be set to zero when sent in a response and SHOULD be ignored when received by the client
     //uint FileNameLength; // In bytes, MUST exclude the null termination.
-    public string FileName; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
+    public string FileName = String.Empty; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
 
     public FindFileNamesInfo() : base()
     {

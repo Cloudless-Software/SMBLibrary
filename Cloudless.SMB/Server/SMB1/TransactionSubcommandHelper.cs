@@ -37,7 +37,7 @@ internal class TransactionSubcommandHelper
             return null;
         }
         TransactionTransactNamedPipeResponse response = new TransactionTransactNamedPipeResponse();
-        response.ReadData = output;
+        response.ReadData = output!;
         return response;
     }
 

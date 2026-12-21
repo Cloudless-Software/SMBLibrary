@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -22,7 +24,7 @@ public class Transaction2SetFileInformationRequest : Transaction2Subcommand
     public ushort InformationLevel;
     public ushort Reserved;
     // Data:
-    public byte[] InformationBytes;
+    public byte[] InformationBytes = [];
 
     public Transaction2SetFileInformationRequest() : base()
     {

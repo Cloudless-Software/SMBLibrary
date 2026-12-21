@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -20,9 +22,9 @@ public class Transaction2SetPathInformationRequest : Transaction2Subcommand
     // Parameters:
     public ushort InformationLevel;
     public uint Reserved;
-    public string FileName; // SMB_STRING
+    public string FileName = String.Empty; // SMB_STRING
     // Data:
-    public byte[] InformationBytes;
+    public byte[] InformationBytes = [];
 
     public Transaction2SetPathInformationRequest() : base()
     {

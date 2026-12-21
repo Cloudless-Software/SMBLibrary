@@ -66,7 +66,7 @@ internal partial class SMB1FileStoreHelper
             return status;
         }
 
-        result = QueryInformationHelper.FromFileInformation(fileInformation);
+        result = QueryInformationHelper.FromFileInformation(fileInformation!);
         return NTStatus.STATUS_SUCCESS;
     }
 }

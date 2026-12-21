@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -28,9 +30,9 @@ public class TransactionSecondaryRequest : SMB1Command
     public ushort DataDisplacement;
     // Data:
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransParameters; // Trans_Parameters
+    public byte[] TransParameters = []; // Trans_Parameters
     // Padding (alignment to 4 byte boundary)
-    public byte[] TransData; // Trans_Data
+    public byte[] TransData = []; // Trans_Data
 
     public TransactionSecondaryRequest() : base()
     {

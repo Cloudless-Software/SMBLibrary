@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -31,7 +33,7 @@ public class FindFileIDFullDirectoryInfo : FindInformation
     public uint EASize;
     public uint Reserved;
     public ulong FileID;
-    public string FileName; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
+    public string FileName = String.Empty; // OEM / Unicode character array. MUST be written as SMB_STRING, and read as fixed length string.
 
     public FindFileIDFullDirectoryInfo() : base()
     {

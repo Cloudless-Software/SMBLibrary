@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class NTTransactSetSecurityDescriptorRequest : NTTransactSubcommand
     public ushort Reserved;
     public SecurityInformation SecurityInformation;
     // Data:
-    public SecurityDescriptor SecurityDescriptor;
+    public SecurityDescriptor SecurityDescriptor = new SecurityDescriptor();
 
     public NTTransactSetSecurityDescriptorRequest()
     {

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.SMB1;
 
 /// <summary>
@@ -21,7 +23,7 @@ public class Transaction2SetFSInformationRequest : Transaction2Subcommand
     public ushort FID;
     public ushort InformationLevel; // This field MUST be a pass-through Information Level.
     // Data:
-    public byte[] InformationBytes;
+    public byte[] InformationBytes = [];
 
     public Transaction2SetFSInformationRequest() : base()
     {
