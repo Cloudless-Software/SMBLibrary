@@ -14,7 +14,7 @@
     <Company>Cloudless Software</Company>
     <Product>Cloudless.SMB</Product>
     <Copyright>Copyright (C) 2014-2026 Tal Aloni. Modifications Copyright (C) 2026 Cloudless Software.</Copyright>
-    <Description>SMB 2.0, SMB 2.1 and SMB 3.0 server and client for .NET. Cloudless Software's fork of SMBLibrary by Tal Aloni.</Description>
+    <Description>SMB 3 server and client for .NET. Cloudless Software's fork of SMBLibrary by Tal Aloni.</Description>
     <PackageProjectUrl>https://github.com/Cloudless-Software/SMBLibrary</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Cloudless-Software/SMBLibrary</RepositoryUrl>
     <Nullable>enable</Nullable>

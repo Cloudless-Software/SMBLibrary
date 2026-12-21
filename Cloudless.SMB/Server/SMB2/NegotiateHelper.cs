@@ -27,28 +27,18 @@ internal class NegotiateHelper
     public const uint ServerMaxReadSizeLargeMTU = 1048576;
     public const uint ServerMaxWriteSizeLargeMTU = 1048576;
 
-    // Special case - SMB2 client initially connecting using SMB1
-    internal static SMB2Command GetNegotiateResponse(List<string> smb2Dialects, GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.3.1 The answer to an SMB1 negotiate that lists "SMB 2.???": dialect 0x02FF, after which the client
+    /// sends an SMB2 NEGOTIATE that lists the SMB 3 dialects. The dialect stays unset until then.
+    /// </summary>
+    internal static SMB2Command GetWildcardNegotiateResponse(GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
     {
         NegotiateResponse response = new NegotiateResponse();
         response.Header.Credits = 1;
-
-        if (smb2Dialects.Contains(SMB2xxxDialect))
-        {
-            response.DialectRevision = SMB2Dialect.SMB2xx;
-        }
-        else if (smb2Dialects.Contains(SMB2002Dialect))
-        {
-            state.Dialect = SMBDialect.SMB202;
-            response.DialectRevision = SMB2Dialect.SMB202;
-        }
-        else
-        {
-            throw new ArgumentException("SMB2 dialect is not present");
-        }
+        response.DialectRevision = SMB2Dialect.SMB2xx;
         response.SecurityMode = SecurityMode.SigningEnabled;
         response.ServerGuid = serverGuid;
-        if (state.Dialect != SMBDialect.SMB202 && transportType == SMBTransportType.DirectTCPTransport)
+        if (transportType == SMBTransportType.DirectTCPTransport)
         {
             response.Capabilities = Capabilities.LargeMTU;
             response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
@@ -77,32 +67,26 @@ internal class NegotiateHelper
         return response;
     }
 
-    internal static SMB2Command GetNegotiateResponse(NegotiateRequest request, GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime, bool enableSMB3)
+    /// <summary>
+    /// SMB 3.0 is the only dialect served. SMB 2.0.2 and 2.1 are not supported: they have no encryption.
+    /// </summary>
+    internal static SMB2Command GetNegotiateResponse(NegotiateRequest request, GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
     {
         NegotiateResponse response = new NegotiateResponse();
-        if (enableSMB3 && request.Dialects.Contains(SMB2Dialect.SMB300))
+        if (request.Dialects.Contains(SMB2Dialect.SMB300))
         {
             state.Dialect = SMBDialect.SMB300;
             response.DialectRevision = SMB2Dialect.SMB300;
         }
-        else if (request.Dialects.Contains(SMB2Dialect.SMB210))
-        {
-            state.Dialect = SMBDialect.SMB210;
-            response.DialectRevision = SMB2Dialect.SMB210;
-        }
-        else if (request.Dialects.Contains(SMB2Dialect.SMB202))
-        {
-            state.Dialect = SMBDialect.SMB202;
-            response.DialectRevision = SMB2Dialect.SMB202;
-        }
         else
         {
-            state.LogToServer(Severity.Verbose, "Negotiate failure: None of the requested SMB2 dialects is supported");
+            // [MS-SMB2] 3.3.5.4 If a common dialect is not found, the server MUST fail the request with STATUS_NOT_SUPPORTED
+            state.LogToServer(Severity.Verbose, "Negotiate failure: the client does not offer SMB 3.0");
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
         }
         response.SecurityMode = SecurityMode.SigningEnabled;
         response.ServerGuid = serverGuid;
-        if (state.Dialect != SMBDialect.SMB202 && transportType == SMBTransportType.DirectTCPTransport)
+        if (transportType == SMBTransportType.DirectTCPTransport)
         {
             response.Capabilities = Capabilities.LargeMTU;
             response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
@@ -149,7 +133,7 @@ internal class NegotiateHelper
     /// ([MS-CIFS] 2.2.4.52.1). The server implements no other SMB1 message.
     /// </summary>
     /// <returns>The SMB2 dialects the request lists. Empty when it is not an SMB_COM_NEGOTIATE, lists no SMB2 dialect,
-    /// or is not valid.</returns>
+    /// or is not valid. Only "SMB 2.???" leads on to SMB 3; a client that lists only "SMB 2.002" cannot be served.</returns>
     internal static List<string> FindSMB2Dialects(ReadOnlySpan<byte> message)
     {
         List<string> result = new List<string>();

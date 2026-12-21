@@ -17,16 +17,10 @@ internal class SMB2Cryptography
 
     public static byte[] CalculateSignature(byte[] signingKey, SMB2Dialect dialect, ReadOnlySpan<byte> buffer, int offset, int paddedLength)
     {
+        RequireSMB3(dialect);
         ReadOnlySpan<byte> message = buffer.Slice(offset, paddedLength);
-        byte[] hash;
-        if (dialect == SMB2Dialect.SMB202 || dialect == SMB2Dialect.SMB210)
-        {
-            hash = HMACSHA256.HashData(signingKey, message);
-        }
-        else
-        {
-            hash = AesCmac.CalculateAesCmac(signingKey, message);
-        }
+        // [MS-SMB2] 3.1.4.1 SMB 3.x signs with AES-128-CMAC
+        byte[] hash = AesCmac.CalculateAesCmac(signingKey, message);
 
         // [MS-SMB2] The first 16 bytes of the hash MUST be copied into the 16-byte signature field of the SMB2 Header.
         return ByteReader.ReadBytes(hash, 0, SMB2Header.SignatureLength);
@@ -45,17 +39,24 @@ internal class SMB2Cryptography
 
     public static byte[] GenerateSigningKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)
     {
-        if (dialect == SMB2Dialect.SMB202 || dialect == SMB2Dialect.SMB210)
-        {
-            return sessionKey;
-        }
-
+        RequireSMB3(dialect);
         string labelString = (dialect == SMB2Dialect.SMB311) ? "SMBSigningKey" : "SMB2AESCMAC";
         byte[] label = GetNullTerminatedAnsiString(labelString);
         byte[] context = (dialect == SMB2Dialect.SMB311) ? preauthIntegrityHashValue ?? throw new ArgumentNullException(nameof(preauthIntegrityHashValue)) : GetNullTerminatedAnsiString("SmbSign");
 
         HMACSHA256 hmac = new HMACSHA256(sessionKey);
         return SP800_1008.DeriveKey(hmac, label, context, 128);
+    }
+
+    /// <summary>
+    /// SMB 2.0.2 and 2.1 (HMAC-SHA256 signing, no encryption) are not supported.
+    /// </summary>
+    private static void RequireSMB3(SMB2Dialect dialect)
+    {
+        if (dialect < SMB2Dialect.SMB300)
+        {
+            throw new ArgumentException("SMB " + dialect.ToString() + " is not supported, SMB 3.0 is the minimum", nameof(dialect));
+        }
     }
 
     public static byte[] GenerateClientEncryptionKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)

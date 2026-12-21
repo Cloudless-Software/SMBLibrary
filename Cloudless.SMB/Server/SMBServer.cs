@@ -32,7 +32,6 @@ public partial class SMBServer
 
     private IPAddress? m_serverAddress;
     private SMBTransportType m_transport;
-    private bool m_enableSMB3;
     private Socket? m_listenerSocket;
     private bool m_listening;
     private DateTime m_serverStartTime;
@@ -50,17 +49,11 @@ public partial class SMBServer
     }
 
     /// <summary>
-    /// Starts the server with SMB 2.0.2 and 2.1. SMB1 is not supported.
+    /// Starts the server. It serves SMB 3.0; SMB1, SMB 2.0.2 and SMB 2.1 are not supported.
     /// </summary>
     public void Start(IPAddress serverAddress, SMBTransportType transport)
     {
-        Start(serverAddress, transport, false);
-    }
-
-    /// <param name="enableSMB3">Also offer SMB 3.0.</param>
-    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB3)
-    {
-        Start(serverAddress, transport, enableSMB3, null);
+        Start(serverAddress, transport, null);
     }
 
     /// <param name="connectionInactivityTimeout">
@@ -69,20 +62,19 @@ public partial class SMBServer
     /// to prevent such connections from hanging around indefinitely, this parameter can be used.
     /// </param>
     /// <exception cref="System.Net.Sockets.SocketException"></exception>
-    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
+    public void Start(IPAddress serverAddress, SMBTransportType transport, TimeSpan? connectionInactivityTimeout)
     {
         int port = (transport == SMBTransportType.DirectTCPTransport ? DirectTCPPort : NetBiosOverTCPPort);
-        Start(serverAddress, transport, port, enableSMB3, connectionInactivityTimeout);
+        Start(serverAddress, transport, port, connectionInactivityTimeout);
     }
 
-    protected internal void Start(IPAddress serverAddress, SMBTransportType transport, int port, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
+    protected internal void Start(IPAddress serverAddress, SMBTransportType transport, int port, TimeSpan? connectionInactivityTimeout)
     {
         if (!m_listening)
         {
             Log(Severity.Information, "Starting server");
             m_serverAddress = serverAddress;
             m_transport = transport;
-            m_enableSMB3 = enableSMB3;
             m_listening = true;
             m_serverStartTime = DateTime.Now;
 
@@ -387,7 +379,7 @@ public partial class SMBServer
 
     private bool AcceptSMB2(ConnectionState state)
     {
-        return (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB202 || state.Dialect == SMBDialect.SMB210 || state.Dialect == SMBDialect.SMB300);
+        return (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB300);
     }
 
     private void ProcessPacket(SessionPacket packet, ref ConnectionState state)
@@ -399,15 +391,10 @@ public partial class SMBServer
             if (SMB2.NegotiateHelper.IsSMB1Message(packet.Trailer))
             {
                 List<string> smb2Dialects = (state.Dialect == SMBDialect.NotSet) ? SMB2.NegotiateHelper.FindSMB2Dialects(packet.Trailer) : new List<string>();
-                if (smb2Dialects.Count > 0)
+                if (smb2Dialects.Contains(SMB2.NegotiateHelper.SMB2xxxDialect))
                 {
                     state.LogToServer(Severity.Verbose, "SMB1 negotiate received, moving to SMB2");
-                    SMB2Command response = SMB2.NegotiateHelper.GetNegotiateResponse(smb2Dialects, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
-                    if (state.Dialect != SMBDialect.NotSet)
-                    {
-                        state = new SMB2ConnectionState(state);
-                        m_connectionManager.AddConnection(state);
-                    }
+                    SMB2Command response = SMB2.NegotiateHelper.GetWildcardNegotiateResponse(m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
                     EnqueueResponse(state, response);
                     return;
                 }

@@ -64,6 +64,16 @@ public class SMB2ClientResponseTests
         client.Disconnect();
     }
 
+    [TestMethod]
+    public void When_ServerChoosesSMB21_ConnectFails()
+    {
+        // SMB 2.1 was not offered: it has no encryption. Before, the client offered 2.0.2 and 2.1 and accepted them.
+        using ScriptedSMB2Server server = new ScriptedSMB2Server(request => request is NegotiateRequest ? CreateNegotiateResponse(SMB2Dialect.SMB210) : null);
+        SMB2Client client = new SMB2Client(2000);
+        Assert.IsFalse(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
+        Assert.IsFalse(client.IsConnected);
+    }
+
     private static int s_sessionSetupCount;
 
     private static SMB2Command AnswerLoginAndTreeConnect(SMB2Command request)
@@ -72,7 +82,7 @@ public class SMB2ClientResponseTests
         {
             case NegotiateRequest:
                 s_sessionSetupCount = 0;
-                return CreateNegotiateResponse(SMB2Dialect.SMB210);
+                return CreateNegotiateResponse(SMB2Dialect.SMB300);
             case SessionSetupRequest:
                 s_sessionSetupCount++;
                 SessionSetupResponse sessionSetupResponse = new SessionSetupResponse();
@@ -111,7 +121,7 @@ public class SMB2ClientResponseTests
             switch (request)
             {
                 case NegotiateRequest:
-                    return CreateNegotiateResponse(SMB2Dialect.SMB210);
+                    return CreateNegotiateResponse(SMB2Dialect.SMB300);
                 case SessionSetupRequest:
                     sessionSetupCount++;
                     SessionSetupResponse sessionSetupResponse = new SessionSetupResponse();

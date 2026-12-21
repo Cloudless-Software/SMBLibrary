@@ -273,6 +273,21 @@ changed as follows:
 - The server could end the whole process when it stopped: a connection accepted just as the listener closed made it
   accept again on the closed listener, which threw on a thread pool thread. It now stops accepting instead. New test:
   `ConnectionRejectionTests.ServerStopsWhileClientsConnect_ProcessKeepsRunning` (crashes the test host on the old code).
+- SMB 2.0.2 and SMB 2.1 are removed; SMB 3.0 is the minimum. They have no encryption and sign with HMAC-SHA256 instead of
+  AES-CMAC. Windows has spoken SMB 3 since Windows 8 (2012), and so has Samba, which most NAS devices and routers use.
+  - The server serves SMB 3.0 only, and fails a negotiate that offers no SMB 3 dialect with STATUS_NOT_SUPPORTED
+    ([MS-SMB2] 3.3.5.4). An SMB1 negotiate that lists "SMB 2.???" still gets the 0x02FF answer that leads to an SMB2
+    negotiate; one that lists only "SMB 2.002" now closes the connection.
+  - `SMBServer.Start` loses `enableSMB3` (SMB 3.0 is always on): `Start(address, transport)`,
+    `Start(address, transport, connectionInactivityTimeout)` and the protected
+    `Start(address, transport, port, connectionInactivityTimeout)`. `SMBDialect` loses `SMB202` and `SMB210`.
+  - `SMB2Client` offers SMB 3.0 and 3.0.2 (and 3.1.1 when enabled), and fails `Connect` when the server picks a
+    dialect it did not offer ([MS-SMB2] 3.2.5.2). Before, it offered 2.0.2 and 2.1 as well and took whatever came back.
+  - `SMB2Cryptography` signs with AES-CMAC only and refuses a 2.x dialect.
+  - Tests: the SMB 2.0.2 and 2.1 signature tests are replaced by `SMB2SigningTests.SMB2xSigning_IsRefused`; tests that
+    negotiated 2.0.2 or 2.1 now use 3.0. New: `ConnectionRejectionTests.SMB2Negotiate_OfferingOnlySMB2x_FailsWithNotSupported`,
+    `SMB1Negotiate_ListingOnlySMB2002_IsDisconnected` (replaces the 2.002 answer test) and
+    `SMB2ClientResponseTests.When_ServerChoosesSMB21_ConnectFails`.
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

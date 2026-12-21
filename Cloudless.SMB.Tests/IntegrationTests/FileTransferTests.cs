@@ -40,7 +40,7 @@ public class FileTransferTests
         shares.Add(new FileSystemShare("Memory", m_store));
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
     }
 
     [TestCleanup]
@@ -126,7 +126,7 @@ public class FileTransferTests
     public void WriteRequestWithDataPastItsPacket_ConnectionIsDropped()
     {
         NegotiateRequest negotiate = new NegotiateRequest();
-        negotiate.Dialects.Add(SMB2Dialect.SMB202);
+        negotiate.Dialects.Add(SMB2Dialect.SMB300);
         negotiate.ClientStartTime = DateTime.UtcNow;
         byte[] nextPacket = ToPacket(negotiate.GetBytes());
 

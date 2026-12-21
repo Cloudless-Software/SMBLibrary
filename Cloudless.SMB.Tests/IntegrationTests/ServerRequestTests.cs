@@ -35,7 +35,7 @@ public class ServerRequestTests
         shares.Add(new FileSystemShare("NoInfo", m_noInformationStore));
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
     }
 
     [TestCleanup]

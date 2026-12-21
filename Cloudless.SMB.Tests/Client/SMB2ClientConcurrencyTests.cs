@@ -240,7 +240,7 @@ public class SMB2ClientConcurrencyTests
     {
         NegotiateResponse response = new NegotiateResponse();
         response.SecurityMode = SecurityMode.SigningEnabled;
-        response.DialectRevision = SMB2Dialect.SMB210;
+        response.DialectRevision = SMB2Dialect.SMB300;
         response.ServerGuid = Guid.NewGuid();
         response.MaxTransactSize = 65536;
         response.MaxReadSize = 65536;

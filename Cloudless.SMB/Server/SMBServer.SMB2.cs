@@ -108,7 +108,7 @@ public partial class SMBServer
             if (command is NegotiateRequest)
             {
                 NegotiateRequest request = (NegotiateRequest)command;
-                SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime, m_enableSMB3);
+                SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
                 if (state.Dialect != SMBDialect.NotSet)
                 {
                     state = new SMB2ConnectionState(state);
@@ -301,10 +301,6 @@ public partial class SMBServer
     {
         switch (smbDialect)
         {
-            case SMBDialect.SMB202:
-                return SMB2Dialect.SMB202;
-            case SMBDialect.SMB210:
-                return SMB2Dialect.SMB210;
             case SMBDialect.SMB300:
                 return SMB2Dialect.SMB300;
             default:

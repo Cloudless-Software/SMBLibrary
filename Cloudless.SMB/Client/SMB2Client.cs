@@ -319,8 +319,7 @@ public class SMB2Client : ISMBClient
         request.Capabilities = Capabilities.Encryption;
         request.ClientGuid = Guid.NewGuid();
         request.ClientStartTime = DateTime.Now;
-        request.Dialects.Add(SMB2Dialect.SMB202);
-        request.Dialects.Add(SMB2Dialect.SMB210);
+        // SMB 2.0.2 and 2.1 are not offered: they have no encryption
         request.Dialects.Add(SMB2Dialect.SMB300);
         request.Dialects.Add(SMB2Dialect.SMB302);
         if (m_enableSMB311Support)
@@ -337,6 +336,12 @@ public class SMB2Client : ISMBClient
         SMB2Command reply = await SendRequestAsync(request, false, false, cancellationToken).ConfigureAwait(false);
         if (reply is NegotiateResponse response && response.Header.Status == NTStatus.STATUS_SUCCESS)
         {
+            // [MS-SMB2] 3.2.5.2 The server must pick one of the dialects that were offered
+            if (!request.Dialects.Contains(response.DialectRevision))
+            {
+                Log("The server chose dialect " + response.DialectRevision.ToString() + ", which was not offered");
+                return false;
+            }
             m_dialect = response.DialectRevision;
             // [MS-SMB2] 3.3.5.7 If Connection.Dialect is "3.1.1" and Session.IsAnonymous and Session.IsGuest
             // are set to FALSE and the request is not signed or not encrypted, then the server MUST disconnect the connection.

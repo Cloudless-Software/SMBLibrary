@@ -32,7 +32,7 @@ public class RequireSigningTests
         // John has a password; any other user name is logged on as a guest
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider(userName => userName == "John" ? "password" : (userName == "Guest" ? String.Empty : null)));
         m_server = new SMBServer(new SMBShareCollection(), gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
     }
 
     [TestCleanup]
