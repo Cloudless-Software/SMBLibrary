@@ -1,6 +1,4 @@
 
-#nullable enable
-
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public enum GSSAttributeName

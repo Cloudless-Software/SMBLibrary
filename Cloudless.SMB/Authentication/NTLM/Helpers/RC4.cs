@@ -6,8 +6,6 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-#nullable enable
-
 namespace System.Security.Cryptography;
 
 public class RC4

@@ -12,8 +12,6 @@ using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.NetBios;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 internal delegate void LogDelegate(Severity severity, string message);

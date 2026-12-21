@@ -7,8 +7,6 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
-#nullable enable
-
 namespace Cloudless.SMB.RPC;
 
 // See DCE 1.1: Remote Procedure Call, Chapter 14.1 - Data Representation Format Label

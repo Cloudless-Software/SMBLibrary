@@ -6,8 +6,6 @@
  */
 using Cloudless.SMB.SMB2;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 /// <summary>

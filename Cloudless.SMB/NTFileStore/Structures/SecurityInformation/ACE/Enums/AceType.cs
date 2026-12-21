@@ -1,6 +1,4 @@
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 public enum AceType : byte

@@ -10,8 +10,6 @@ using System.Security.Cryptography;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Authentication.NTLM;
 
 /// <returns>null if the account does not exist</returns>

@@ -13,8 +13,6 @@ using System.Text;
 
 using System.Diagnostics.CodeAnalysis;
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public class Map<T1, T2> where T1 : notnull where T2 : notnull

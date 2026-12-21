@@ -9,8 +9,6 @@
 using System.Net;
 using Cloudless.SMB.Authentication.GSSAPI;
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 public class SecurityContext

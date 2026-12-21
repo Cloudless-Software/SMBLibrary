@@ -8,8 +8,6 @@
  */
 using System.Buffers.Binary;
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public class LittleEndianWriter

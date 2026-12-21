@@ -12,8 +12,6 @@ using System.Text;
 using Cloudless.SMB.NetBios;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 /// <summary>

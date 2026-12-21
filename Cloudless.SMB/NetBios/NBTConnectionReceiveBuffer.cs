@@ -9,8 +9,6 @@
 using System.Buffers;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.NetBios;
 
 /// <remarks>

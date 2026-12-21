@@ -9,8 +9,6 @@
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Authentication.GSSAPI;
 
 public class GSSContext

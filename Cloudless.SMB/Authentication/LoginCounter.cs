@@ -8,8 +8,6 @@
  */
 using System.Text;
 
-#nullable enable
-
 namespace Cloudless.SMB.Authentication;
 
 public class LoginCounter

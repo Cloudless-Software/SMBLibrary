@@ -10,8 +10,6 @@ using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client.Authentication;
 
 public class NTLMAuthenticationClient : IAuthenticationClient

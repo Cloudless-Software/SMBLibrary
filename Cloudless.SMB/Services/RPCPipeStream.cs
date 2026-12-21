@@ -8,8 +8,6 @@
  */
 using Cloudless.SMB.RPC;
 
-#nullable enable
-
 namespace Cloudless.SMB.Services;
 
 public class RPCPipeStream : Stream

@@ -14,8 +14,6 @@
 using System.Collections;
 using System.Text;
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public delegate void ForDelegate(int i);

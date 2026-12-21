@@ -10,8 +10,6 @@ using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 public class NamedPipeStore : INTFileStore

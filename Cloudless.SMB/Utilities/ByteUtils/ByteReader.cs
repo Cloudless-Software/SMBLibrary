@@ -9,8 +9,6 @@
 using System.Buffers.Binary;
 using System.Text;
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public class ByteReader

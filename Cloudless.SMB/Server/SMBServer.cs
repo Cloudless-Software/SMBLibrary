@@ -14,8 +14,6 @@ using Cloudless.SMB.SMB1;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 public partial class SMBServer

@@ -9,8 +9,6 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public class BlockingQueue<T>

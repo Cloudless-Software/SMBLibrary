@@ -7,8 +7,6 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 public class SMBShareCollection : List<FileSystemShare>

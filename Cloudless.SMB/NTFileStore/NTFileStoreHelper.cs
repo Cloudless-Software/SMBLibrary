@@ -8,8 +8,6 @@
  */
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 public partial class NTFileStoreHelper

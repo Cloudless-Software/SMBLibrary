@@ -2,8 +2,6 @@
 using System.Security.Cryptography;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 /// <summary>

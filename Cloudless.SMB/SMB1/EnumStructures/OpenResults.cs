@@ -9,8 +9,6 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.SMB1;
 
 public struct OpenResults // 2 bytes

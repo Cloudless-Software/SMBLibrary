@@ -10,8 +10,6 @@ using System.Security.Cryptography;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client;
 
 public class NTLMAuthenticationHelper

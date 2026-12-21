@@ -7,8 +7,6 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
-#nullable enable
-
 namespace Cloudless.SMB.Utilities;
 
 public partial class KeyValuePairList<TKey, TValue> : List<KeyValuePair<TKey, TValue>> where TKey : notnull

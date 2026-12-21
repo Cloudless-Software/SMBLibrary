@@ -18,8 +18,6 @@ using Cloudless.SMB.Services;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client;
 
 public class SMB1Client : ISMBClient

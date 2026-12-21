@@ -9,8 +9,6 @@
 using System.Net;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 internal class ConnectionManager

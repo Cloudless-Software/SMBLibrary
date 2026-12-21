@@ -82,6 +82,8 @@ changed as follows:
   - An exception while processing a packet on the receive thread is logged as an error and disconnects that client,
     as tree requests already did. Before, it ended the whole process (it happened with the SPNEGO tokens above).
   - `NBTConnectionReceiveBuffer.IsDisposed` and `ConnectionState.IsReleased` added.
+- New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
+  the process, threads left by rejected connections).
 - Server request fixes:
   - SMB2 CHANGE_NOTIFY and SMB1 NT_TRANSACT_NOTIFY_CHANGE on a file ID that is not open now fail with
     STATUS_FILE_CLOSED (SMB2) or STATUS_INVALID_HANDLE (SMB1). They threw a NullReferenceException, which dropped
@@ -163,8 +165,9 @@ changed as follows:
   - `NamedPipeHelper.BindPipe`, `DfsReferralHelper.GetDfsReferral` and `DfsPath.ShareName` are nullable
     where they can be empty.
 - New tests: `SMB2ClientResponseTests` (2 tests against a scripted server: an encrypted message before
-  session setup, and a success reply to CREATE without a create response).- New tests: `ConnectionRejectionTests` (4 integration tests: rejected packets, the SPNEGO session setup that ended
-  the process, threads left by rejected connections).
+  session setup, and a success reply to CREATE without a create response).
+- Nullable reference checks are switched on for the whole project (`<Nullable>enable</Nullable>`), replacing the
+  `#nullable enable` line in each file.
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

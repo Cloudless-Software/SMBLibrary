@@ -10,8 +10,6 @@ using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.NetBios;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client;
 
 public class NameServiceClient

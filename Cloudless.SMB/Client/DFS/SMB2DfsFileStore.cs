@@ -9,8 +9,6 @@
 using System.Net;
 using Cloudless.SMB.DFS;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client.DFS;
 
 /// <summary>

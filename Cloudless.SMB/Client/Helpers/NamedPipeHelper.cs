@@ -9,8 +9,6 @@
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client;
 
 public class NamedPipeHelper

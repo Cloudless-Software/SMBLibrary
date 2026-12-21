@@ -9,8 +9,6 @@
 using Cloudless.SMB.DFS;
 using Cloudless.SMB.SMB2;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client.DFS;
 
 public class DfsReferralHelper

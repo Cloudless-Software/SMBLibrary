@@ -9,8 +9,6 @@
 using System.Text;
 using Cloudless.SMB.RPC;
 
-#nullable enable
-
 namespace Cloudless.SMB.Services;
 
 /// <summary>

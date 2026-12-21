@@ -8,8 +8,6 @@
  */
 using System.Net;
 
-#nullable enable
-
 namespace Cloudless.SMB.Client;
 
 public interface ISMBClient

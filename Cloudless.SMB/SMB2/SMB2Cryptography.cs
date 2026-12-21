@@ -9,8 +9,6 @@
 using System.Security.Cryptography;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.SMB2;
 
 internal class SMB2Cryptography

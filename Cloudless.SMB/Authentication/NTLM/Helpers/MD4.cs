@@ -30,8 +30,6 @@
 
 using System.Text;
 
-#nullable enable
-
 namespace System.Security.Cryptography;
 
 

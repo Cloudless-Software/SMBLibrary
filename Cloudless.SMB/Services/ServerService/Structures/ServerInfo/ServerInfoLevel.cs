@@ -10,8 +10,6 @@ using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Services;
 
 public abstract class ServerInfoLevel : INDRStructure

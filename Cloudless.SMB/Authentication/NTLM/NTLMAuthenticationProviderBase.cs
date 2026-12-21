@@ -8,8 +8,6 @@
  */
 using Cloudless.SMB.Authentication.GSSAPI;
 
-#nullable enable
-
 namespace Cloudless.SMB.Authentication.NTLM;
 
 public abstract class NTLMAuthenticationProviderBase : IGSSMechanism

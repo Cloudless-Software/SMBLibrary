@@ -8,8 +8,6 @@
  */
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB;
 
 public delegate void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, object context);

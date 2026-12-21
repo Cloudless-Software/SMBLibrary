@@ -8,8 +8,6 @@
  */
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.SMB2;
 
 public class SMB2Header

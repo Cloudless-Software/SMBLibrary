@@ -9,8 +9,6 @@
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
-#nullable enable
-
 namespace Cloudless.SMB.Server;
 
 internal class SMB2ConnectionState : ConnectionState
