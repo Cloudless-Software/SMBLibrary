@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using Cloudless.SMB.Server;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
@@ -36,23 +37,31 @@ public class FindInformationHelper
     }
 
     /// <exception cref="Cloudless.SMB.UnsupportedInformationLevelException"></exception>
-    public static FindInformationList ToFindInformationList(List<QueryDirectoryFileInformation> entries, bool isUnicode, int maxLength)
+    /// <summary>
+    /// Takes the next entries of the search, as many as fit in maxLength, up to maxCount.
+    /// </summary>
+    /// <exception cref="Cloudless.SMB.UnsupportedInformationLevelException"></exception>
+    /// <exception cref="Cloudless.SMB.NTStatusException">The file store could not read the rest of the listing.</exception>
+    internal static FindInformationList ReadFindInformationList(OpenSearch search, int maxCount, bool isUnicode, int maxLength)
     {
         FindInformationList result = new FindInformationList();
         int pageLength = 0;
-        for (int index = 0; index < entries.Count; index++)
+        while (result.Count < maxCount)
         {
-            FindInformation infoEntry = ToFindInformation(entries[index]);
-            int entryLength = infoEntry.GetLength(isUnicode);
-            if (pageLength + entryLength <= maxLength)
-            {
-                result.Add(infoEntry);
-                pageLength += entryLength;
-            }
-            else
+            QueryDirectoryFileInformation? entry = search.Peek();
+            if (entry == null)
             {
                 break;
             }
+            FindInformation infoEntry = ToFindInformation(entry);
+            int entryLength = infoEntry.GetLength(isUnicode);
+            if (pageLength + entryLength > maxLength)
+            {
+                break;
+            }
+            result.Add(infoEntry);
+            pageLength += entryLength;
+            search.Advance();
         }
         return result;
     }

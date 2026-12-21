@@ -21,6 +21,13 @@ public class FindClose2Request : SMB1Command
         SearchHandle = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
     }
 
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParameterCount];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, SearchHandle);
+        return base.GetBytes(isUnicode);
+    }
+
     public override CommandName CommandName
     {
         get

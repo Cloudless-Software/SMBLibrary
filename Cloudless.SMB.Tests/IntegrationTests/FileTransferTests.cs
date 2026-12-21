@@ -192,7 +192,7 @@ public class FileTransferTests
 
         public NTStatus UnlockFile(object handle, long byteOffset, long length) => NTStatus.STATUS_NOT_SUPPORTED;
 
-        public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
         {
             result = null;
             return NTStatus.STATUS_NOT_SUPPORTED;

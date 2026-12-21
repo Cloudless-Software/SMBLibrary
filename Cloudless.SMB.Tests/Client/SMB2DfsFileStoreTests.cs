@@ -392,7 +392,7 @@ public class SMB2DfsFileStoreTests
         public NTStatus FlushFileBuffers(object handle) { throw new NotImplementedException(); }
         public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) { throw new NotImplementedException(); }
         public NTStatus UnlockFile(object handle, long byteOffset, long length) { throw new NotImplementedException(); }
-        public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) { throw new NotImplementedException(); }
+        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) { throw new NotImplementedException(); }
         public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass) { throw new NotImplementedException(); }
         public NTStatus SetFileInformation(object handle, FileInformation information) { throw new NotImplementedException(); }
         public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass) { throw new NotImplementedException(); }

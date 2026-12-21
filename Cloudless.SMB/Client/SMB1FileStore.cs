@@ -142,15 +142,21 @@ public class SMB1FileStore : ISMBFileStore
         throw new NotImplementedException();
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
     {
         throw new NotImplementedException();
     }
 
-    public NTStatus QueryDirectory(out List<FindInformation>? result, string fileName, FindInformationLevel informationLevel)
+    /// <summary>
+    /// Asks the server for the first page of the listing now (TRANS2_FIND_FIRST2), and for each further page
+    /// (TRANS2_FIND_NEXT2) only when the entries before it have been read, so only one page is held at a time.
+    /// </summary>
+    /// <returns>STATUS_SUCCESS with the entries, or the server's reply to the first request, such as STATUS_NO_SUCH_FILE
+    /// when nothing matches.</returns>
+    /// <exception cref="NTStatusException">Thrown by the enumeration when a later page fails.</exception>
+    public NTStatus QueryDirectory(out IEnumerable<FindInformation>? result, string fileName, FindInformationLevel informationLevel)
     {
         result = null;
-        int maxOutputLength = 4096;
         Transaction2FindFirst2Request subcommand = new Transaction2FindFirst2Request();
         subcommand.SearchAttributes = SMBFileAttributes.Hidden | SMBFileAttributes.System | SMBFileAttributes.Directory;
         subcommand.SearchCount = UInt16.MaxValue;
@@ -165,68 +171,114 @@ public class SMB1FileStore : ISMBFileStore
         request.TotalDataCount = (ushort)request.TransData.Length;
         request.TotalParameterCount = (ushort)request.TransParameters.Length;
         request.MaxParameterCount = Transaction2FindFirst2Response.ParametersLength;
-        request.MaxDataCount = (ushort)maxOutputLength;
+        request.MaxDataCount = FindMaxDataCount;
 
         TrySendMessage(request);
         SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
-        if (reply != null)
+        if (reply == null)
         {
-            if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
-            {
-                result = new List<FindInformation>();
-                Transaction2Response response = (Transaction2Response)reply.Commands[0];
-                Transaction2FindFirst2Response subcommandResponse = new Transaction2FindFirst2Response(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
-                FindInformationList findInformationList = subcommandResponse.GetFindInformationList(subcommand.InformationLevel, reply.Header.UnicodeFlag);
-                result.AddRange(findInformationList);
-                bool endOfSearch = subcommandResponse.EndOfSearch;
-                while (!endOfSearch)
-                {
-                    Transaction2FindNext2Request nextSubcommand = new Transaction2FindNext2Request();
-                    nextSubcommand.SID = subcommandResponse.SID;
-                    nextSubcommand.SearchCount = UInt16.MaxValue;
-                    nextSubcommand.Flags = FindFlags.SMB_FIND_CLOSE_AT_EOS | FindFlags.SMB_FIND_CONTINUE_FROM_LAST;
-                    nextSubcommand.InformationLevel = informationLevel;
-                    nextSubcommand.FileName = fileName;
-
-                    request = new Transaction2Request();
-                    request.Setup = nextSubcommand.GetSetup();
-                    request.TransParameters = nextSubcommand.GetParameters(m_client.Unicode);
-                    request.TransData = nextSubcommand.GetData(m_client.Unicode);
-                    request.TotalDataCount = (ushort)request.TransData.Length;
-                    request.TotalParameterCount = (ushort)request.TransParameters.Length;
-                    request.MaxParameterCount = Transaction2FindNext2Response.ParametersLength;
-                    request.MaxDataCount = (ushort)maxOutputLength;
-
-                    TrySendMessage(request);
-                    reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out connectionTerminated);
-                    if (reply == null)
-                    {
-                        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
-                    }
-                    else if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply.Commands[0] is Transaction2Response)
-                    {
-                        response = (Transaction2Response)reply.Commands[0];
-                        Transaction2FindNext2Response nextSubcommandResponse = new Transaction2FindNext2Response(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
-                        findInformationList = nextSubcommandResponse.GetFindInformationList(subcommand.InformationLevel, reply.Header.UnicodeFlag);
-                        result.AddRange(findInformationList);
-                        endOfSearch = nextSubcommandResponse.EndOfSearch;
-                    }
-                    else
-                    {
-                        endOfSearch = true;
-                    }
-                }
-            }
-            else if (reply.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
+            return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        }
+        if (reply.Header.Status != NTStatus.STATUS_SUCCESS)
+        {
             return reply.Header.Status;
         }
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (reply.Commands[0] is not Transaction2Response response)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        Transaction2FindFirst2Response subcommandResponse = new Transaction2FindFirst2Response(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
+        FindInformationList firstPage = subcommandResponse.GetFindInformationList(informationLevel, reply.Header.UnicodeFlag);
+        if (subcommandResponse.EndOfSearch)
+        {
+            // SMB_FIND_CLOSE_AT_EOS: the server has closed the search
+            result = firstPage;
+        }
+        else
+        {
+            result = ReadFindNextPages(firstPage, subcommandResponse.SID, fileName, informationLevel);
+        }
+        return NTStatus.STATUS_SUCCESS;
     }
 
+    private const ushort FindMaxDataCount = 4096;
+
+    /// <summary>
+    /// Reads the search's further pages. A search left before its end is closed (SMB_COM_FIND_CLOSE2), so the server
+    /// does not keep it until logoff.
+    /// </summary>
+    private IEnumerable<FindInformation> ReadFindNextPages(FindInformationList firstPage, ushort searchHandle, string fileName, FindInformationLevel informationLevel)
+    {
+        bool isSearchOpen = true;
+        try
+        {
+            FindInformationList page = firstPage;
+            while (true)
+            {
+                foreach (FindInformation entry in page)
+                {
+                    yield return entry;
+                }
+                if (!isSearchOpen)
+                {
+                    yield break;
+                }
+
+                Transaction2FindNext2Request subcommand = new Transaction2FindNext2Request();
+                subcommand.SID = searchHandle;
+                subcommand.SearchCount = UInt16.MaxValue;
+                subcommand.Flags = FindFlags.SMB_FIND_CLOSE_AT_EOS | FindFlags.SMB_FIND_CONTINUE_FROM_LAST;
+                subcommand.InformationLevel = informationLevel;
+                subcommand.FileName = fileName;
+
+                Transaction2Request request = new Transaction2Request();
+                request.Setup = subcommand.GetSetup();
+                request.TransParameters = subcommand.GetParameters(m_client.Unicode);
+                request.TransData = subcommand.GetData(m_client.Unicode);
+                request.TotalDataCount = (ushort)request.TransData.Length;
+                request.TotalParameterCount = (ushort)request.TransParameters.Length;
+                request.MaxParameterCount = Transaction2FindNext2Response.ParametersLength;
+                request.MaxDataCount = FindMaxDataCount;
+
+                TrySendMessage(request);
+                SMB1Message? reply = m_client.WaitForMessage(CommandName.SMB_COM_TRANSACTION2, out bool connectionTerminated);
+                if (reply == null)
+                {
+                    isSearchOpen = false;
+                    throw new NTStatusException(connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT, "TRANS2_FIND_NEXT2 got no reply");
+                }
+                if (reply.Header.Status != NTStatus.STATUS_SUCCESS)
+                {
+                    throw new NTStatusException(reply.Header.Status, "TRANS2_FIND_NEXT2 failed");
+                }
+                if (reply.Commands[0] is not Transaction2Response response)
+                {
+                    throw new NTStatusException(NTStatus.STATUS_INVALID_SMB, "TRANS2_FIND_NEXT2 got a reply of another type");
+                }
+                Transaction2FindNext2Response subcommandResponse = new Transaction2FindNext2Response(response.TransParameters, response.TransData, reply.Header.UnicodeFlag);
+                page = subcommandResponse.GetFindInformationList(informationLevel, reply.Header.UnicodeFlag);
+                // SMB_FIND_CLOSE_AT_EOS: the server closes the search at its end
+                isSearchOpen = !subcommandResponse.EndOfSearch;
+                if (isSearchOpen && page.Count == 0)
+                {
+                    // A page with no entries that is not the end makes no progress: asking again would never end
+                    throw new NTStatusException(NTStatus.STATUS_INVALID_SMB, "TRANS2_FIND_NEXT2 returned no entries before the end of the search");
+                }
+            }
+        }
+        finally
+        {
+            if (isSearchOpen)
+            {
+                FindClose2Request closeRequest = new FindClose2Request();
+                closeRequest.SearchHandle = searchHandle;
+                TrySendMessage(closeRequest);
+                // Its status is not reported: this runs as the enumeration ends, perhaps because of an earlier failure
+                m_client.WaitForMessage(CommandName.SMB_COM_FIND_CLOSE2, out _);
+            }
+        }
+    }
     public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
     {
         result = null;

@@ -335,7 +335,7 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return dfsHandle.FileStore.UnlockFile(dfsHandle.Handle, byteOffset, length);
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
         return dfsHandle.FileStore.QueryDirectory(out result, dfsHandle.Handle, fileName, informationClass);

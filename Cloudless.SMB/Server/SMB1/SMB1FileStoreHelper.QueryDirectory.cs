@@ -21,8 +21,9 @@ internal partial class SMB1FileStoreHelper
     // '\Directory\<.inf' (Update driver will use this syntax)
     // '\Directory\exefile"*' (cmd.exe will use this syntax when entering an exe without its extension, explorer will use this opening a directory from the run menu)
     /// <param name="fileNamePattern">The filename pattern to search for. This field MAY contain wildcard characters</param>
+    /// <param name="search">Reads the matching entries as they are sent. It keeps the directory open until it is disposed.</param>
     /// <exception cref="System.UnauthorizedAccessException"></exception>
-    public static NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, INTFileStore fileStore, string fileNamePattern, FileInformationClass fileInformation, SecurityContext securityContext)
+    internal static NTStatus StartSearch(out OpenSearch? search, INTFileStore fileStore, string fileNamePattern, FileInformationClass fileInformation, SecurityContext securityContext)
     {
         int separatorIndex = fileNamePattern.LastIndexOf('\\');
         if (separatorIndex >= 0)
@@ -36,16 +37,22 @@ internal partial class SMB1FileStoreHelper
             NTStatus status = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)accessMask, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, createOptions, securityContext);
             if (status != NTStatus.STATUS_SUCCESS)
             {
-                result = null;
+                search = null;
                 return status;
             }
-            status = fileStore.QueryDirectory(out result, handle!, fileName, fileInformation);
-            fileStore.CloseFile(handle!);
+            status = fileStore.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? entries, handle!, fileName, fileInformation);
+            if (status != NTStatus.STATUS_SUCCESS)
+            {
+                fileStore.CloseFile(handle!);
+                search = null;
+                return status;
+            }
+            search = new OpenSearch(entries!, fileInformation, () => fileStore.CloseFile(handle!));
             return status;
         }
         else
         {
-            result = null;
+            search = null;
             return NTStatus.STATUS_INVALID_PARAMETER;
         }
     }

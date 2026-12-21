@@ -29,74 +29,76 @@ internal class QueryDirectoryHelper
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_ACCESS_DENIED);
         }
 
-        FileSystemShare fileSystemShare = (FileSystemShare)share;
-
         FileID fileID = request.FileId;
         OpenSearch? openSearch = session.GetOpenSearch(fileID);
-        if (openSearch == null || request.Reopen)
+        bool isNewSearch = (openSearch == null || request.Reopen || request.Restart);
+        if (isNewSearch)
         {
-            if (request.Reopen)
-            {
-                session.RemoveOpenSearch(fileID);
-            }
-            List<QueryDirectoryFileInformation>? entries;
+            // [MS-SMB2] 3.3.5.18: SMB2_RESTART_SCANS and SMB2_REOPEN restart the scan with the search pattern specified
+            IEnumerable<QueryDirectoryFileInformation>? entries;
             NTStatus searchStatus = share.FileStore.QueryDirectory(out entries, openFile.Handle, request.FileName, request.FileInformationClass);
             if (searchStatus != NTStatus.STATUS_SUCCESS)
             {
+                session.RemoveOpenSearch(fileID);
                 state.LogToServer(Severity.Verbose, "Query Directory on '{0}{1}', Searched for '{2}', NTStatus: {3}", share.Name, openFile.Path, request.FileName, searchStatus.ToString());
                 return new ErrorResponse(request.CommandName, searchStatus);
             }
-            state.LogToServer(Severity.Information, "Query Directory on '{0}{1}', Searched for '{2}', found {3} matching entries", share.Name, openFile.Path, request.FileName, entries!.Count);
-            openSearch = session.AddOpenSearch(fileID, entries, 0);
+            state.LogToServer(Severity.Information, "Query Directory on '{0}{1}', Searched for '{2}'", share.Name, openFile.Path, request.FileName);
+            openSearch = new OpenSearch(entries!, request.FileInformationClass, null);
+            session.AddOpenSearch(fileID, openSearch);
         }
-
-        if (request.Restart || request.Reopen)
+        else if (request.FileInformationClass != openSearch!.FileInformationClass)
         {
-            openSearch.EnumerationLocation = 0;
-        }
-
-        if (openSearch.Entries.Count == 0)
-        {
-            // [MS-SMB2] If there are no entries to return [..] the server MUST fail the request with STATUS_NO_SUCH_FILE.
-            session.RemoveOpenSearch(fileID);
-            return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_SUCH_FILE);
-        }
-
-        if (openSearch.EnumerationLocation == openSearch.Entries.Count)
-        {
-            return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_MORE_FILES);
+            // We do not support changing FileInformationClass during a search (unless SMB2_REOPEN is set).
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
         }
 
         List<QueryDirectoryFileInformation> page = new List<QueryDirectoryFileInformation>();
         int pageLength = 0;
-        for (int index = openSearch.EnumerationLocation; index < openSearch.Entries.Count; index++)
+        try
         {
-            QueryDirectoryFileInformation fileInformation = openSearch.Entries[index];
-            if (fileInformation.FileInformationClass != request.FileInformationClass)
+            QueryDirectoryFileInformation? fileInformation = openSearch!.Peek();
+            if (fileInformation == null)
             {
-                // We do not support changing FileInformationClass during a search (unless SMB2_REOPEN is set).
-                return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
+                if (isNewSearch)
+                {
+                    // [MS-SMB2] If there are no entries to return [..] the server MUST fail the request with STATUS_NO_SUCH_FILE.
+                    session.RemoveOpenSearch(fileID);
+                    return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_SUCH_FILE);
+                }
+                return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_MORE_FILES);
             }
 
-            int entryLength = fileInformation.Length;
-            if (pageLength + entryLength <= request.OutputBufferLength)
+            while (fileInformation != null)
             {
+                if (fileInformation.FileInformationClass != request.FileInformationClass)
+                {
+                    throw new InvalidOperationException("The file store returned " + fileInformation.FileInformationClass.ToString() + " entries when " + request.FileInformationClass.ToString() + " was asked for");
+                }
+
+                int entryLength = fileInformation.Length;
+                if (pageLength + entryLength > request.OutputBufferLength)
+                {
+                    break;
+                }
                 page.Add(fileInformation);
                 int paddedLength = (int)Math.Ceiling((double)entryLength / 8) * 8;
                 pageLength += paddedLength;
-                openSearch.EnumerationLocation = index + 1;
-            }
-            else
-            {
-                break;
-            }
+                openSearch.Advance();
 
-            if (request.ReturnSingleEntry)
-            {
-                break;
+                if (request.ReturnSingleEntry)
+                {
+                    break;
+                }
+                fileInformation = openSearch.Peek();
             }
         }
-        
+        catch (NTStatusException ex)
+        {
+            session.RemoveOpenSearch(fileID);
+            state.LogToServer(Severity.Verbose, "Query Directory on '{0}{1}' failed while reading entries. NTStatus: {2}", share.Name, openFile.Path, ex.Status.ToString());
+            return new ErrorResponse(request.CommandName, ex.Status);
+        }
         QueryDirectoryResponse response = new QueryDirectoryResponse();
         response.SetFileInformationList(page);
         return response;

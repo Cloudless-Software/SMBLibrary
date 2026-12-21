@@ -41,7 +41,16 @@ public interface INTFileStore
 
     NTStatus UnlockFile(object handle, long byteOffset, long length);
 
-    NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass);
+    /// <summary>
+    /// Starts listing a directory, from its first entry. The entries are read as the result is enumerated, so a large
+    /// directory is never held in memory whole.
+    /// </summary>
+    /// <param name="result">The matching entries. Enumerate it while the handle is open, once. Starting another
+    /// listing on the same handle ends this one.</param>
+    /// <param name="fileName">The name to match. It may contain wildcards.</param>
+    /// <returns>STATUS_SUCCESS with the entries, which may be none, or why the listing could not start.</returns>
+    /// <exception cref="NTStatusException">Thrown by the enumeration when a later part of the listing cannot be read.</exception>
+    NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass);
 
     NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass);
 

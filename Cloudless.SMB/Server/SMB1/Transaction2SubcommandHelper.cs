@@ -22,7 +22,6 @@ internal class Transaction2SubcommandHelper
             fileNamePattern = @"\" + fileNamePattern;
         }
 
-        List<QueryDirectoryFileInformation>? entries;
         FileInformationClass informationClass;
         try
         {
@@ -35,33 +34,54 @@ internal class Transaction2SubcommandHelper
             return null;
         }
 
-        NTStatus searchStatus = SMB1FileStoreHelper.QueryDirectory(out entries, share.FileStore, fileNamePattern, informationClass, session.SecurityContext);
+        OpenSearch? search;
+        NTStatus searchStatus = SMB1FileStoreHelper.StartSearch(out search, share.FileStore, fileNamePattern, informationClass, session.SecurityContext);
         if (searchStatus != NTStatus.STATUS_SUCCESS)
         {
             state.LogToServer(Severity.Verbose, "FindFirst2: Searched for '{0}{1}', NTStatus: {2}", share.Name, fileNamePattern, searchStatus.ToString());
             header.Status = searchStatus;
             return null;
         }
-        // QueryDirectory sets entries when it succeeds
-        Debug.Assert(entries != null);
+        // StartSearch sets search when it succeeds
+        Debug.Assert(search != null);
         // We ignore SearchAttributes
-        state.LogToServer(Severity.Information, "FindFirst2: Searched for '{0}{1}', found {2} matching entries", share.Name, fileNamePattern, entries.Count);
+        state.LogToServer(Severity.Information, "FindFirst2: Searched for '{0}{1}'", share.Name, fileNamePattern);
 
-        // [MS-CIFS] If no matching entries are found, the server SHOULD fail the request with STATUS_NO_SUCH_FILE.
-        if (entries.Count == 0)
-        {
-            header.Status = NTStatus.STATUS_NO_SUCH_FILE;
-            return null;
-        }
-
-        bool returnResumeKeys = (subcommand.Flags & FindFlags.SMB_FIND_RETURN_RESUME_KEYS) > 0;
-        int entriesToReturn = Math.Min(subcommand.SearchCount, entries.Count);
-        List<QueryDirectoryFileInformation> segment = entries.GetRange(0, entriesToReturn);
-        int maxLength = (int)maxDataCount;
-        FindInformationList findInformationList;
+        bool isSearchKept = false;
         try
         {
-            findInformationList = FindInformationHelper.ToFindInformationList(segment, header.UnicodeFlag, maxLength);
+            // [MS-CIFS] If no matching entries are found, the server SHOULD fail the request with STATUS_NO_SUCH_FILE.
+            if (search.Peek() == null)
+            {
+                header.Status = NTStatus.STATUS_NO_SUCH_FILE;
+                return null;
+            }
+
+            int maxLength = (int)maxDataCount;
+            FindInformationList findInformationList = FindInformationHelper.ReadFindInformationList(search, subcommand.SearchCount, header.UnicodeFlag, maxLength);
+            Transaction2FindFirst2Response response = new Transaction2FindFirst2Response();
+            response.SetFindInformationList(findInformationList, header.UnicodeFlag);
+            response.EndOfSearch = (search.Peek() == null);
+            // If [..] the search fit within a single response and SMB_FIND_CLOSE_AT_EOS is set in the Flags field,
+            // or if SMB_FIND_CLOSE_AFTER_REQUEST is set in the request,
+            // the server SHOULD return a SID field value of zero.
+            // This indicates that the search has been closed and is no longer active on the server.
+            if ((response.EndOfSearch && subcommand.CloseAtEndOfSearch) || subcommand.CloseAfterRequest)
+            {
+                response.SID = 0;
+            }
+            else
+            {
+                ushort? searchHandle = session.AddOpenSearch(header.TID, search);
+                if (!searchHandle.HasValue)
+                {
+                    header.Status = NTStatus.STATUS_OS2_NO_MORE_SIDS;
+                    return null;
+                }
+                isSearchKept = true;
+                response.SID = searchHandle.Value;
+            }
+            return response;
         }
         catch (UnsupportedInformationLevelException)
         {
@@ -69,29 +89,19 @@ internal class Transaction2SubcommandHelper
             header.Status = NTStatus.STATUS_OS2_INVALID_LEVEL;
             return null;
         }
-        int returnCount = findInformationList.Count;
-        Transaction2FindFirst2Response response = new Transaction2FindFirst2Response();
-        response.SetFindInformationList(findInformationList, header.UnicodeFlag);
-        response.EndOfSearch = (returnCount == entries.Count);
-        // If [..] the search fit within a single response and SMB_FIND_CLOSE_AT_EOS is set in the Flags field,
-        // or if SMB_FIND_CLOSE_AFTER_REQUEST is set in the request,
-        // the server SHOULD return a SID field value of zero.
-        // This indicates that the search has been closed and is no longer active on the server.
-        if ((response.EndOfSearch && subcommand.CloseAtEndOfSearch) || subcommand.CloseAfterRequest)
+        catch (NTStatusException ex)
         {
-            response.SID = 0;
+            state.LogToServer(Severity.Verbose, "FindFirst2: Searched for '{0}{1}', failed while reading entries. NTStatus: {2}", share.Name, fileNamePattern, ex.Status.ToString());
+            header.Status = ex.Status;
+            return null;
         }
-        else
+        finally
         {
-            ushort? searchHandle = session.AddOpenSearch(entries, returnCount);
-            if (!searchHandle.HasValue)
+            if (!isSearchKept)
             {
-                header.Status = NTStatus.STATUS_OS2_NO_MORE_SIDS;
-                return null;
+                search.Dispose();
             }
-            response.SID = searchHandle.Value;
         }
-        return response;
     }
 
     internal static Transaction2FindNext2Response? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2FindNext2Request subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
@@ -104,14 +114,13 @@ internal class Transaction2SubcommandHelper
             return null;
         }
 
-        bool returnResumeKeys = (subcommand.Flags & FindFlags.SMB_FIND_RETURN_RESUME_KEYS) > 0;
         int maxLength = (int)maxDataCount;
-        int maxCount = Math.Min(openSearch.Entries.Count - openSearch.EnumerationLocation, subcommand.SearchCount);
-        List<QueryDirectoryFileInformation> segment = openSearch.Entries.GetRange(openSearch.EnumerationLocation, maxCount);
         FindInformationList findInformationList;
+        bool endOfSearch;
         try
         {
-            findInformationList = FindInformationHelper.ToFindInformationList(segment, header.UnicodeFlag, maxLength);
+            findInformationList = FindInformationHelper.ReadFindInformationList(openSearch, subcommand.SearchCount, header.UnicodeFlag, maxLength);
+            endOfSearch = (openSearch.Peek() == null);
         }
         catch (UnsupportedInformationLevelException)
         {
@@ -119,18 +128,22 @@ internal class Transaction2SubcommandHelper
             header.Status = NTStatus.STATUS_OS2_INVALID_LEVEL;
             return null;
         }
-        int returnCount = findInformationList.Count;
+        catch (NTStatusException ex)
+        {
+            session.RemoveOpenSearch(subcommand.SID);
+            state.LogToServer(Severity.Verbose, "FindNext2: Failed while reading entries. NTStatus: {0}", ex.Status.ToString());
+            header.Status = ex.Status;
+            return null;
+        }
         Transaction2FindNext2Response response = new Transaction2FindNext2Response();
         response.SetFindInformationList(findInformationList, header.UnicodeFlag);
-        openSearch.EnumerationLocation += returnCount;
-        response.EndOfSearch = (openSearch.EnumerationLocation == openSearch.Entries.Count);
+        response.EndOfSearch = endOfSearch;
         if (response.EndOfSearch)
         {
             session.RemoveOpenSearch(subcommand.SID);
         }
         return response;
     }
-
     internal static Transaction2QueryFSInformationResponse? GetSubcommandResponse(SMB1Header header, uint maxDataCount, Transaction2QueryFSInformationRequest subcommand, ISMBShare share, SMB1ConnectionState state, SMB1Session session)
     {
         if (share is FileSystemShare)

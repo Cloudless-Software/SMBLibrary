@@ -184,45 +184,82 @@ public class SMB2FileStore : ISMBFileStore
         throw new NotImplementedException();
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
+    /// <summary>
+    /// Asks the server for the first page of the listing now, and for each further page only when the entries before it
+    /// have been read, so only one page is held at a time.
+    /// </summary>
+    /// <returns>STATUS_SUCCESS with the entries, or the server's reply to the first request, such as STATUS_NO_SUCH_FILE
+    /// when nothing matches.</returns>
+    /// <exception cref="NTStatusException">Thrown by the enumeration when a later page fails.</exception>
+    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
     {
-        result = new List<QueryDirectoryFileInformation>();
+        result = null;
+        NTStatus status = QueryDirectoryPage(out List<QueryDirectoryFileInformation>? firstPage, (FileID)handle, fileName, informationClass, true);
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return status;
+        }
+        result = ReadDirectory(firstPage!, (FileID)handle, fileName, informationClass);
+        return NTStatus.STATUS_SUCCESS;
+    }
+
+    private IEnumerable<QueryDirectoryFileInformation> ReadDirectory(List<QueryDirectoryFileInformation> firstPage, FileID handle, string fileName, FileInformationClass informationClass)
+    {
+        List<QueryDirectoryFileInformation>? page = firstPage;
+        while (true)
+        {
+            foreach (QueryDirectoryFileInformation entry in page!)
+            {
+                yield return entry;
+            }
+            NTStatus status = QueryDirectoryPage(out page, handle, fileName, informationClass, false);
+            if (status == NTStatus.STATUS_NO_MORE_FILES)
+            {
+                yield break;
+            }
+            else if (status != NTStatus.STATUS_SUCCESS)
+            {
+                throw new NTStatusException(status, "QUERY_DIRECTORY failed");
+            }
+        }
+    }
+
+    /// <param name="reopen">Starts the listing again from the first entry. Otherwise the server continues where the
+    /// last page ended.</param>
+    private NTStatus QueryDirectoryPage(out List<QueryDirectoryFileInformation>? page, FileID handle, string fileName, FileInformationClass informationClass, bool reopen)
+    {
+        page = null;
         QueryDirectoryRequest request = new QueryDirectoryRequest();
         request.Header.CreditCharge = (ushort)Math.Ceiling((double)m_client.MaxTransactSize / BytesPerCredit);
         request.FileInformationClass = informationClass;
-        request.Reopen = true;
-        request.FileId = (FileID)handle;
+        request.Reopen = reopen;
+        request.FileId = handle;
         request.OutputBufferLength = m_client.MaxTransactSize;
         request.FileName = fileName;
 
         TrySendCommand(request);
         SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        if (response == null)
         {
-            while (response.Header.Status == NTStatus.STATUS_SUCCESS && response is QueryDirectoryResponse)
-            {
-                List<QueryDirectoryFileInformation> page = ((QueryDirectoryResponse)response).GetFileInformationList(informationClass);
-                result.AddRange(page);
-                request.Reopen = false;
-                TrySendCommand(request);
-                response = m_client.WaitForCommand(request.MessageID, out connectionTerminated);
-                if (response == null)
-                {
-                    return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
-                }
-            }
-
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
+            return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        }
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
+        {
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not QueryDirectoryResponse queryDirectoryResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        page = queryDirectoryResponse.GetFileInformationList(informationClass);
+        if (page.Count == 0)
+        {
+            // A success reply with no entries makes no progress: asking again would never end
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTStatus.STATUS_SUCCESS;
     }
-
     public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
     {
         result = null;

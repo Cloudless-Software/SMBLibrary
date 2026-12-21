@@ -64,7 +64,12 @@ internal class ConnectionManager
     /// </summary>
     public void SendSMBKeepAlive(TimeSpan inactivityDuration)
     {
-        List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
+        List<ConnectionState> connections;
+        // A connection that ends at the same time removes itself from the list
+        lock (m_activeConnections)
+        {
+            connections = new List<ConnectionState>(m_activeConnections);
+        }
         foreach (ConnectionState connection in connections)
         {
             if (connection.LastReceiveDT.Add(inactivityDuration) < DateTime.UtcNow &&
@@ -88,7 +93,12 @@ internal class ConnectionManager
 
     public void ReleaseAllConnections()
     {
-        List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
+        List<ConnectionState> connections;
+        // A connection that ends at the same time removes itself from the list
+        lock (m_activeConnections)
+        {
+            connections = new List<ConnectionState>(m_activeConnections);
+        }
         foreach (ConnectionState connection in connections)
         {
             ReleaseConnection(connection);

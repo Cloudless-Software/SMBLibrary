@@ -27,7 +27,7 @@ internal class SMB1Session
     private Dictionary<ushort, OpenFileObject> m_openFiles = new Dictionary<ushort, OpenFileObject>();
 
     // Key is search handle a.k.a. Search ID
-    private Dictionary<ushort, OpenSearch> m_openSearches = new Dictionary<ushort, OpenSearch>();
+    private Dictionary<ushort, (ushort TreeID, OpenSearch Search)> m_openSearches = new Dictionary<ushort, (ushort TreeID, OpenSearch Search)>();
     private ushort m_nextSearchHandle = 1;
 
     public SMB1Session(SMB1ConnectionState connection, ushort userID, string userName, string? machineName, byte[]? sessionKey, object? accessToken)
@@ -67,6 +67,15 @@ internal class SMB1Session
         {
             lock (m_connection)
             {
+                // A search keeps its directory open in the tree's file store
+                foreach (KeyValuePair<ushort, (ushort TreeID, OpenSearch Search)> openSearch in new List<KeyValuePair<ushort, (ushort TreeID, OpenSearch Search)>>(m_openSearches))
+                {
+                    if (openSearch.Value.TreeID == treeID)
+                    {
+                        m_openSearches.Remove(openSearch.Key);
+                        openSearch.Value.Search.Dispose();
+                    }
+                }
                 List<ushort> fileIDList = new List<ushort>(m_openFiles.Keys);
                 foreach (ushort fileID in fileIDList)
                 {
@@ -148,27 +157,40 @@ internal class SMB1Session
         return null;
     }
 
-    public ushort? AddOpenSearch(List<QueryDirectoryFileInformation> entries, int enumerationLocation)
+    /// <returns>The search handle (SID), or null when there are none left. The session disposes the search once it is removed.</returns>
+    public ushort? AddOpenSearch(ushort treeID, OpenSearch openSearch)
     {
-        ushort? searchHandle = AllocateSearchHandle();
-        if (searchHandle.HasValue)
+        lock (m_connection)
         {
-            OpenSearch openSearch = new OpenSearch(entries, enumerationLocation);
-            m_openSearches.Add(searchHandle.Value, openSearch);
+            ushort? searchHandle = AllocateSearchHandle();
+            if (searchHandle.HasValue)
+            {
+                m_openSearches.Add(searchHandle.Value, (treeID, openSearch));
+            }
+            return searchHandle;
         }
-        return searchHandle;
     }
 
     public OpenSearch? GetOpenSearch(ushort searchHandle)
     {
-        OpenSearch? openSearch;
-        m_openSearches.TryGetValue(searchHandle, out openSearch);
-        return openSearch;
+        lock (m_connection)
+        {
+            m_openSearches.TryGetValue(searchHandle, out (ushort TreeID, OpenSearch Search) openSearch);
+            return openSearch.Search;
+        }
     }
 
     public void RemoveOpenSearch(ushort searchHandle)
     {
-        m_openSearches.Remove(searchHandle);
+        (ushort TreeID, OpenSearch Search) openSearch;
+        lock (m_connection)
+        {
+            if (!m_openSearches.Remove(searchHandle, out openSearch))
+            {
+                return;
+            }
+        }
+        openSearch.Search.Dispose();
     }
 
     /// <summary>

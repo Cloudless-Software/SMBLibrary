@@ -252,31 +252,65 @@ public class NTDirectoryFileSystem : INTFileStore
         return NtUnlockFile((IntPtr)handle, out ioStatusBlock, ref byteOffset, ref length, 0);
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
     {
-        IO_STATUS_BLOCK ioStatusBlock;
+        result = null;
         byte[] buffer = new byte[QueryDirectoryBufferSize];
-        UNICODE_STRING fileNameStructure = new UNICODE_STRING(fileName);
-        result = new List<QueryDirectoryFileInformation>();
-        bool restartScan = true;
+        // The first page is read now, so that a listing that cannot start returns its status
+        NTStatus status = QueryDirectoryPage(out List<QueryDirectoryFileInformation> firstPage, (IntPtr)handle, buffer, fileName, informationClass, true);
+        if (status == NTStatus.STATUS_NO_MORE_FILES)
+        {
+            result = [];
+            return NTStatus.STATUS_SUCCESS;
+        }
+        else if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return status;
+        }
+        result = ReadDirectory(firstPage, (IntPtr)handle, buffer, fileName, informationClass);
+        return NTStatus.STATUS_SUCCESS;
+    }
+
+    private static IEnumerable<QueryDirectoryFileInformation> ReadDirectory(List<QueryDirectoryFileInformation> firstPage, IntPtr handle, byte[] buffer, string fileName, FileInformationClass informationClass)
+    {
+        List<QueryDirectoryFileInformation> page = firstPage;
         while (true)
         {
-            NTStatus status = NtQueryDirectoryFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, buffer, (uint)buffer.Length, (byte)informationClass, false, ref fileNameStructure, restartScan);
+            foreach (QueryDirectoryFileInformation entry in page)
+            {
+                yield return entry;
+            }
+            NTStatus status = QueryDirectoryPage(out page, handle, buffer, fileName, informationClass, false);
             if (status == NTStatus.STATUS_NO_MORE_FILES)
             {
-                break;
+                yield break;
             }
             else if (status != NTStatus.STATUS_SUCCESS)
             {
-                return status;
+                throw new NTStatusException(status, "NtQueryDirectoryFile failed");
             }
-            int numberOfBytesWritten = (int)ioStatusBlock.Information;
-            List<QueryDirectoryFileInformation> page = QueryDirectoryFileInformation.ReadFileInformationList(buffer, 0, informationClass);
-            result.AddRange(page);
-            restartScan = false;
         }
-        fileNameStructure.Dispose();
-        return NTStatus.STATUS_SUCCESS;
+    }
+
+    /// <param name="restartScan">The directory handle keeps the place in the listing; this starts it again from the first entry.</param>
+    private static NTStatus QueryDirectoryPage(out List<QueryDirectoryFileInformation> page, IntPtr handle, byte[] buffer, string fileName, FileInformationClass informationClass, bool restartScan)
+    {
+        page = null;
+        IO_STATUS_BLOCK ioStatusBlock;
+        UNICODE_STRING fileNameStructure = new UNICODE_STRING(fileName);
+        try
+        {
+            NTStatus status = NtQueryDirectoryFile(handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, buffer, (uint)buffer.Length, (byte)informationClass, false, ref fileNameStructure, restartScan);
+            if (status == NTStatus.STATUS_SUCCESS)
+            {
+                page = QueryDirectoryFileInformation.ReadFileInformationList(buffer, 0, informationClass);
+            }
+            return status;
+        }
+        finally
+        {
+            fileNameStructure.Dispose();
+        }
     }
 
     public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)

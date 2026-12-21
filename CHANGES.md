@@ -208,6 +208,27 @@ changed as follows:
   signing. A guest session stays unsigned. It replaces setting the private field `m_signingRequired`.
 - New tests: `RequireSigningTests` (4), `FileTransferTests.ReadLongerThanNegotiated_FailsWithInvalidParameter` and
   `SMB2ClientResponseTests.When_ServerSendsMoreDataThanAskedFor_ReadFileFails`.
+- Folder listings are read as they are sent, so a large folder is no longer held in memory whole, by the server or by
+  the client. Listing 300,000 files through `SMB2Client` and the server in one process grew memory by 96 MB before and
+  by 5.5 MB now.
+  - `INTFileStore.QueryDirectory` returns `IEnumerable<QueryDirectoryFileInformation>`, read as it is enumerated. Its
+    status says whether the listing could start; a later failure throws `NTStatusException`, which carries the status.
+  - The server keeps the listing's enumerator and the next entry, not every entry (`OpenSearch`). It ends the listing
+    when the file is closed, the tree is disconnected, or another listing starts on the same handle.
+  - SMB2_RESTART_SCANS starts the listing again from the file store, with the search pattern of the request, as
+    [MS-SMB2] 3.3.5.18 says. Before, it went back to the start of the list it had kept.
+  - SMB1 TRANS2_FIND_FIRST2 keeps the directory open until the search ends, instead of reading it whole and closing it.
+    `SMB_COM_FIND_CLOSE2` and a tree disconnect close it.
+  - `SMB2FileStore.QueryDirectory` and `SMB1FileStore.QueryDirectory` ask for each further page only when the entries
+    before it have been read. They return STATUS_SUCCESS; before, the end of a listing came back as
+    STATUS_NO_MORE_FILES. A reply with no entries that is not the end fails with STATUS_INVALID_SMB instead of asking
+    again forever. `SMB1FileStore` closes a search left before its end.
+  - `FindClose2Request` writes its search handle; before, it sent no parameters.
+  - `NTDirectoryFileSystem.QueryDirectory` reads 4 KB pages from Windows as they are enumerated.
+- The server copied its connection list without the lock when it stopped and when it sent keep-alives, while a
+  connection that ended removed itself, so `SMBServer.Stop` could fail with NullReferenceException.
+- New tests: `DirectoryListingTests` (7: memory on a 300,000-file folder, listing again, closing during a listing, a
+  failure part-way, no match, SMB1 listing, leaving an SMB1 listing).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

@@ -98,6 +98,8 @@ internal class SMB2Session
                     OpenFileObject openFile = m_openFiles[fileID];
                     if (openFile.TreeID == treeID)
                     {
+                        // A listing in progress reads through the handle, so it ends first
+                        RemoveOpenSearch(new FileID { Volatile = fileID });
                         share.FileStore.CloseFile(openFile.Handle);
                         m_openFiles.Remove(fileID);
                     }
@@ -166,10 +168,7 @@ internal class SMB2Session
         {
             m_openFiles.Remove(fileID.Volatile);
         }
-        lock (m_openSearches)
-        {
-            m_openSearches.Remove(fileID.Volatile);
-        }
+        RemoveOpenSearch(fileID);
     }
 
     public List<OpenFileInformation> GetOpenFilesInformation()
@@ -185,14 +184,18 @@ internal class SMB2Session
         return result;
     }
 
-    public OpenSearch AddOpenSearch(FileID fileID, List<QueryDirectoryFileInformation> entries, int enumerationLocation)
+    /// <summary>
+    /// Starts a listing on the open file. A listing already in progress on it ends.
+    /// </summary>
+    public void AddOpenSearch(FileID fileID, OpenSearch openSearch)
     {
-        OpenSearch openSearch = new OpenSearch(entries, enumerationLocation);
+        OpenSearch? previous;
         lock (m_openSearches)
         {
+            m_openSearches.Remove(fileID.Volatile, out previous);
             m_openSearches.Add(fileID.Volatile, openSearch);
         }
-        return openSearch;
+        previous?.Dispose();
     }
 
     public OpenSearch? GetOpenSearch(FileID fileID)
@@ -207,10 +210,12 @@ internal class SMB2Session
 
     public void RemoveOpenSearch(FileID fileID)
     {
+        OpenSearch? openSearch;
         lock (m_openSearches)
         {
-            m_openSearches.Remove(fileID.Volatile);
+            m_openSearches.Remove(fileID.Volatile, out openSearch);
         }
+        openSearch?.Dispose();
     }
 
     /// <summary>

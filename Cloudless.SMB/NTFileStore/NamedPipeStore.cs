@@ -160,7 +160,7 @@ public class NamedPipeStore : INTFileStore
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus QueryDirectory(out List<QueryDirectoryFileInformation>? result, object directoryHandle, string fileName, FileInformationClass informationClass)
+    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object directoryHandle, string fileName, FileInformationClass informationClass)
     {
         result = null;
         return NTStatus.STATUS_NOT_SUPPORTED;
