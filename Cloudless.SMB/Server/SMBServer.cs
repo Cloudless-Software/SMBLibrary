@@ -10,7 +10,6 @@ using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.NetBios;
-using Cloudless.SMB.SMB1;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
@@ -20,8 +19,6 @@ public partial class SMBServer
 {
     public static readonly int NetBiosOverTCPPort = 139;
     public static readonly int DirectTCPPort = 445;
-    public const string NTLanManagerDialect = "NT LM 0.12";
-    public static readonly bool EnableExtendedSecurity = true;
     private static readonly int InactivityMonitoringInterval = 30000; // Check every 30 seconds
 
     private SMBShareCollection m_shares; // e.g. Shared folders
@@ -35,8 +32,6 @@ public partial class SMBServer
 
     private IPAddress? m_serverAddress;
     private SMBTransportType m_transport;
-    private bool m_enableSMB1;
-    private bool m_enableSMB2;
     private bool m_enableSMB3;
     private Socket? m_listenerSocket;
     private bool m_listening;
@@ -54,19 +49,18 @@ public partial class SMBServer
         m_connectionManager = new ConnectionManager();
     }
 
+    /// <summary>
+    /// Starts the server with SMB 2.0.2 and 2.1. SMB1 is not supported.
+    /// </summary>
     public void Start(IPAddress serverAddress, SMBTransportType transport)
     {
-        Start(serverAddress, transport, true, true);
+        Start(serverAddress, transport, false);
     }
 
-    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB1, bool enableSMB2)
+    /// <param name="enableSMB3">Also offer SMB 3.0.</param>
+    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB3)
     {
-        Start(serverAddress, transport, enableSMB1, enableSMB2, false);
-    }
-
-    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB1, bool enableSMB2, bool enableSMB3)
-    {
-        Start(serverAddress, transport, enableSMB1, enableSMB2, enableSMB3, null);
+        Start(serverAddress, transport, enableSMB3, null);
     }
 
     /// <param name="connectionInactivityTimeout">
@@ -75,26 +69,19 @@ public partial class SMBServer
     /// to prevent such connections from hanging around indefinitely, this parameter can be used.
     /// </param>
     /// <exception cref="System.Net.Sockets.SocketException"></exception>
-    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB1, bool enableSMB2, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
+    public void Start(IPAddress serverAddress, SMBTransportType transport, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
     {
         int port = (transport == SMBTransportType.DirectTCPTransport ? DirectTCPPort : NetBiosOverTCPPort);
-        Start(serverAddress, transport, port, enableSMB1, enableSMB2, enableSMB3, connectionInactivityTimeout);
+        Start(serverAddress, transport, port, enableSMB3, connectionInactivityTimeout);
     }
 
-    protected internal void Start(IPAddress serverAddress, SMBTransportType transport, int port, bool enableSMB1, bool enableSMB2, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
+    protected internal void Start(IPAddress serverAddress, SMBTransportType transport, int port, bool enableSMB3, TimeSpan? connectionInactivityTimeout)
     {
         if (!m_listening)
         {
-            if (enableSMB3 && !enableSMB2)
-            {
-                throw new ArgumentException("SMB2 must be enabled for SMB3 to be enabled");
-            }
-
             Log(Severity.Information, "Starting server");
             m_serverAddress = serverAddress;
             m_transport = transport;
-            m_enableSMB1 = enableSMB1;
-            m_enableSMB2 = enableSMB2;
             m_enableSMB3 = enableSMB3;
             m_listening = true;
             m_serverStartTime = DateTime.Now;
@@ -162,7 +149,7 @@ public partial class SMBServer
             // See http://stackoverflow.com/questions/7704417/socket-endaccept-error-10054
             if (ex.ErrorCode == WSAECONNRESET || ex.ErrorCode == WSAETIMEDOUT)
             {
-                listenerSocket.BeginAccept(ConnectRequestCallback, listenerSocket);
+                AcceptNextConnection(listenerSocket);
             }
             Log(Severity.Debug, "Connection request error {0}", ex.ErrorCode);
             return;
@@ -213,7 +200,20 @@ public partial class SMBServer
             clientSocket.Close();
         }
 
-        listenerSocket.BeginAccept(ConnectRequestCallback, listenerSocket);
+        AcceptNextConnection(listenerSocket);
+    }
+
+    private void AcceptNextConnection(Socket listenerSocket)
+    {
+        try
+        {
+            listenerSocket.BeginAccept(ConnectRequestCallback, listenerSocket);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Stop closed the listener while this connection was being accepted. Before, this exception was thrown on a
+            // thread pool thread, which ended the whole process.
+        }
     }
 
     private void ReceiveCallback(IAsyncResult result)
@@ -387,67 +387,35 @@ public partial class SMBServer
 
     private bool AcceptSMB2(ConnectionState state)
     {
-        return m_enableSMB2 && (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB202 || state.Dialect == SMBDialect.SMB210 || state.Dialect == SMBDialect.SMB300);
+        return (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB202 || state.Dialect == SMBDialect.SMB210 || state.Dialect == SMBDialect.SMB300);
     }
 
     private void ProcessPacket(SessionPacket packet, ref ConnectionState state)
     {
         if (packet is SessionMessagePacket)
         {
-            // Note: To be compatible with SMB2 specifications, we must accept SMB_COM_NEGOTIATE.
-            // We will disconnect the connection if m_enableSMB1 == false and the client does not support SMB2.
-            // SMB2 messages are processed by TryProcessSMB2Packet.
-            bool acceptSMB1 = (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.NTLM012);
-
-            if (SMB1Header.IsValidSMB1Header(packet.Trailer))
+            // SMB2 messages are processed by TryProcessSMB2Packet. The only SMB1 message accepted is the
+            // SMB_COM_NEGOTIATE that a client uses to move to SMB2 ([MS-SMB2] 3.3.5.3).
+            if (SMB2.NegotiateHelper.IsSMB1Message(packet.Trailer))
             {
-                if (!acceptSMB1)
+                List<string> smb2Dialects = (state.Dialect == SMBDialect.NotSet) ? SMB2.NegotiateHelper.FindSMB2Dialects(packet.Trailer) : new List<string>();
+                if (smb2Dialects.Count > 0)
                 {
-                    state.LogToServer(Severity.Verbose, "Rejected SMB1 message");
-                    m_connectionManager.ReleaseConnection(state);
-                    return;
-                }
-
-                SMB1Message? message = null;
-                try
-                {
-                    message = SMB1Message.GetSMB1Message(packet.Trailer);
-                }
-                catch (Exception ex)
-                {
-                    state.LogToServer(Severity.Warning, "Invalid SMB1 message: " + ex.Message);
-                    m_connectionManager.ReleaseConnection(state);
-                    return;
-                }
-                state.LogToServer(Severity.Verbose, "SMB1 message received: {0} requests, First request: {1}, Packet length: {2}", message.Commands.Count, message.Commands[0].CommandName.ToString(), packet.Length);
-                if (state.Dialect == SMBDialect.NotSet && m_enableSMB2)
-                {
-                    // Check if the client supports SMB 2
-                    List<string> smb2Dialects = SMB2.NegotiateHelper.FindSMB2Dialects(message);
-                    if (smb2Dialects.Count > 0)
+                    state.LogToServer(Severity.Verbose, "SMB1 negotiate received, moving to SMB2");
+                    SMB2Command response = SMB2.NegotiateHelper.GetNegotiateResponse(smb2Dialects, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
+                    if (state.Dialect != SMBDialect.NotSet)
                     {
-                        SMB2Command response = SMB2.NegotiateHelper.GetNegotiateResponse(smb2Dialects, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
-                        if (state.Dialect != SMBDialect.NotSet)
-                        {
-                            state = new SMB2ConnectionState(state);
-                            m_connectionManager.AddConnection(state);
-                        }
-                        EnqueueResponse(state, response);
-                        return;
+                        state = new SMB2ConnectionState(state);
+                        m_connectionManager.AddConnection(state);
                     }
+                    EnqueueResponse(state, response);
+                    return;
                 }
 
-                if (m_enableSMB1)
-                {
-                    ProcessSMB1Message(message, ref state);
-                }
-                else
-                {
-                    // [MS-SMB2] 3.3.5.3.2 If the string is not present in the dialect list and the server does not implement SMB,
-                    // the server MUST disconnect the connection [..] without sending a response.
-                    state.LogToServer(Severity.Verbose, "Rejected SMB1 message");
-                    m_connectionManager.ReleaseConnection(state);
-                }
+                // [MS-SMB2] 3.3.5.3.2 If the string is not present in the dialect list and the server does not implement SMB,
+                // the server MUST disconnect the connection [..] without sending a response.
+                state.LogToServer(Severity.Verbose, "Rejected SMB1 message");
+                m_connectionManager.ReleaseConnection(state);
             }
             else
             {
@@ -490,7 +458,7 @@ public partial class SMBServer
             catch (SocketException ex)
             {
                 state.LogToServer(Severity.Debug, "Failed to send packet. SocketException: {0}", ex.Message);
-                // Note: m_connectionManager contains SMB1ConnectionState or SMB2ConnectionState instances that were constructed from the initial
+                // Note: m_connectionManager contains SMB2ConnectionState instances that were constructed from the initial
                 // ConnectionState instance given to this method. for this reason, we must use state.ClientEndPoint to find and release the connection.
                 m_connectionManager.ReleaseConnection(state.ClientEndPoint);
                 return;

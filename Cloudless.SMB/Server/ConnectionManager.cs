@@ -75,14 +75,7 @@ internal class ConnectionManager
             if (connection.LastReceiveDT.Add(inactivityDuration) < DateTime.UtcNow &&
                 connection.LastSendDT.Add(inactivityDuration) < DateTime.UtcNow)
             {
-                if (connection is SMB1ConnectionState)
-                {
-                    // [MS-CIFS] Clients SHOULD, at minimum, send an SMB_COM_ECHO to the server every few minutes.
-                    // This means that an unsolicited SMB_COM_ECHO reply is not likely to be sent on a connection that is alive.
-                    Cloudless.SMB.SMB1.SMB1Message echoReply = SMB1.EchoHelper.GetUnsolicitedEchoReply();
-                    SMBServer.EnqueueMessage(connection, echoReply);
-                }
-                else if (connection is SMB2ConnectionState)
+                if (connection is SMB2ConnectionState)
                 {
                     Cloudless.SMB.SMB2.EchoResponse echoResponse = SMB2.EchoHelper.GetUnsolicitedEchoResponse();
                     SMBServer.EnqueueResponse(connection, echoResponse);

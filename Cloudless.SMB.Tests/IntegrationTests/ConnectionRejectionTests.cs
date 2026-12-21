@@ -34,7 +34,7 @@ public class ConnectionRejectionTests
         SMBShareCollection shares = new SMBShareCollection();
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, true, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
     }
 
     [TestCleanup]
@@ -105,6 +105,137 @@ public class ConnectionRejectionTests
         Assert.AreNotEqual(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, response.Header.Status);
 
         AssertServerStillAcceptsLogons();
+    }
+
+    [TestMethod]
+    public void SMB1Negotiate_ListingSMB2002_GetsAnSMB2NegotiateResponse()
+    {
+        // [MS-SMB2] 3.3.5.3.1 A client may open with an SMB1 negotiate that lists SMB2 dialects. SMB1 itself is not supported.
+        using Socket socket = ConnectRaw();
+        socket.Send(CreateSMB1Message(0x72, CreateDialects("NT LM 0.12", "SMB 2.002")));
+
+        SMB2Command response = SMB2Command.ReadResponse(ReceivePacket(socket).Trailer, 0);
+        Assert.IsInstanceOfType<NegotiateResponse>(response);
+        Assert.AreEqual(SMB2Dialect.SMB202, ((NegotiateResponse)response).DialectRevision);
+    }
+
+    [TestMethod]
+    public void SMB1Negotiate_ListingSMB2Wildcard_LeadsToAnSMB2Negotiate()
+    {
+        using Socket socket = ConnectRaw();
+        socket.Send(CreateSMB1Message(0x72, CreateDialects("NT LM 0.12", "SMB 2.002", "SMB 2.???")));
+
+        // [MS-SMB2] 3.3.5.3.1 The server answers with dialect 0x02FF, and the client then sends an SMB2 negotiate
+        NegotiateResponse wildcardResponse = (NegotiateResponse)SMB2Command.ReadResponse(ReceivePacket(socket).Trailer, 0);
+        Assert.AreEqual(SMB2Dialect.SMB2xx, wildcardResponse.DialectRevision);
+        NegotiateRequest negotiate = new NegotiateRequest();
+        negotiate.Header.MessageID = 1;
+        negotiate.Dialects.Add(SMB2Dialect.SMB210);
+        negotiate.ClientStartTime = DateTime.UtcNow;
+        SendSMB2(socket, negotiate);
+        NegotiateResponse response = (NegotiateResponse)SMB2Command.ReadResponse(ReceivePacket(socket).Trailer, 0);
+        Assert.AreEqual(SMB2Dialect.SMB210, response.DialectRevision);
+    }
+
+    [TestMethod]
+    public void SMB1Negotiate_WithoutSMB2Dialects_IsDisconnected()
+    {
+        AssertServerDisconnects(CreateSMB1Message(0x72, CreateDialects("PC NETWORK PROGRAM 1.0", "NT LM 0.12")));
+        AssertServerStillAcceptsLogons();
+    }
+
+    [TestMethod]
+    public void OtherSMB1Command_IsDisconnected()
+    {
+        // SMB_COM_ECHO with the dialect strings as its data: only SMB_COM_NEGOTIATE is read
+        AssertServerDisconnects(CreateSMB1Message(0x2B, CreateDialects("SMB 2.002")));
+        AssertServerStillAcceptsLogons();
+    }
+
+    [TestMethod]
+    public void SMB1Negotiate_WithByteCountPastTheEnd_IsDisconnected()
+    {
+        byte[] dialects = CreateDialects("SMB 2.002");
+        byte[] packet = CreateSMB1Message(0x72, dialects);
+        // ByteCount sits after the 4-byte NetBIOS header, the 32-byte SMB1 header and WordCount
+        packet[4 + 32 + 1] = (byte)(dialects.Length + 10);
+        AssertServerDisconnects(packet);
+        AssertServerStillAcceptsLogons();
+    }
+
+    [TestMethod]
+    public void ServerStopsWhileClientsConnect_ProcessKeepsRunning()
+    {
+        // Before the fix, a connection accepted just as the server stopped made the server accept again on the
+        // closed listener, which threw on a thread pool thread and ended the whole process (the test host here).
+        for (int index = 0; index < 200; index++)
+        {
+            // A port the system says is free, rather than a random one that may be in use
+            TcpListener freePort = new TcpListener(IPAddress.Loopback, 0);
+            freePort.Start();
+            int port = ((IPEndPoint)freePort.LocalEndpoint).Port;
+            freePort.Stop();
+            SMBServer server = new SMBServer(new SMBShareCollection(), new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password")));
+            server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, port, false, null);
+            using Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            Task connect = socket.ConnectAsync(IPAddress.Loopback, port);
+            server.Stop();
+            try
+            {
+                connect.Wait(1000);
+            }
+            catch (AggregateException)
+            {
+                // Refused when the listener closed first
+            }
+        }
+        // Give any accept callback still running time to finish
+        Thread.Sleep(500);
+        AssertServerStillAcceptsLogons();
+    }
+
+    private Socket ConnectRaw()
+    {
+        Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Connect(IPAddress.Loopback, m_serverPort);
+        socket.ReceiveTimeout = 5000;
+        return socket;
+    }
+
+    /// <summary>
+    /// [MS-CIFS] 2.2.4.52.1 Each dialect is the buffer format 0x02 and a null-terminated string.
+    /// </summary>
+    private static byte[] CreateDialects(params string[] dialects)
+    {
+        List<byte> data = new List<byte>();
+        foreach (string dialect in dialects)
+        {
+            data.Add(0x02);
+            data.AddRange(System.Text.Encoding.ASCII.GetBytes(dialect));
+            data.Add(0x00);
+        }
+        return data.ToArray();
+    }
+
+    /// <summary>
+    /// A NetBIOS session message holding an SMB1 message with no parameter words ([MS-CIFS] 2.2.3.1).
+    /// </summary>
+    private static byte[] CreateSMB1Message(byte command, byte[] data)
+    {
+        byte[] message = new byte[32 + 1 + 2 + data.Length];
+        message[0] = 0xFF;
+        message[1] = (byte)'S';
+        message[2] = (byte)'M';
+        message[3] = (byte)'B';
+        message[4] = command;
+        message[13] = 0x18; // Flags: case insensitive, canonicalized paths
+        message[32] = 0; // WordCount
+        message[33] = (byte)data.Length;
+        message[34] = (byte)(data.Length >> 8);
+        data.CopyTo(message, 35);
+        SessionMessagePacket packet = new SessionMessagePacket();
+        packet.Trailer = message;
+        return packet.GetBytes();
     }
 
     private static void SendSMB2(Socket socket, SMB2Command command)

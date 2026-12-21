@@ -131,26 +131,58 @@ internal class NegotiateHelper
         return response;
     }
 
-    internal static List<string> FindSMB2Dialects(Cloudless.SMB.SMB1.SMB1Message message)
+    private const int SMB1HeaderLength = 32;
+    private const byte SMB1NegotiateCommand = 0x72;
+    private const byte DialectBufferFormat = 0x02;
+
+    /// <summary>
+    /// True when the message starts with the SMB1 protocol signature (0xFF 'S' 'M' 'B').
+    /// </summary>
+    internal static bool IsSMB1Message(ReadOnlySpan<byte> message)
     {
-        if (message.Commands.Count > 0 && message.Commands[0] is Cloudless.SMB.SMB1.NegotiateRequest)
-        {
-            Cloudless.SMB.SMB1.NegotiateRequest request = (Cloudless.SMB.SMB1.NegotiateRequest)message.Commands[0];
-            return FindSMB2Dialects(request);
-        }
-        return new List<string>();
+        return message.Length >= 4 && message[0] == 0xFF && message[1] == (byte)'S' && message[2] == (byte)'M' && message[3] == (byte)'B';
     }
 
-    internal static List<string> FindSMB2Dialects(Cloudless.SMB.SMB1.NegotiateRequest request)
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.3 A client that also speaks SMB1 may open the connection with an SMB1 SMB_COM_NEGOTIATE that lists
+    /// "SMB 2.002" or "SMB 2.???" among its dialects, to move to SMB2. This reads the SMB2 dialects of such a request
+    /// ([MS-CIFS] 2.2.4.52.1). The server implements no other SMB1 message.
+    /// </summary>
+    /// <returns>The SMB2 dialects the request lists. Empty when it is not an SMB_COM_NEGOTIATE, lists no SMB2 dialect,
+    /// or is not valid.</returns>
+    internal static List<string> FindSMB2Dialects(ReadOnlySpan<byte> message)
     {
         List<string> result = new List<string>();
-        if (request.Dialects.Contains(SMB2002Dialect))
+        // The header, then a WordCount of 0 (the request has no parameters), then ByteCount
+        if (!IsSMB1Message(message) || message.Length < SMB1HeaderLength + 3 || message[4] != SMB1NegotiateCommand || message[SMB1HeaderLength] != 0)
         {
-            result.Add(SMB2002Dialect);
+            return result;
         }
-        if (request.Dialects.Contains(SMB2xxxDialect))
+        int byteCount = LittleEndianConverter.ToUInt16(message, SMB1HeaderLength + 1);
+        int dataOffset = SMB1HeaderLength + 3;
+        if (dataOffset + byteCount > message.Length)
         {
-            result.Add(SMB2xxxDialect);
+            return result;
+        }
+
+        ReadOnlySpan<byte> data = message.Slice(dataOffset, byteCount);
+        while (data.Length > 0)
+        {
+            if (data[0] != DialectBufferFormat)
+            {
+                return new List<string>();
+            }
+            int terminator = data.Slice(1).IndexOf((byte)0);
+            if (terminator < 0)
+            {
+                return new List<string>();
+            }
+            string dialect = System.Text.Encoding.ASCII.GetString(data.Slice(1, terminator));
+            if ((dialect == SMB2002Dialect || dialect == SMB2xxxDialect) && !result.Contains(dialect))
+            {
+                result.Add(dialect);
+            }
+            data = data.Slice(1 + terminator + 1);
         }
         return result;
     }

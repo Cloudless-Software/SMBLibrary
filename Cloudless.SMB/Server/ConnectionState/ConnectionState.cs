@@ -163,7 +163,7 @@ internal class ConnectionState
 
     /// <summary>
     /// True once ConnectionManager.ReleaseConnection has run for this connection. Every copy of the state
-    /// (ConnectionState, SMB1ConnectionState, SMB2ConnectionState) shares the receive buffer, which is disposed only there.
+    /// (ConnectionState, SMB2ConnectionState) shares the receive buffer, which is disposed only there.
     /// </summary>
     public bool IsReleased
     {

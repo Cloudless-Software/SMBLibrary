@@ -40,7 +40,7 @@ public class FileTransferTests
         shares.Add(new FileSystemShare("Memory", m_store));
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, true, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
     }
 
     [TestCleanup]

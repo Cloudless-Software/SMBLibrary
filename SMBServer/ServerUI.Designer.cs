@@ -36,9 +36,6 @@ namespace SMBServer
             this.lblTransport = new System.Windows.Forms.Label();
             this.lblAddress = new System.Windows.Forms.Label();
             this.chkIntegratedWindowsAuthentication = new System.Windows.Forms.CheckBox();
-            this.chkSMB1 = new System.Windows.Forms.CheckBox();
-            this.chkSMB2 = new System.Windows.Forms.CheckBox();
-            this.label1 = new System.Windows.Forms.Label();
             this.SuspendLayout();
             // 
             // comboIPAddress
@@ -123,47 +120,10 @@ namespace SMBServer
             this.chkIntegratedWindowsAuthentication.Text = "Integrated Windows Authentication";
             this.chkIntegratedWindowsAuthentication.UseVisualStyleBackColor = true;
             // 
-            // chkSMB1
-            // 
-            this.chkSMB1.AutoSize = true;
-            this.chkSMB1.Checked = true;
-            this.chkSMB1.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkSMB1.Location = new System.Drawing.Point(79, 86);
-            this.chkSMB1.Name = "chkSMB1";
-            this.chkSMB1.Size = new System.Drawing.Size(95, 17);
-            this.chkSMB1.TabIndex = 16;
-            this.chkSMB1.Text = "SMB 1.0/CIFS";
-            this.chkSMB1.UseVisualStyleBackColor = true;
-            this.chkSMB1.CheckedChanged += new System.EventHandler(this.chkSMB1_CheckedChanged);
-            // 
-            // chkSMB2
-            // 
-            this.chkSMB2.AutoSize = true;
-            this.chkSMB2.Checked = true;
-            this.chkSMB2.Location = new System.Drawing.Point(204, 86);
-            this.chkSMB2.Name = "chkSMB2";
-            this.chkSMB2.Size = new System.Drawing.Size(93, 17);
-            this.chkSMB2.TabIndex = 17;
-            this.chkSMB2.Text = "SMB 2.0 / 2.1";
-            this.chkSMB2.UseVisualStyleBackColor = true;
-            this.chkSMB2.CheckedChanged += new System.EventHandler(this.chkSMB2_CheckedChanged);
-            // 
-            // label1
-            // 
-            this.label1.AutoSize = true;
-            this.label1.Location = new System.Drawing.Point(12, 87);
-            this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(49, 13);
-            this.label1.TabIndex = 18;
-            this.label1.Text = "Protocol:";
-            // 
             // ServerUI
             // 
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.ClientSize = new System.Drawing.Size(444, 145);
-            this.Controls.Add(this.label1);
-            this.Controls.Add(this.chkSMB1);
-            this.Controls.Add(this.chkSMB2);
             this.Controls.Add(this.chkIntegratedWindowsAuthentication);
             this.Controls.Add(this.lblTransport);
             this.Controls.Add(this.lblAddress);
@@ -195,9 +155,6 @@ namespace SMBServer
         private System.Windows.Forms.Label lblTransport;
         private System.Windows.Forms.Label lblAddress;
         private System.Windows.Forms.CheckBox chkIntegratedWindowsAuthentication;
-        private System.Windows.Forms.CheckBox chkSMB1;
-        private System.Windows.Forms.CheckBox chkSMB2;
-        private System.Windows.Forms.Label label1;
     }
 }
 

@@ -35,7 +35,7 @@ public class ParallelTreeRequestsTests
         IGSSMechanism gssMechanism = new IndependentNTLMAuthenticationProvider((username) => "password");
         GSSProvider gssProvider = new GSSProvider(gssMechanism);
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, true, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
     }
 
     [TestCleanup]

@@ -253,6 +253,26 @@ changed as follows:
 - New tests: `SMB2ClientConcurrencyTests` (7 against a server that answers when the test says: parallel reads
   answered in reverse order, cancel before and after an interim reply, timeout, no timeout after an interim
   reply, dropped connection, waiting for credits).
+- SMB1 (SMB 1.0/CIFS) is removed: the server's SMB1 support, `SMB1Client`, `SMB1FileStore`, the SMB1 message
+  classes (`Cloudless.SMB.SMB1`) and the SMB1 file information structures (`Cloudless.SMB.SMB1FileStore`). Windows
+  has shipped with SMB1 switched off since 2017, and SMB1 has no encryption and weaker message signing.
+  - The server still answers the SMB1 negotiate that a client may open with to move to SMB2 ([MS-SMB2] 3.3.5.3):
+    when it lists "SMB 2.002" or "SMB 2.???", the reply is an SMB2 negotiate response. Any other SMB1 message closes
+    the connection without a reply. A small reader of that one request replaces the SMB1 message classes.
+  - `SMBServer.Start` loses its `enableSMB1` and `enableSMB2` arguments (SMB2 is always on):
+    `Start(address, transport)`, `Start(address, transport, enableSMB3)`,
+    `Start(address, transport, enableSMB3, connectionInactivityTimeout)`, and the protected
+    `Start(address, transport, port, enableSMB3, connectionInactivityTimeout)`.
+  - `SMBDialect.NTLM012` and the SMB1-only status codes (`STATUS_SMB_BAD_COMMAND`, `STATUS_SMB_BAD_FID`,
+    `STATUS_SMB_BAD_TID`, `STATUS_OS2_INVALID_ACCESS`, `STATUS_OS2_NO_MORE_SIDS`, `STATUS_OS2_INVALID_LEVEL`) are
+    removed. The SMBServer sample has no protocol check boxes any more.
+  - Removed tests: 6 SMB1 tests in `ServerRequestTests` and `DirectoryListingTests`, and the SMB1 negotiate
+    response parsing test. New tests in `ConnectionRejectionTests` (5: SMB1 negotiate with "SMB 2.002", with
+    "SMB 2.???" followed by an SMB2 negotiate, without SMB2 dialects, another SMB1 command, and a byte count past
+    the end of the message).
+- The server could end the whole process when it stopped: a connection accepted just as the listener closed made it
+  accept again on the closed listener, which threw on a thread pool thread. It now stops accepting instead. New test:
+  `ConnectionRejectionTests.ServerStopsWhileClientsConnect_ProcessKeepsRunning` (crashes the test host on the old code).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

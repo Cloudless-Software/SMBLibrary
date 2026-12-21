@@ -9,7 +9,6 @@ using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Client;
 using Cloudless.SMB.Server;
-using Cloudless.SMB.SMB1;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using FileAttributes = Cloudless.SMB.FileAttributes;
 
@@ -36,7 +35,7 @@ public class DirectoryListingTests
         shares.Add(new FileSystemShare("Folder", m_store));
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, true, true, false, null);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, null);
     }
 
     [TestCleanup]
@@ -156,60 +155,12 @@ public class DirectoryListingTests
         client.Disconnect();
     }
 
-    [TestMethod]
-    public void SMB1_ListsEveryEntry()
-    {
-        m_store.FileCount = 5000;
-        SMB1Client client = ConnectSMB1(out SMB1FileStore share);
-
-        NTStatus status = share.QueryDirectory(out IEnumerable<FindInformation> entries, @"\*", FindInformationLevel.SMB_FIND_FILE_DIRECTORY_INFO);
-
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        int count = 0;
-        foreach (FindInformation entry in entries)
-        {
-            Assert.AreEqual(ListingFileStore.GetFileName(count), ((FindFileDirectoryInfo)entry).FileName);
-            count++;
-        }
-        Assert.AreEqual(5000, count);
-        // The server closed the search, and the folder it had open, at the end
-        Assert.AreEqual(1, m_store.EndedListings);
-        Assert.AreEqual(0, m_store.OpenHandles);
-        client.Disconnect();
-    }
-
-    [TestMethod]
-    public void SMB1_LeavingTheListing_ClosesTheServerSearch()
-    {
-        m_store.FileCount = 5000;
-        SMB1Client client = ConnectSMB1(out SMB1FileStore share);
-
-        share.QueryDirectory(out IEnumerable<FindInformation> entries, @"\*", FindInformationLevel.SMB_FIND_FILE_DIRECTORY_INFO);
-        // More than the first page, so the search is still open on the server
-        Assert.AreEqual(1000, entries.Take(1000).Count());
-
-        Assert.AreEqual(1, m_store.EndedListings);
-        Assert.AreEqual(0, m_store.OpenHandles);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Echo());
-        client.Disconnect();
-    }
-
     private SMB2Client ConnectSMB2(out ISMBFileStore share)
     {
         SMB2Client client = new SMB2Client();
         Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
         share = client.TreeConnect("Folder", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        return client;
-    }
-
-    private SMB1Client ConnectSMB1(out SMB1FileStore share)
-    {
-        SMB1Client client = new SMB1Client();
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, true));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        share = (SMB1FileStore)client.TreeConnect("Folder", out NTStatus status);
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
         return client;
     }

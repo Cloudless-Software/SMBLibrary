@@ -107,7 +107,7 @@ public partial class ServerUI : Form
 
         try
         {
-            m_server.Start(serverAddress, transportType, chkSMB1.Checked, chkSMB2.Checked);
+            m_server.Start(serverAddress, transportType);
             if (transportType == SMBTransportType.NetBiosOverTCP)
             {
                 if (serverAddress.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Equals(serverAddress, IPAddress.Any))
@@ -129,8 +129,6 @@ public partial class ServerUI : Form
         comboIPAddress.Enabled = false;
         rbtDirectTCPTransport.Enabled = false;
         rbtNetBiosOverTCP.Enabled = false;
-        chkSMB1.Enabled = false;
-        chkSMB2.Enabled = false;
         chkIntegratedWindowsAuthentication.Enabled = false;
     }
 
@@ -143,29 +141,11 @@ public partial class ServerUI : Form
         comboIPAddress.Enabled = true;
         rbtDirectTCPTransport.Enabled = true;
         rbtNetBiosOverTCP.Enabled = true;
-        chkSMB1.Enabled = true;
-        chkSMB2.Enabled = true;
         chkIntegratedWindowsAuthentication.Enabled = true;
 
         if (m_nameServer != null)
         {
             m_nameServer.Stop();
-        }
-    }
-
-    private void chkSMB1_CheckedChanged(object sender, EventArgs e)
-    {
-        if (!chkSMB1.Checked)
-        {
-            chkSMB2.Checked = true;
-        }
-    }
-
-    private void chkSMB2_CheckedChanged(object sender, EventArgs e)
-    {
-        if (!chkSMB2.Checked)
-        {
-            chkSMB1.Checked = true;
         }
     }
 
