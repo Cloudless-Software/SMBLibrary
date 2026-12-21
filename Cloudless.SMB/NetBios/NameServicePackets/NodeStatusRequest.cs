@@ -6,42 +6,38 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.17. NODE STATUS REQUEST
+/// </summary>
+public class NodeStatusRequest
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.17. NODE STATUS REQUEST
-    /// </summary>
-    public class NodeStatusRequest
+    public NameServicePacketHeader Header;
+    public QuestionSection Question;
+
+    public NodeStatusRequest()
     {
-        public NameServicePacketHeader Header;
-        public QuestionSection Question;
+        Header = new NameServicePacketHeader();
+        Header.OpCode = NameServiceOperation.QueryRequest;
+        Question = new QuestionSection();
+        Question.Type = NameRecordType.NBStat;
+    }
 
-        public NodeStatusRequest()
-        {
-            Header = new NameServicePacketHeader();
-            Header.OpCode = NameServiceOperation.QueryRequest;
-            Question = new QuestionSection();
-            Question.Type = NameRecordType.NBStat;
-        }
+    public NodeStatusRequest(byte[] buffer, int offset)
+    {
+        Header = new NameServicePacketHeader(buffer, ref offset);
+        Question = new QuestionSection(buffer, ref offset);
+    }
 
-        public NodeStatusRequest(byte[] buffer, int offset)
-        {
-            Header = new NameServicePacketHeader(buffer, ref offset);
-            Question = new QuestionSection(buffer, ref offset);
-        }
-
-        public byte[] GetBytes()
-        {
-            MemoryStream stream = new MemoryStream();
-            Header.WriteBytes(stream);
-            Question.WriteBytes(stream);
-            return stream.ToArray();
-        }
+    public byte[] GetBytes()
+    {
+        MemoryStream stream = new MemoryStream();
+        Header.WriteBytes(stream);
+        Question.WriteBytes(stream);
+        return stream.ToArray();
     }
 }

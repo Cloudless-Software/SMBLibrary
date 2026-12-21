@@ -18,7 +18,7 @@
     <PackageProjectUrl>https://github.com/Cloudless-Software/SMBLibrary</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Cloudless-Software/SMBLibrary</RepositoryUrl>
     <Nullable>disable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
+    <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- 1591/1573: most public members have no XML doc comment yet. -->
     <NoWarn>1573;1591</NoWarn>

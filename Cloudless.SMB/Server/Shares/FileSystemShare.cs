@@ -6,75 +6,72 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.IO;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+public class FileSystemShare : ISMBShare
 {
-    public class FileSystemShare : ISMBShare
+    private string m_name;
+    private INTFileStore m_fileSystem;
+    private CachingPolicy m_cachingPolicy;
+
+    public event EventHandler<AccessRequestArgs> AccessRequested;
+
+    public FileSystemShare(string shareName, INTFileStore fileSystem) : this(shareName, fileSystem, CachingPolicy.ManualCaching)
     {
-        private string m_name;
-        private INTFileStore m_fileSystem;
-        private CachingPolicy m_cachingPolicy;
+    }
 
-        public event EventHandler<AccessRequestArgs> AccessRequested;
+    public FileSystemShare(string shareName, INTFileStore fileSystem, CachingPolicy cachingPolicy)
+    {
+        m_name = shareName;
+        m_fileSystem = fileSystem;
+        m_cachingPolicy = cachingPolicy;
+    }
 
-        public FileSystemShare(string shareName, INTFileStore fileSystem) : this(shareName, fileSystem, CachingPolicy.ManualCaching)
+    public bool HasReadAccess(SecurityContext securityContext, string path)
+    {
+        return HasAccess(securityContext, path, FileAccess.Read);
+    }
+
+    public bool HasWriteAccess(SecurityContext securityContext, string path)
+    {
+        return HasAccess(securityContext, path, FileAccess.Write);
+    }
+
+    public bool HasAccess(SecurityContext securityContext, string path, FileAccess requestedAccess)
+    {
+        // To be thread-safe we must capture the delegate reference first
+        EventHandler<AccessRequestArgs> handler = AccessRequested;
+        if (handler != null)
         {
+            AccessRequestArgs args = new AccessRequestArgs(securityContext.UserName, path, requestedAccess, securityContext.MachineName, securityContext.ClientEndPoint);
+            handler(this, args);
+            return args.Allow;
         }
+        return true;
+    }
 
-        public FileSystemShare(string shareName, INTFileStore fileSystem, CachingPolicy cachingPolicy)
+    public string Name
+    {
+        get
         {
-            m_name = shareName;
-            m_fileSystem = fileSystem;
-            m_cachingPolicy = cachingPolicy;
+            return m_name;
         }
+    }
 
-        public bool HasReadAccess(SecurityContext securityContext, string path)
+    public INTFileStore FileStore
+    {
+        get
         {
-            return HasAccess(securityContext, path, FileAccess.Read);
+            return m_fileSystem;
         }
+    }
 
-        public bool HasWriteAccess(SecurityContext securityContext, string path)
+    public CachingPolicy CachingPolicy
+    {
+        get
         {
-            return HasAccess(securityContext, path, FileAccess.Write);
-        }
-
-        public bool HasAccess(SecurityContext securityContext, string path, FileAccess requestedAccess)
-        {
-            // To be thread-safe we must capture the delegate reference first
-            EventHandler<AccessRequestArgs> handler = AccessRequested;
-            if (handler != null)
-            {
-                AccessRequestArgs args = new AccessRequestArgs(securityContext.UserName, path, requestedAccess, securityContext.MachineName, securityContext.ClientEndPoint);
-                handler(this, args);
-                return args.Allow;
-            }
-            return true;
-        }
-
-        public string Name
-        {
-            get
-            {
-                return m_name;
-            }
-        }
-
-        public INTFileStore FileStore
-        {
-            get
-            {
-                return m_fileSystem;
-            }
-        }
-
-        public CachingPolicy CachingPolicy
-        {
-            get
-            {
-                return m_cachingPolicy;
-            }
+            return m_cachingPolicy;
         }
     }
 }

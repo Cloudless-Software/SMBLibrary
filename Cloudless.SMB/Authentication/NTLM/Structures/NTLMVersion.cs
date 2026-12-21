@@ -6,70 +6,67 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Authentication.NTLM
+namespace Cloudless.SMB.Authentication.NTLM;
+
+/// <summary>
+/// [MS-NLMP] 2.2.2.10 - VERSION
+/// </summary>
+public class NTLMVersion
 {
-    /// <summary>
-    /// [MS-NLMP] 2.2.2.10 - VERSION
-    /// </summary>
-    public class NTLMVersion
+    public const int Length = 8;
+    public const byte NTLMSSP_REVISION_W2K3 = 0x0F;
+
+    public byte ProductMajorVersion;
+    public byte ProductMinorVersion;
+    public ushort ProductBuild;
+    // Reserved - 3 bytes
+    public byte NTLMRevisionCurrent;
+
+    public NTLMVersion(byte majorVersion, byte minorVersion, ushort build, byte ntlmRevisionCurrent)
     {
-        public const int Length = 8;
-        public const byte NTLMSSP_REVISION_W2K3 = 0x0F;
+        ProductMajorVersion = majorVersion;
+        ProductMinorVersion = minorVersion;
+        ProductBuild = build;
+        NTLMRevisionCurrent = ntlmRevisionCurrent;
+    }
 
-        public byte ProductMajorVersion;
-        public byte ProductMinorVersion;
-        public ushort ProductBuild;
-        // Reserved - 3 bytes
-        public byte NTLMRevisionCurrent;
+    public NTLMVersion(byte[] buffer, int offset)
+    {
+        ProductMajorVersion = ByteReader.ReadByte(buffer, offset + 0);
+        ProductMinorVersion = ByteReader.ReadByte(buffer, offset + 1);
+        ProductBuild = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        NTLMRevisionCurrent = ByteReader.ReadByte(buffer, offset + 7);
+    }
 
-        public NTLMVersion(byte majorVersion, byte minorVersion, ushort build, byte ntlmRevisionCurrent)
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        ByteWriter.WriteByte(buffer, offset + 0, ProductMajorVersion);
+        ByteWriter.WriteByte(buffer, offset + 1, ProductMinorVersion);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, ProductBuild);
+        ByteWriter.WriteByte(buffer, offset + 7, NTLMRevisionCurrent);
+    }
+
+    public override string ToString()
+    {
+        return String.Format("{0}.{1}.{2}", ProductMajorVersion, ProductMinorVersion, ProductBuild);
+    }
+
+    public static NTLMVersion WindowsXP
+    {
+        get
         {
-            ProductMajorVersion = majorVersion;
-            ProductMinorVersion = minorVersion;
-            ProductBuild = build;
-            NTLMRevisionCurrent = ntlmRevisionCurrent;
+            return new NTLMVersion(5, 1, 2600, NTLMSSP_REVISION_W2K3);
         }
+    }
 
-        public NTLMVersion(byte[] buffer, int offset)
+    public static NTLMVersion Server2003
+    {
+        get
         {
-            ProductMajorVersion = ByteReader.ReadByte(buffer, offset + 0);
-            ProductMinorVersion = ByteReader.ReadByte(buffer, offset + 1);
-            ProductBuild = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            NTLMRevisionCurrent = ByteReader.ReadByte(buffer, offset + 7);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            ByteWriter.WriteByte(buffer, offset + 0, ProductMajorVersion);
-            ByteWriter.WriteByte(buffer, offset + 1, ProductMinorVersion);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, ProductBuild);
-            ByteWriter.WriteByte(buffer, offset + 7, NTLMRevisionCurrent);
-        }
-
-        public override string ToString()
-        {
-            return String.Format("{0}.{1}.{2}", ProductMajorVersion, ProductMinorVersion, ProductBuild);
-        }
-
-        public static NTLMVersion WindowsXP
-        {
-            get
-            {
-                return new NTLMVersion(5, 1, 2600, NTLMSSP_REVISION_W2K3);
-            }
-        }
-
-        public static NTLMVersion Server2003
-        {
-            get
-            {
-                return new NTLMVersion(5, 2, 3790, NTLMSSP_REVISION_W2K3);
-            }
+            return new NTLMVersion(5, 2, 3790, NTLMSSP_REVISION_W2K3);
         }
     }
 }

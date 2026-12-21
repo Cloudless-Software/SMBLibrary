@@ -6,32 +6,29 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// The Command trailer of an error response message.
+/// See [MS-CIFS]3.3.4.1.2 - Sending Any Error Response Message.
+/// </summary>
+public class ErrorResponse : SMB1Command
 {
-    /// <summary>
-    /// The Command trailer of an error response message.
-    /// See [MS-CIFS]3.3.4.1.2 - Sending Any Error Response Message.
-    /// </summary>
-    public class ErrorResponse : SMB1Command
+    private CommandName m_commandName;
+
+    public ErrorResponse(CommandName commandName) : base()
     {
-        private CommandName m_commandName;
+        m_commandName = commandName;
+    }
 
-        public ErrorResponse(CommandName commandName) : base()
+    public override CommandName CommandName
+    {
+        get
         {
-            m_commandName = commandName;
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return m_commandName;
-            }
+            return m_commandName;
         }
     }
 }

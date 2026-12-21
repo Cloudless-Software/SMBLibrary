@@ -6,19 +6,17 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Net;
 
-namespace Cloudless.SMB.Server
-{
-    public class ConnectionRequestEventArgs : EventArgs
-    {
-        public IPEndPoint IPEndPoint;
-        public bool Accept = true;
+namespace Cloudless.SMB.Server;
 
-        public ConnectionRequestEventArgs(IPEndPoint ipEndPoint)
-        {
-            IPEndPoint = ipEndPoint;
-        }
+public class ConnectionRequestEventArgs : EventArgs
+{
+    public IPEndPoint IPEndPoint;
+    public bool Accept = true;
+
+    public ConnectionRequestEventArgs(IPEndPoint ipEndPoint)
+    {
+        IPEndPoint = ipEndPoint;
     }
 }

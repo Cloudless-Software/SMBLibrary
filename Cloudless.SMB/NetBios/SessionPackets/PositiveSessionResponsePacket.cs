@@ -6,38 +6,35 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.3.3. POSITIVE SESSION RESPONSE PACKET
+/// </summary>
+public class PositiveSessionResponsePacket : SessionPacket
 {
-    /// <summary>
-    /// [RFC 1002] 4.3.3. POSITIVE SESSION RESPONSE PACKET
-    /// </summary>
-    public class PositiveSessionResponsePacket : SessionPacket
+    public PositiveSessionResponsePacket() : base()
     {
-        public PositiveSessionResponsePacket() : base()
-        {
-            this.Type = SessionPacketTypeName.PositiveSessionResponse;
-        }
+        this.Type = SessionPacketTypeName.PositiveSessionResponse;
+    }
 
-        public PositiveSessionResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+    public PositiveSessionResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
+    {
+    }
 
-        public override byte[] GetBytes()
-        {
-            this.Trailer = new byte[0];
-            return base.GetBytes();
-        }
+    public override byte[] GetBytes()
+    {
+        this.Trailer = new byte[0];
+        return base.GetBytes();
+    }
 
-        public override int Length
+    public override int Length
+    {
+        get
         {
-            get
-            {
-                return HeaderLength;
-            }
+            return HeaderLength;
         }
     }
 }

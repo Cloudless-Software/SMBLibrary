@@ -6,73 +6,70 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.RPC;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-WKST] WKSTA_INFO Union
+/// </summary>
+public class WorkstationInfo : INDRStructure
 {
-    /// <summary>
-    /// [MS-WKST] WKSTA_INFO Union
-    /// </summary>
-    public class WorkstationInfo : INDRStructure
+    public uint Level;
+    public WorkstationInfoLevel Info;
+
+    public WorkstationInfo()
     {
-        public uint Level;
-        public WorkstationInfoLevel Info;
+    }
 
-        public WorkstationInfo()
+    public WorkstationInfo(uint level)
+    {
+        Level = level;
+    }
+
+    public WorkstationInfo(WorkstationInfoLevel info)
+    {
+        Level = info.Level;
+        Info = info;
+    }
+
+    public WorkstationInfo(NDRParser parser)
+    {
+        Read(parser);
+    }
+
+    public void Read(NDRParser parser)
+    {
+        parser.BeginStructure();
+        Level = parser.ReadUInt32();
+        switch (Level)
         {
+            case 100:
+                WorkstationInfo100 info100 = null;
+                parser.ReadEmbeddedStructureFullPointer<WorkstationInfo100>(ref info100);
+                Info = info100;
+                break;
+            case 101:
+                WorkstationInfo101 info101 = null;
+                parser.ReadEmbeddedStructureFullPointer<WorkstationInfo101>(ref info101);
+                Info = info101;
+                break;
+            default:
+                throw new NotImplementedException();
+        }
+        parser.EndStructure();
+    }
+
+    public void Write(NDRWriter writer)
+    {
+        if (Info != null && Level != Info.Level)
+        {
+            throw new ArgumentException("Invalid WKSTA_INFO Level");
         }
 
-        public WorkstationInfo(uint level)
-        {
-            Level = level;
-        }
-
-        public WorkstationInfo(WorkstationInfoLevel info)
-        {
-            Level = info.Level;
-            Info = info;
-        }
-
-        public WorkstationInfo(NDRParser parser)
-        {
-            Read(parser);
-        }
-
-        public void Read(NDRParser parser)
-        {
-            parser.BeginStructure();
-            Level = parser.ReadUInt32();
-            switch (Level)
-            {
-                case 100:
-                    WorkstationInfo100 info100 = null;
-                    parser.ReadEmbeddedStructureFullPointer<WorkstationInfo100>(ref info100);
-                    Info = info100;
-                    break;
-                case 101:
-                    WorkstationInfo101 info101 = null;
-                    parser.ReadEmbeddedStructureFullPointer<WorkstationInfo101>(ref info101);
-                    Info = info101;
-                    break;
-                default:
-                    throw new NotImplementedException();
-            }
-            parser.EndStructure();
-        }
-
-        public void Write(NDRWriter writer)
-        {
-            if (Info != null && Level != Info.Level)
-            {
-                throw new ArgumentException("Invalid WKSTA_INFO Level");
-            }
-
-            writer.BeginStructure();
-            writer.WriteUInt32(Level);
-            writer.WriteEmbeddedStructureFullPointer(Info);
-            writer.EndStructure();
-        }
+        writer.BeginStructure();
+        writer.WriteUInt32(Level);
+        writer.WriteEmbeddedStructureFullPointer(Info);
+        writer.EndStructure();
     }
 }

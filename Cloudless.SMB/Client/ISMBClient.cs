@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Net;
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public interface ISMBClient
 {
-    public interface ISMBClient
+    bool Connect(string serverName, SMBTransportType transport);
+
+    bool Connect(IPAddress serverAddress, SMBTransportType transport);
+
+    void Disconnect();
+
+    NTStatus Login(string domainName, string userName, string password);
+
+    NTStatus Login(string domainName, string userName, string password, AuthenticationMethod authenticationMethod);
+
+    NTStatus Logoff();
+
+    List<string> ListShares(out NTStatus status);
+
+    ISMBFileStore TreeConnect(string shareName, out NTStatus status);
+
+    NTStatus Echo();
+
+    uint MaxReadSize
     {
-        bool Connect(string serverName, SMBTransportType transport);
+        get;
+    }
 
-        bool Connect(IPAddress serverAddress, SMBTransportType transport);
+    uint MaxWriteSize
+    {
+        get;
+    }
 
-        void Disconnect();
-
-        NTStatus Login(string domainName, string userName, string password);
-
-        NTStatus Login(string domainName, string userName, string password, AuthenticationMethod authenticationMethod);
-
-        NTStatus Logoff();
-
-        List<string> ListShares(out NTStatus status);
-
-        ISMBFileStore TreeConnect(string shareName, out NTStatus status);
-
-        NTStatus Echo();
-
-        uint MaxReadSize
-        {
-            get;
-        }
-
-        uint MaxWriteSize
-        {
-            get;
-        }
-
-        bool IsConnected
-        {
-            get;
-        }
+    bool IsConnected
+    {
+        get;
     }
 }

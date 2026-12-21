@@ -6,37 +6,34 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_SET_INFORMATION Response
+/// </summary>
+public class SetInformationResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_SET_INFORMATION Response
-    /// </summary>
-    public class SetInformationResponse : SMB1Command
+    public SetInformationResponse() : base()
     {
-        public SetInformationResponse() : base()
-        {
-        }
+    }
 
-        public SetInformationResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public SetInformationResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            return base.GetBytes(isUnicode);
-        }
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        return base.GetBytes(isUnicode);
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_SET_INFORMATION;
-            }
+            return CommandName.SMB_COM_SET_INFORMATION;
         }
     }
 }

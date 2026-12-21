@@ -6,54 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_DELETE Request
+/// </summary>
+public class DeleteRequest : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_DELETE Request
-    /// </summary>
-    public class DeleteRequest : SMB1Command
+    public const int SupportedBufferFormat = 0x04;
+    public const int ParametersLength = 2;
+    // Parameters;
+    public SMBFileAttributes SearchAttributes;
+    // Data:
+    public byte BufferFormat;
+    public string FileName; // SMB_STRING
+
+    public DeleteRequest() : base()
     {
-        public const int SupportedBufferFormat = 0x04;
-        public const int ParametersLength = 2;
-        // Parameters;
-        public SMBFileAttributes SearchAttributes;
-        // Data:
-        public byte BufferFormat;
-        public string FileName; // SMB_STRING
+        BufferFormat = SupportedBufferFormat;
+    }
 
-        public DeleteRequest() : base()
+    public DeleteRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    {
+        SearchAttributes = (SMBFileAttributes)LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+
+        BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
+        if (BufferFormat != SupportedBufferFormat)
         {
-            BufferFormat = SupportedBufferFormat;
+            throw new InvalidDataException("Unsupported Buffer Format");
         }
+        FileName = SMB1Helper.ReadSMBString(this.SMBData, 1, isUnicode);
+    }
 
-        public DeleteRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            SearchAttributes = (SMBFileAttributes)LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
-
-            BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
-            if (BufferFormat != SupportedBufferFormat)
-            {
-                throw new InvalidDataException("Unsupported Buffer Format");
-            }
-            FileName = SMB1Helper.ReadSMBString(this.SMBData, 1, isUnicode);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_DELETE;
-            }
+            return CommandName.SMB_COM_DELETE;
         }
     }
 }

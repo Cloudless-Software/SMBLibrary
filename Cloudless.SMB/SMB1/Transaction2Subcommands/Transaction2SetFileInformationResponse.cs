@@ -6,44 +6,41 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_SET_FILE_INFORMATION Response
+/// </summary>
+public class Transaction2SetFileInformationResponse : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_SET_FILE_INFORMATION Response
-    /// </summary>
-    public class Transaction2SetFileInformationResponse : Transaction2Subcommand
+    public const int ParametersLength = 2;
+    // Parameters:
+    public ushort EaErrorOffset; // Meaningful only when the request's InformationLevel is set to SMB_INFO_SET_EAS
+
+    public Transaction2SetFileInformationResponse() : base()
     {
-        public const int ParametersLength = 2;
-        // Parameters:
-        public ushort EaErrorOffset; // Meaningful only when the request's InformationLevel is set to SMB_INFO_SET_EAS
+    }
 
-        public Transaction2SetFileInformationResponse() : base()
-        {
-        }
+    public Transaction2SetFileInformationResponse(byte[] parameters, byte[] data, bool isUnicode) : base()
+    {
+        EaErrorOffset = LittleEndianConverter.ToUInt16(parameters, 0);
+    }
 
-        public Transaction2SetFileInformationResponse(byte[] parameters, byte[] data, bool isUnicode) : base()
-        {
-            EaErrorOffset = LittleEndianConverter.ToUInt16(parameters, 0);
-        }
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        byte[] parameters = new byte[2];
+        LittleEndianWriter.WriteUInt16(parameters, 0, EaErrorOffset);
+        return parameters;
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            byte[] parameters = new byte[2];
-            LittleEndianWriter.WriteUInt16(parameters, 0, EaErrorOffset);
-            return parameters;
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_SET_FILE_INFORMATION;
-            }
+            return Transaction2SubcommandName.TRANS2_SET_FILE_INFORMATION;
         }
     }
 }

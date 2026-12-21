@@ -6,77 +6,74 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// rpcconn_request_hdr_t
+/// </summary>
+public class RequestPDU : RPCPDU
 {
-    /// <summary>
-    /// rpcconn_request_hdr_t
-    /// </summary>
-    public class RequestPDU : RPCPDU
+    public const int RequestFieldsFixedLength = 8;
+
+    public uint AllocationHint; // alloc_hint
+    public ushort ContextID;
+    public ushort OpNum;
+    public Guid ObjectGuid; // Optional field
+    public byte[] Data;
+    public byte[] AuthVerifier;
+
+    public RequestPDU() : base()
     {
-        public const int RequestFieldsFixedLength = 8;
+        PacketType = PacketTypeName.Request;
+        AuthVerifier = new byte[0];
+    }
 
-        public uint AllocationHint; // alloc_hint
-        public ushort ContextID;
-        public ushort OpNum;
-        public Guid ObjectGuid; // Optional field
-        public byte[] Data;
-        public byte[] AuthVerifier;
-
-        public RequestPDU() : base()
+    public RequestPDU(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        offset += CommonFieldsLength;
+        AllocationHint = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        ContextID = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        OpNum = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        if ((Flags & PacketFlags.ObjectUUID) > 0)
         {
-            PacketType = PacketTypeName.Request;
-            AuthVerifier = new byte[0];
+            ObjectGuid = LittleEndianReader.ReadGuid(buffer, ref offset);
         }
+        int dataLength = FragmentLength - AuthLength - offset;
+        Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
+        AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
+    }
 
-        public RequestPDU(byte[] buffer, int offset) : base(buffer, offset)
+    public override byte[] GetBytes()
+    {
+        AuthLength = (ushort)AuthVerifier.Length;
+        byte[] buffer = new byte[Length];
+        WriteCommonFieldsBytes(buffer);
+        int offset = CommonFieldsLength;
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, AllocationHint);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, ContextID);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, OpNum);
+        if ((Flags & PacketFlags.ObjectUUID) > 0)
         {
-            offset += CommonFieldsLength;
-            AllocationHint = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            ContextID = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            OpNum = LittleEndianReader.ReadUInt16(buffer, ref offset);
+            LittleEndianWriter.WriteGuid(buffer, ref offset, ObjectGuid);
+        }
+        ByteWriter.WriteBytes(buffer, ref offset, Data);
+        ByteWriter.WriteBytes(buffer, ref offset, AuthVerifier);
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
+        {
+            int length = CommonFieldsLength + RequestFieldsFixedLength + Data.Length + AuthVerifier.Length;
             if ((Flags & PacketFlags.ObjectUUID) > 0)
             {
-                ObjectGuid = LittleEndianReader.ReadGuid(buffer, ref offset);
+                length += 16;
             }
-            int dataLength = FragmentLength - AuthLength - offset;
-            Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
-            AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
-        }
-
-        public override byte[] GetBytes()
-        {
-            AuthLength = (ushort)AuthVerifier.Length;
-            byte[] buffer = new byte[Length];
-            WriteCommonFieldsBytes(buffer);
-            int offset = CommonFieldsLength;
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, AllocationHint);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, ContextID);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, OpNum);
-            if ((Flags & PacketFlags.ObjectUUID) > 0)
-            {
-                LittleEndianWriter.WriteGuid(buffer, ref offset, ObjectGuid);
-            }
-            ByteWriter.WriteBytes(buffer, ref offset, Data);
-            ByteWriter.WriteBytes(buffer, ref offset, AuthVerifier);
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                int length = CommonFieldsLength + RequestFieldsFixedLength + Data.Length + AuthVerifier.Length;
-                if ((Flags & PacketFlags.ObjectUUID) > 0)
-                {
-                    length += 16;
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

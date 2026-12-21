@@ -6,86 +6,83 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-DTYP] 2.4.2.2 - SID (Packet Representation)
+/// </summary>
+public class SID
 {
-    /// <summary>
-    /// [MS-DTYP] 2.4.2.2 - SID (Packet Representation)
-    /// </summary>
-    public class SID
+    public static readonly byte[] WORLD_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 };
+    public static readonly byte[] LOCAL_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x02 };
+    public static readonly byte[] CREATOR_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x02 };
+    public static readonly byte[] SECURITY_NT_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 };
+
+    public const int FixedLength = 8;
+
+    public byte Revision;
+    // byte SubAuthorityCount;
+    public byte[] IdentifierAuthority; // 6 bytes
+    public List<uint> SubAuthority = new List<uint>();
+
+    public SID()
     {
-        public static readonly byte[] WORLD_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 };
-        public static readonly byte[] LOCAL_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x02 };
-        public static readonly byte[] CREATOR_SID_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x02 };
-        public static readonly byte[] SECURITY_NT_AUTHORITY = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 };
+        Revision = 0x01;
+    }
 
-        public const int FixedLength = 8;
-
-        public byte Revision;
-        // byte SubAuthorityCount;
-        public byte[] IdentifierAuthority; // 6 bytes
-        public List<uint> SubAuthority = new List<uint>();
-
-        public SID()
+    public SID(byte[] buffer, int offset)
+    {
+        Revision = ByteReader.ReadByte(buffer, ref offset);
+        byte subAuthorityCount = ByteReader.ReadByte(buffer, ref offset);
+        IdentifierAuthority = ByteReader.ReadBytes(buffer, ref offset, 6);
+        for (int index = 0; index < subAuthorityCount; index++)
         {
-            Revision = 0x01;
+            uint entry = LittleEndianReader.ReadUInt32(buffer, ref offset);
+            SubAuthority.Add(entry);
         }
+    }
 
-        public SID(byte[] buffer, int offset)
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        byte subAuthorityCount = (byte)SubAuthority.Count;
+        ByteWriter.WriteByte(buffer, ref offset, Revision);
+        ByteWriter.WriteByte(buffer, ref offset, subAuthorityCount);
+        ByteWriter.WriteBytes(buffer, ref offset, IdentifierAuthority, 6);
+        for (int index = 0; index < SubAuthority.Count; index++)
         {
-            Revision = ByteReader.ReadByte(buffer, ref offset);
-            byte subAuthorityCount = ByteReader.ReadByte(buffer, ref offset);
-            IdentifierAuthority = ByteReader.ReadBytes(buffer, ref offset, 6);
-            for (int index = 0; index < subAuthorityCount; index++)
-            {
-                uint entry = LittleEndianReader.ReadUInt32(buffer, ref offset);
-                SubAuthority.Add(entry);
-            }
+            LittleEndianWriter.WriteUInt32(buffer, ref offset, SubAuthority[index]);
         }
+    }
 
-        public void WriteBytes(byte[] buffer, ref int offset)
+    public int Length
+    {
+        get
         {
-            byte subAuthorityCount = (byte)SubAuthority.Count;
-            ByteWriter.WriteByte(buffer, ref offset, Revision);
-            ByteWriter.WriteByte(buffer, ref offset, subAuthorityCount);
-            ByteWriter.WriteBytes(buffer, ref offset, IdentifierAuthority, 6);
-            for (int index = 0; index < SubAuthority.Count; index++)
-            {
-                LittleEndianWriter.WriteUInt32(buffer, ref offset, SubAuthority[index]);
-            }
+            return FixedLength + SubAuthority.Count * 4;
         }
+    }
 
-        public int Length
+    public static SID Everyone
+    {
+        get
         {
-            get
-            {
-                return FixedLength + SubAuthority.Count * 4;
-            }
+            SID sid = new SID();
+            sid.IdentifierAuthority = WORLD_SID_AUTHORITY;
+            sid.SubAuthority.Add(0);
+            return sid;
         }
+    }
 
-        public static SID Everyone
+    public static SID LocalSystem
+    {
+        get
         {
-            get
-            {
-                SID sid = new SID();
-                sid.IdentifierAuthority = WORLD_SID_AUTHORITY;
-                sid.SubAuthority.Add(0);
-                return sid;
-            }
-        }
-
-        public static SID LocalSystem
-        {
-            get
-            {
-                SID sid = new SID();
-                sid.IdentifierAuthority = SECURITY_NT_AUTHORITY;
-                sid.SubAuthority.Add(18);
-                return sid;
-            }
+            SID sid = new SID();
+            sid.IdentifierAuthority = SECURITY_NT_AUTHORITY;
+            sid.SubAuthority.Add(18);
+            return sid;
         }
     }
 }

@@ -6,129 +6,126 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public class QuotedStringUtils
 {
-    public class QuotedStringUtils
+    public static string Quote(string str)
     {
-        public static string Quote(string str)
+        return String.Format("\"{0}\"", str);
+    }
+
+    public static string Unquote(string str)
+    {
+        string quote = '"'.ToString();
+        if (str.Length >= 2 && str.StartsWith(quote) && str.EndsWith(quote))
         {
-            return String.Format("\"{0}\"", str);
+            return str.Substring(1, str.Length - 2);
         }
-
-        public static string Unquote(string str)
+        else
         {
-            string quote = '"'.ToString();
-            if (str.Length >= 2 && str.StartsWith(quote) && str.EndsWith(quote))
-            {
-                return str.Substring(1, str.Length - 2);
-            }
-            else
-            {
-                return str;
-            }
+            return str;
         }
+    }
 
-        public static bool IsQuoted(string str)
+    public static bool IsQuoted(string str)
+    {
+        string quote = '"'.ToString();
+        if (str.Length >= 2 && str.StartsWith(quote) && str.EndsWith(quote))
         {
-            string quote = '"'.ToString();
-            if (str.Length >= 2 && str.StartsWith(quote) && str.EndsWith(quote))
-            {
-                return true;
-            }
-            else
-            {
-                return false;
-            }
+            return true;
         }
-
-        public static int IndexOfUnquotedChar(string str, char charToFind)
+        else
         {
-            return IndexOfUnquotedChar(str, charToFind, 0);
+            return false;
         }
+    }
 
-        public static int IndexOfUnquotedChar(string str, char charToFind, int startIndex)
+    public static int IndexOfUnquotedChar(string str, char charToFind)
+    {
+        return IndexOfUnquotedChar(str, charToFind, 0);
+    }
+
+    public static int IndexOfUnquotedChar(string str, char charToFind, int startIndex)
+    {
+        if (startIndex >= str.Length)
         {
-            if (startIndex >= str.Length)
-            {
-                return -1;
-            }
-
-            bool inQuote = false;
-            int index = startIndex;
-            while (index < str.Length)
-            {
-                if (str[index] == '"')
-                {
-                    inQuote = !inQuote;
-                }
-                else if (!inQuote && str[index] == charToFind)
-                {
-                    return index;
-                }
-                index++;
-            }
             return -1;
         }
 
-        public static int IndexOfUnquotedString(string str, string stringToFind)
+        bool inQuote = false;
+        int index = startIndex;
+        while (index < str.Length)
         {
-            return IndexOfUnquotedString(str, stringToFind, 0);
+            if (str[index] == '"')
+            {
+                inQuote = !inQuote;
+            }
+            else if (!inQuote && str[index] == charToFind)
+            {
+                return index;
+            }
+            index++;
         }
+        return -1;
+    }
 
-        public static int IndexOfUnquotedString(string str, string stringToFind, int startIndex)
+    public static int IndexOfUnquotedString(string str, string stringToFind)
+    {
+        return IndexOfUnquotedString(str, stringToFind, 0);
+    }
+
+    public static int IndexOfUnquotedString(string str, string stringToFind, int startIndex)
+    {
+        if (startIndex >= str.Length)
         {
-            if (startIndex >= str.Length)
-            {
-                return -1;
-            }
-
-            bool inQuote = false;
-            int index = startIndex;
-            while (index < str.Length)
-            {
-                if (str[index] == '"')
-                {
-                    inQuote = !inQuote;
-                }
-                else if (!inQuote && str.Substring(index).StartsWith(stringToFind))
-                {
-                    return index;
-                }
-                index++;
-            }
             return -1;
         }
 
-        public static List<string> SplitIgnoreQuotedSeparators(string str, char separator)
+        bool inQuote = false;
+        int index = startIndex;
+        while (index < str.Length)
         {
-            return SplitIgnoreQuotedSeparators(str, separator, StringSplitOptions.None);
+            if (str[index] == '"')
+            {
+                inQuote = !inQuote;
+            }
+            else if (!inQuote && str.Substring(index).StartsWith(stringToFind))
+            {
+                return index;
+            }
+            index++;
         }
+        return -1;
+    }
 
-        public static List<string> SplitIgnoreQuotedSeparators(string str, char separator, StringSplitOptions options)
+    public static List<string> SplitIgnoreQuotedSeparators(string str, char separator)
+    {
+        return SplitIgnoreQuotedSeparators(str, separator, StringSplitOptions.None);
+    }
+
+    public static List<string> SplitIgnoreQuotedSeparators(string str, char separator, StringSplitOptions options)
+    {
+        List<string> result = new List<string>();
+        int nextEntryIndex = 0;
+        int separatorIndex = IndexOfUnquotedChar(str, separator);
+        while (separatorIndex >= nextEntryIndex)
         {
-            List<string> result = new List<string>();
-            int nextEntryIndex = 0;
-            int separatorIndex = IndexOfUnquotedChar(str, separator);
-            while (separatorIndex >= nextEntryIndex)
+            string entry = str.Substring(nextEntryIndex, separatorIndex - nextEntryIndex);
+            if (options != StringSplitOptions.RemoveEmptyEntries || entry != String.Empty)
             {
-                string entry = str.Substring(nextEntryIndex, separatorIndex - nextEntryIndex);
-                if (options != StringSplitOptions.RemoveEmptyEntries || entry != String.Empty)
-                {
-                    result.Add(entry);
-                }
-                nextEntryIndex = separatorIndex + 1;
-                separatorIndex = IndexOfUnquotedChar(str, separator, nextEntryIndex);
+                result.Add(entry);
             }
-            string lastEntry = str.Substring(nextEntryIndex);
-            if (options != StringSplitOptions.RemoveEmptyEntries || lastEntry != String.Empty)
-            {
-                result.Add(lastEntry);
-            }
-            return result;
+            nextEntryIndex = separatorIndex + 1;
+            separatorIndex = IndexOfUnquotedChar(str, separator, nextEntryIndex);
         }
+        string lastEntry = str.Substring(nextEntryIndex);
+        if (options != StringSplitOptions.RemoveEmptyEntries || lastEntry != String.Empty)
+        {
+            result.Add(lastEntry);
+        }
+        return result;
     }
 }

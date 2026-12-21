@@ -6,39 +6,37 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.IO;
 using System.Runtime.InteropServices;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Cloudless.SMB.Win32;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Cloudless.SMB.Tests
+namespace Cloudless.SMB.Tests;
+
+[TestClass]
+public class NTDirectoryFileSystemTests : NTFileStoreTests
 {
-    [TestClass]
-    public class NTDirectoryFileSystemTests : NTFileStoreTests
+    private static readonly string TestDirectoryPath = Path.Combine(Path.GetTempPath(), "Cloudless.SMB.Tests");
+
+    static NTDirectoryFileSystemTests()
     {
-        private static readonly string TestDirectoryPath = Path.Combine(Path.GetTempPath(), "Cloudless.SMB.Tests");
-
-        static NTDirectoryFileSystemTests()
+        if (!Directory.Exists(TestDirectoryPath))
         {
-            if (!Directory.Exists(TestDirectoryPath))
-            {
-                Directory.CreateDirectory(TestDirectoryPath);
-            }
+            Directory.CreateDirectory(TestDirectoryPath);
+        }
+    }
+
+    public NTDirectoryFileSystemTests() : base(new NTDirectoryFileSystem(TestDirectoryPath))
+    {
+    }
+
+    [TestMethod]
+    public override void TestCancel()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            Assert.Inconclusive();
         }
 
-        public NTDirectoryFileSystemTests() : base(new NTDirectoryFileSystem(TestDirectoryPath))
-        {
-        }
-
-        [TestMethod]
-        public override void TestCancel()
-        {
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                Assert.Inconclusive();
-            }
-
-            base.TestCancel();
-        }
+        base.TestCancel();
     }
 }

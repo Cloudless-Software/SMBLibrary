@@ -6,13 +6,12 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// Primitive and construced types
+/// </summary>
+public enum NDRTypeName
 {
-    /// <summary>
-    /// Primitive and construced types
-    /// </summary>
-    public enum NDRTypeName
-    {
-        UnicodeString,
-    }
+    UnicodeString,
 }

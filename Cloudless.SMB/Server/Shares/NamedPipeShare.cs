@@ -6,43 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Services;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+public class NamedPipeShare : ISMBShare
 {
-    public class NamedPipeShare : ISMBShare
+    // A pipe share, as defined by the SMB Protocol, MUST always have the name "IPC$".
+    public const string NamedPipeShareName = "IPC$";
+
+    private NamedPipeStore m_store;
+
+    public NamedPipeShare(List<string> shareList)
     {
-        // A pipe share, as defined by the SMB Protocol, MUST always have the name "IPC$".
-        public const string NamedPipeShareName = "IPC$";
+        List<RemoteService> services = new List<RemoteService>();
+        services.Add(new ServerService(Environment.MachineName, shareList));
+        services.Add(new WorkstationService(Environment.MachineName, Environment.MachineName));
+        m_store = new NamedPipeStore(services);
+    }
 
-        private NamedPipeStore m_store;
-
-        public NamedPipeShare(List<string> shareList)
+    public string Name
+    {
+        get
         {
-            List<RemoteService> services = new List<RemoteService>();
-            services.Add(new ServerService(Environment.MachineName, shareList));
-            services.Add(new WorkstationService(Environment.MachineName, Environment.MachineName));
-            m_store = new NamedPipeStore(services);
+            return NamedPipeShareName;
         }
+    }
 
-        public string Name
+    public INTFileStore FileStore
+    {
+        get
         {
-            get
-            {
-                return NamedPipeShareName;
-            }
-        }
-
-        public INTFileStore FileStore
-        {
-            get
-            {
-                return m_store;
-            }
+            return m_store;
         }
     }
 }

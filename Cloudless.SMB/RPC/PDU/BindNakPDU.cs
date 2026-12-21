@@ -6,57 +6,54 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// rpcconn_bind_nak_hdr_t
+/// </summary>
+public class BindNakPDU : RPCPDU
 {
-    /// <summary>
-    /// rpcconn_bind_nak_hdr_t
-    /// </summary>
-    public class BindNakPDU : RPCPDU
+    public const int BindNakFieldsFixedLength = 2;
+
+    public RejectionReason RejectReason; // provider_reject_reason
+    public VersionsSupported Versions; // versions
+
+    public BindNakPDU() : base()
     {
-        public const int BindNakFieldsFixedLength = 2;
+        PacketType = PacketTypeName.BindNak;
+    }
 
-        public RejectionReason RejectReason; // provider_reject_reason
-        public VersionsSupported Versions; // versions
+    public BindNakPDU(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        int startOffset = offset;
+        offset += CommonFieldsLength;
+        RejectReason = (RejectionReason)LittleEndianReader.ReadUInt16(buffer, ref offset);
+        Versions = new VersionsSupported(buffer, offset);
+    }
 
-        public BindNakPDU() : base()
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        WriteCommonFieldsBytes(buffer);
+        int offset = CommonFieldsLength;
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, (ushort)RejectReason);
+        Versions.WriteBytes(buffer, offset);
+        
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            PacketType = PacketTypeName.BindNak;
-        }
-
-        public BindNakPDU(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            int startOffset = offset;
-            offset += CommonFieldsLength;
-            RejectReason = (RejectionReason)LittleEndianReader.ReadUInt16(buffer, ref offset);
-            Versions = new VersionsSupported(buffer, offset);
-        }
-
-        public override byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            WriteCommonFieldsBytes(buffer);
-            int offset = CommonFieldsLength;
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, (ushort)RejectReason);
-            Versions.WriteBytes(buffer, offset);
-            
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
+            int length = CommonFieldsLength + BindNakFieldsFixedLength;
+            if (Versions != null)
             {
-                int length = CommonFieldsLength + BindNakFieldsFixedLength;
-                if (Versions != null)
-                {
-                    length += Versions.Length;
-                }
-                return length;
+                length += Versions.Length;
             }
+            return length;
         }
     }
 }

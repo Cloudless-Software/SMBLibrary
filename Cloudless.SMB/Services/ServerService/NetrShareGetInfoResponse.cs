@@ -6,40 +6,37 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// NetrShareGetInfo Response (opnum 16)
+/// </summary>
+public class NetrShareGetInfoResponse
 {
-    /// <summary>
-    /// NetrShareGetInfo Response (opnum 16)
-    /// </summary>
-    public class NetrShareGetInfoResponse
+    public ShareInfo InfoStruct;
+    public Win32Error Result;
+
+    public NetrShareGetInfoResponse()
     {
-        public ShareInfo InfoStruct;
-        public Win32Error Result;
+    }
 
-        public NetrShareGetInfoResponse()
-        {
-        }
+    public NetrShareGetInfoResponse(byte[] buffer)
+    {
+        NDRParser parser = new NDRParser(buffer);
+        InfoStruct = new ShareInfo(parser);
+        Result = (Win32Error)parser.ReadUInt32();
+    }
 
-        public NetrShareGetInfoResponse(byte[] buffer)
-        {
-            NDRParser parser = new NDRParser(buffer);
-            InfoStruct = new ShareInfo(parser);
-            Result = (Win32Error)parser.ReadUInt32();
-        }
+    public byte[] GetBytes()
+    {
+        NDRWriter writer = new NDRWriter();
+        writer.WriteStructure(InfoStruct);
+        writer.WriteUInt32((uint)Result);
 
-        public byte[] GetBytes()
-        {
-            NDRWriter writer = new NDRWriter();
-            writer.WriteStructure(InfoStruct);
-            writer.WriteUInt32((uint)Result);
-
-            return writer.GetBytes();
-        }
+        return writer.GetBytes();
     }
 }

@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+public class SMBShareCollection : List<FileSystemShare>
 {
-    public class SMBShareCollection : List<FileSystemShare>
+    public bool Contains(string shareName, StringComparison comparisonType)
     {
-        public bool Contains(string shareName, StringComparison comparisonType)
+        return (this.IndexOf(shareName, comparisonType) != -1);
+    }
+
+    public int IndexOf(string shareName, StringComparison comparisonType)
+    {
+        for (int index = 0; index < this.Count; index++)
         {
-            return (this.IndexOf(shareName, comparisonType) != -1);
+            if (this[index].Name.Equals(shareName, comparisonType))
+            {
+                return index;
+            }
         }
 
-        public int IndexOf(string shareName, StringComparison comparisonType)
-        {
-            for (int index = 0; index < this.Count; index++)
-            {
-                if (this[index].Name.Equals(shareName, comparisonType))
-                {
-                    return index;
-                }
-            }
+        return -1;
+    }
 
-            return -1;
+    public List<string> ListShares()
+    {
+        List<string> result = new List<string>();
+        foreach (FileSystemShare share in this)
+        {
+            result.Add(share.Name);
         }
+        return result;
+    }
 
-        public List<string> ListShares()
+    /// <param name="shareName">e.g. \Shared</param>
+    public FileSystemShare GetShareFromName(string shareName)
+    {
+        int index = IndexOf(shareName, StringComparison.OrdinalIgnoreCase);
+        if (index >= 0)
         {
-            List<string> result = new List<string>();
-            foreach (FileSystemShare share in this)
-            {
-                result.Add(share.Name);
-            }
-            return result;
+            return this[index];
         }
-
-        /// <param name="shareName">e.g. \Shared</param>
-        public FileSystemShare GetShareFromName(string shareName)
+        else
         {
-            int index = IndexOf(shareName, StringComparison.OrdinalIgnoreCase);
-            if (index >= 0)
-            {
-                return this[index];
-            }
-            else
-            {
-                return null;
-            }
+            return null;
         }
     }
 }

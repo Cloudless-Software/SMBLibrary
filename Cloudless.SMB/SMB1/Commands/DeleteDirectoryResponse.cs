@@ -6,31 +6,28 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_DELETE_DIRECTORY Response
+/// </summary>
+public class DeleteDirectoryResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_DELETE_DIRECTORY Response
-    /// </summary>
-    public class DeleteDirectoryResponse : SMB1Command
+    public DeleteDirectoryResponse() : base()
     {
-        public DeleteDirectoryResponse() : base()
-        {
-        }
+    }
 
-        public DeleteDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public DeleteDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_DELETE_DIRECTORY;
-            }
+            return CommandName.SMB_COM_DELETE_DIRECTORY;
         }
     }
 }

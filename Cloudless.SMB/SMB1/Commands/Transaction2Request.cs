@@ -6,34 +6,31 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_TRANSACTION2 Request
+/// The SMB_COM_TRANSACTION2 request format is similar to that of the SMB_COM_TRANSACTION request except for the Name field.
+/// The differences are in the subcommands supported, and in the purposes and usages of some of the fields.
+/// </summary>
+public class Transaction2Request : TransactionRequest
 {
-    /// <summary>
-    /// SMB_COM_TRANSACTION2 Request
-    /// The SMB_COM_TRANSACTION2 request format is similar to that of the SMB_COM_TRANSACTION request except for the Name field.
-    /// The differences are in the subcommands supported, and in the purposes and usages of some of the fields.
-    /// </summary>
-    public class Transaction2Request : TransactionRequest
+    public Transaction2Request() : base()
     {
-        public Transaction2Request() : base()
-        {
-        }
+    }
 
-        public Transaction2Request(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
-        {
-        }
+    public Transaction2Request(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_TRANSACTION2;
-            }
+            return CommandName.SMB_COM_TRANSACTION2;
         }
     }
 }

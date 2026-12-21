@@ -6,55 +6,52 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-SRVS] SHARE_INFO_0
+/// </summary>
+public class ShareInfo0Entry : IShareInfoEntry
 {
-    /// <summary>
-    /// [MS-SRVS] SHARE_INFO_0
-    /// </summary>
-    public class ShareInfo0Entry : IShareInfoEntry
+    public NDRUnicodeString NetName;
+
+    public ShareInfo0Entry()
     {
-        public NDRUnicodeString NetName;
+    }
 
-        public ShareInfo0Entry()
-        {
-        }
+    public ShareInfo0Entry(string shareName)
+    {
+        NetName = new NDRUnicodeString(shareName);
+    }
 
-        public ShareInfo0Entry(string shareName)
-        {
-            NetName = new NDRUnicodeString(shareName);
-        }
+    public ShareInfo0Entry(NDRParser parser)
+    {
+        Read(parser);
+    }
 
-        public ShareInfo0Entry(NDRParser parser)
-        {
-            Read(parser);
-        }
+    public void Read(NDRParser parser)
+    {
+        parser.BeginStructure();
+        parser.ReadEmbeddedStructureFullPointer(ref NetName);
+        parser.EndStructure();
+    }
 
-        public void Read(NDRParser parser)
-        {
-            parser.BeginStructure();
-            parser.ReadEmbeddedStructureFullPointer(ref NetName);
-            parser.EndStructure();
-        }
+    public void Write(NDRWriter writer)
+    {
+        writer.BeginStructure();
+        writer.WriteEmbeddedStructureFullPointer(NetName);
+        writer.EndStructure();
+    }
 
-        public void Write(NDRWriter writer)
+    public uint Level
+    {
+        get
         {
-            writer.BeginStructure();
-            writer.WriteEmbeddedStructureFullPointer(NetName);
-            writer.EndStructure();
-        }
-
-        public uint Level
-        {
-            get
-            {
-                return 0;
-            }
+            return 0;
         }
     }
 }

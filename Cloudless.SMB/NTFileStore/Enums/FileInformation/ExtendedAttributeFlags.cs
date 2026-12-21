@@ -1,10 +1,8 @@
-using System;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+[Flags]
+public enum ExtendedAttributeFlags : byte
 {
-    [Flags]
-    public enum ExtendedAttributeFlags : byte
-    {
-        FILE_NEED_EA = 0x80,
-    }
+    FILE_NEED_EA = 0x80,
 }

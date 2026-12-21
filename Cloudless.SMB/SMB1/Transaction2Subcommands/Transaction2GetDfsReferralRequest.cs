@@ -9,41 +9,40 @@
 using Cloudless.SMB.DFS;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_GET_DFS_REFERRAL Request
+/// </summary>
+public class Transaction2GetDfsReferralRequest : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_GET_DFS_REFERRAL Request
-    /// </summary>
-    public class Transaction2GetDfsReferralRequest : Transaction2Subcommand
+    // Parameters:
+    public RequestGetDfsReferral ReferralRequest;
+
+    public Transaction2GetDfsReferralRequest() : base()
     {
-        // Parameters:
-        public RequestGetDfsReferral ReferralRequest;
+    }
 
-        public Transaction2GetDfsReferralRequest() : base()
-        {
-        }
+    public Transaction2GetDfsReferralRequest(byte[] parameters, byte[] data) : base()
+    {
+        ReferralRequest = new RequestGetDfsReferral(parameters);
+    }
 
-        public Transaction2GetDfsReferralRequest(byte[] parameters, byte[] data) : base()
-        {
-            ReferralRequest = new RequestGetDfsReferral(parameters);
-        }
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
 
-        public override byte[] GetSetup()
-        {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
-        }
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        return ReferralRequest.GetBytes();
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            return ReferralRequest.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_GET_DFS_REFERRAL;
-            }
+            return Transaction2SubcommandName.TRANS2_GET_DFS_REFERRAL;
         }
     }
 }

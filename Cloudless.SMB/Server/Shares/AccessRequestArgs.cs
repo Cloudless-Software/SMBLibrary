@@ -6,29 +6,25 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Net;
 
-namespace Cloudless.SMB.Server
-{
-    public class AccessRequestArgs : EventArgs
-    {
-        public string UserName;
-        public string Path;
-        public FileAccess RequestedAccess;
-        public string MachineName;
-        public IPEndPoint ClientEndPoint;
-        public bool Allow = true;
+namespace Cloudless.SMB.Server;
 
-        public AccessRequestArgs(string userName, string path, FileAccess requestedAccess, string machineName, IPEndPoint clientEndPoint)
-        {
-            UserName = userName;
-            Path = path;
-            RequestedAccess = requestedAccess;
-            MachineName = machineName;
-            ClientEndPoint = clientEndPoint;
-        }
+public class AccessRequestArgs : EventArgs
+{
+    public string UserName;
+    public string Path;
+    public FileAccess RequestedAccess;
+    public string MachineName;
+    public IPEndPoint ClientEndPoint;
+    public bool Allow = true;
+
+    public AccessRequestArgs(string userName, string path, FileAccess requestedAccess, string machineName, IPEndPoint clientEndPoint)
+    {
+        UserName = userName;
+        Path = path;
+        RequestedAccess = requestedAccess;
+        MachineName = machineName;
+        ClientEndPoint = clientEndPoint;
     }
 }

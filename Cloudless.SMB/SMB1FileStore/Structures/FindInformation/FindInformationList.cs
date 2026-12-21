@@ -6,63 +6,60 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public class FindInformationList : List<FindInformation>
 {
-    public class FindInformationList : List<FindInformation>
+    public FindInformationList()
     {
-        public FindInformationList()
-        {
-        }
+    }
 
-        public FindInformationList(byte[] buffer, FindInformationLevel informationLevel, bool isUnicode)
+    public FindInformationList(byte[] buffer, FindInformationLevel informationLevel, bool isUnicode)
+    {
+        int offset = 0;
+        while (offset < buffer.Length)
         {
-            int offset = 0;
-            while (offset < buffer.Length)
+            FindInformation entry = FindInformation.ReadEntry(buffer, offset, informationLevel, isUnicode);
+            this.Add(entry);
+            if (entry.NextEntryOffset == 0)
             {
-                FindInformation entry = FindInformation.ReadEntry(buffer, offset, informationLevel, isUnicode);
-                this.Add(entry);
-                if (entry.NextEntryOffset == 0)
-                {
-                    break;
-                }
-                offset += (int)entry.NextEntryOffset;
+                break;
             }
+            offset += (int)entry.NextEntryOffset;
         }
+    }
 
-        public byte[] GetBytes(bool isUnicode)
+    public byte[] GetBytes(bool isUnicode)
+    {
+        for(int index = 0; index < this.Count - 1; index++)
         {
-            for(int index = 0; index < this.Count - 1; index++)
-            {
-                FindInformation entry = this[index];
-                int entryLength = entry.GetLength(isUnicode);
-                entry.NextEntryOffset = (uint)entryLength;
+            FindInformation entry = this[index];
+            int entryLength = entry.GetLength(isUnicode);
+            entry.NextEntryOffset = (uint)entryLength;
 
-            }
-            int length = GetLength(isUnicode);
-            byte[] buffer = new byte[length];
-            int offset = 0;
-            foreach (FindInformation entry in this)
-            {
-                entry.WriteBytes(buffer, ref offset, isUnicode);
-            }
-            return buffer;
         }
-
-        public int GetLength(bool isUnicode)
+        int length = GetLength(isUnicode);
+        byte[] buffer = new byte[length];
+        int offset = 0;
+        foreach (FindInformation entry in this)
         {
-            int length = 0;
-            for (int index = 0; index < this.Count; index++)
-            {
-                FindInformation entry = this[index];
-                int entryLength = entry.GetLength(isUnicode);
-                length += entryLength;
-            }
-            return length;
+            entry.WriteBytes(buffer, ref offset, isUnicode);
         }
+        return buffer;
+    }
+
+    public int GetLength(bool isUnicode)
+    {
+        int length = 0;
+        for (int index = 0; index < this.Count; index++)
+        {
+            FindInformation entry = this[index];
+            int entryLength = entry.GetLength(isUnicode);
+            length += entryLength;
+        }
+        return length;
     }
 }

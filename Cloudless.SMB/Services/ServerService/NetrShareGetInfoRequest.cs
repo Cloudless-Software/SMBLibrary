@@ -6,39 +6,36 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// NetrShareGetInfo Request (opnum 16)
+/// </summary>
+public class NetrShareGetInfoRequest
 {
-    /// <summary>
-    /// NetrShareGetInfo Request (opnum 16)
-    /// </summary>
-    public class NetrShareGetInfoRequest
+    public string ServerName;
+    public string NetName; // Share name
+    public uint Level;
+
+    public NetrShareGetInfoRequest(byte[] buffer)
     {
-        public string ServerName;
-        public string NetName; // Share name
-        public uint Level;
+        NDRParser parser = new NDRParser(buffer);
+        ServerName = parser.ReadTopLevelUnicodeStringPointer();
+        NetName = parser.ReadUnicodeString();
+        Level = parser.ReadUInt32();
+    }
 
-        public NetrShareGetInfoRequest(byte[] buffer)
-        {
-            NDRParser parser = new NDRParser(buffer);
-            ServerName = parser.ReadTopLevelUnicodeStringPointer();
-            NetName = parser.ReadUnicodeString();
-            Level = parser.ReadUInt32();
-        }
+    public byte[] GetBytes()
+    {
+        NDRWriter writer = new NDRWriter();
+        writer.WriteTopLevelUnicodeStringPointer(ServerName);
+        writer.WriteUnicodeString(NetName);
+        writer.WriteUInt32(Level);
 
-        public byte[] GetBytes()
-        {
-            NDRWriter writer = new NDRWriter();
-            writer.WriteTopLevelUnicodeStringPointer(ServerName);
-            writer.WriteUnicodeString(NetName);
-            writer.WriteUInt32(Level);
-
-            return writer.GetBytes();
-        }
+        return writer.GetBytes();
     }
 }

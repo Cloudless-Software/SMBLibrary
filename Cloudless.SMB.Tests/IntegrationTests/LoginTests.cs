@@ -6,87 +6,85 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Net;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Client;
 using Cloudless.SMB.Server;
-using System;
-using System.Net;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace Cloudless.SMB.Tests.IntegrationTests
+namespace Cloudless.SMB.Tests.IntegrationTests;
+
+[TestClass]
+public class LoginTests
 {
-    [TestClass]
-    public class LoginTests
+    private static Random s_seedGenerator = new Random();
+
+    private int m_serverPort;
+    private SMBServer m_server;
+
+    [TestInitialize]
+    public void Initialize()
     {
-        private static Random s_seedGenerator = new Random();
+        m_serverPort = 1000 + new Random(s_seedGenerator.Next()).Next(50000);
+        SMBShareCollection shares = new SMBShareCollection();
+        IGSSMechanism gssMechanism = new IndependentNTLMAuthenticationProvider((username) => "password");
+        GSSProvider gssProvider = new GSSProvider(gssMechanism);
+        m_server = new SMBServer(shares, gssProvider);
+        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, true, false, null);
+    }
 
-        private int m_serverPort;
-        private SMBServer m_server;
+    [TestCleanup]
+    public void Cleanup()
+    {
+        m_server.Stop();
+    }
 
-        [TestInitialize]
-        public void Initialize()
-        {
-            m_serverPort = 1000 + new Random(s_seedGenerator.Next()).Next(50000);
-            SMBShareCollection shares = new SMBShareCollection();
-            IGSSMechanism gssMechanism = new IndependentNTLMAuthenticationProvider((username) => "password");
-            GSSProvider gssProvider = new GSSProvider(gssMechanism);
-            m_server = new SMBServer(shares, gssProvider);
-            m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, false, true, false, null);
-        }
+    [TestMethod]
+    public void When_ValidCredentialsProvided_LoginSucceed()
+    {
+        // Arrange
+        SMB2Client client = new SMB2Client();
+        client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
 
-        [TestCleanup]
-        public void Cleanup()
-        {
-            m_server.Stop();
-        }
+        // Act
+        NTStatus status = client.Login("", "John", "password");
 
-        [TestMethod]
-        public void When_ValidCredentialsProvided_LoginSucceed()
-        {
-            // Arrange
-            SMB2Client client = new SMB2Client();
-            client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
+        // Assert
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+    }
 
-            // Act
-            NTStatus status = client.Login("", "John", "password");
+    [TestMethod]
+    public void When_ClientDisconnectAndReconnect_LoginSucceed()
+    {
+        // Arrange
+        SMB2Client client = new SMB2Client();
+        client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
 
-            // Assert
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        }
+        // Act
+        NTStatus status = client.Login("", "John", "password");
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        status = client.Logoff();
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        client.Disconnect();
+        client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
+        status = client.Login("", "John", "password");
 
-        [TestMethod]
-        public void When_ClientDisconnectAndReconnect_LoginSucceed()
-        {
-            // Arrange
-            SMB2Client client = new SMB2Client();
-            client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
+        // Assert
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+    }
 
-            // Act
-            NTStatus status = client.Login("", "John", "password");
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-            status = client.Logoff();
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-            client.Disconnect();
-            client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
-            status = client.Login("", "John", "password");
+    [TestMethod]
+    public void When_InvalidCredentialsProvided_LoginFails()
+    {
+        // Arrange
+        SMB2Client client = new SMB2Client();
+        client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
 
-            // Assert
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        }
+        // Act
+        NTStatus status = client.Login("", "John", "Password");
 
-        [TestMethod]
-        public void When_InvalidCredentialsProvided_LoginFails()
-        {
-            // Arrange
-            SMB2Client client = new SMB2Client();
-            client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
-
-            // Act
-            NTStatus status = client.Login("", "John", "Password");
-
-            // Assert
-            Assert.AreEqual(NTStatus.STATUS_LOGON_FAILURE, status);
-        }
+        // Assert
+        Assert.AreEqual(NTStatus.STATUS_LOGON_FAILURE, status);
     }
 }

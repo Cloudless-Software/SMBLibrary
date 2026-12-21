@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_RAW_READ_NMPIPE Request
+/// </summary>
+public class TransactionRawReadNamedPipeRequest : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_RAW_READ_NMPIPE Request
-    /// </summary>
-    public class TransactionRawReadNamedPipeRequest : TransactionSubcommand
+    // Setup:
+    public ushort FID;
+
+    public TransactionRawReadNamedPipeRequest()
     {
-        // Setup:
-        public ushort FID;
-
-        public TransactionRawReadNamedPipeRequest()
-        {
-        }
-
-        public TransactionRawReadNamedPipeRequest(byte[] setup)
-        {
-            FID = LittleEndianConverter.ToUInt16(setup, 2);
-        }
-
-        public override byte[] GetSetup()
-        {
-            byte[] setup = new byte[4];
-            LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
-            LittleEndianWriter.WriteUInt16(setup, 2, FID);
-            return setup;
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_RAW_READ_NMPIPE;
-            }
-        }
-
     }
+
+    public TransactionRawReadNamedPipeRequest(byte[] setup)
+    {
+        FID = LittleEndianConverter.ToUInt16(setup, 2);
+    }
+
+    public override byte[] GetSetup()
+    {
+        byte[] setup = new byte[4];
+        LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
+        LittleEndianWriter.WriteUInt16(setup, 2, FID);
+        return setup;
+    }
+
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
+        {
+            return TransactionSubcommandName.TRANS_RAW_READ_NMPIPE;
+        }
+    }
+
 }

@@ -6,52 +6,49 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.6 - FileAttributeTagInformation
+/// </summary>
+public class FileAttributeTagInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.6 - FileAttributeTagInformation
-    /// </summary>
-    public class FileAttributeTagInformation : FileInformation
+    public const int FixedLength = 8;
+
+    public FileAttributes FileAttributes;
+    public uint ReparsePointTag;
+
+    public FileAttributeTagInformation()
     {
-        public const int FixedLength = 8;
+    }
 
-        public FileAttributes FileAttributes;
-        public uint ReparsePointTag;
+    public FileAttributeTagInformation(byte[] buffer, int offset)
+    {
+        FileAttributes = (FileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+        ReparsePointTag = LittleEndianConverter.ToUInt32(buffer, offset + 4);
+    }
 
-        public FileAttributeTagInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset + 0, (uint)FileAttributes);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 4, ReparsePointTag);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileAttributeTagInformation;
         }
+    }
 
-        public FileAttributeTagInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            FileAttributes = (FileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-            ReparsePointTag = LittleEndianConverter.ToUInt32(buffer, offset + 4);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, offset + 0, (uint)FileAttributes);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 4, ReparsePointTag);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileAttributeTagInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

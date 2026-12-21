@@ -6,21 +6,17 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server.SMB1
+namespace Cloudless.SMB.Server.SMB1;
+
+internal partial class SMB1FileStoreHelper
 {
-    internal partial class SMB1FileStoreHelper
+    public static NTStatus SetFileInformation(INTFileStore fileStore, object handle, SetInformation information)
     {
-        public static NTStatus SetFileInformation(INTFileStore fileStore, object handle, SetInformation information)
-        {
-            FileInformation fileInformation = SetInformationHelper.ToFileInformation(information);
-            return fileStore.SetFileInformation(handle, fileInformation);
-        }
+        FileInformation fileInformation = SetInformationHelper.ToFileInformation(information);
+        return fileStore.SetFileInformation(handle, fileInformation);
     }
 }

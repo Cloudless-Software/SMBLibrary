@@ -6,26 +6,23 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
-{
-    /// <summary>
-    /// TRANS_SET_NMPIPE_STATE Response
-    /// </summary>
-    public class TransactionSetNamedPipeStateResponse : TransactionSubcommand
-    {
-        public const int ParametersLength = 0;
+namespace Cloudless.SMB.SMB1;
 
-        public override TransactionSubcommandName SubcommandName
+/// <summary>
+/// TRANS_SET_NMPIPE_STATE Response
+/// </summary>
+public class TransactionSetNamedPipeStateResponse : TransactionSubcommand
+{
+    public const int ParametersLength = 0;
+
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            get
-            {
-                return TransactionSubcommandName.TRANS_SET_NMPIPE_STATE;
-            }
+            return TransactionSubcommandName.TRANS_SET_NMPIPE_STATE;
         }
     }
 }

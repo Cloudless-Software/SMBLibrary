@@ -6,148 +6,145 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace Cloudless.SMB.Client.DFS
+namespace Cloudless.SMB.Client.DFS;
+
+public class DfsPath
 {
-    public class DfsPath
+    private List<string> m_components;
+
+    public DfsPath(string uncPath)
     {
-        private List<string> m_components;
-
-        public DfsPath(string uncPath)
+        if (uncPath == null)
         {
-            if (uncPath == null)
-            {
-                throw new ArgumentNullException(nameof(uncPath));
-            }
-
-            if (uncPath.Length == 0)
-            {
-                throw new ArgumentException("UNC path must not be empty.", nameof(uncPath));
-            }
-
-            m_components = new List<string>();
-            string[] parts = uncPath.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string part in parts)
-            {
-                m_components.Add(part);
-            }
-
-            if (m_components.Count == 0)
-            {
-                throw new ArgumentException("UNC path contains no components.", nameof(uncPath));
-            }
+            throw new ArgumentNullException(nameof(uncPath));
         }
 
-        private DfsPath(List<string> components)
+        if (uncPath.Length == 0)
         {
-            m_components = components;
+            throw new ArgumentException("UNC path must not be empty.", nameof(uncPath));
         }
 
-        public string ToUncPath()
+        m_components = new List<string>();
+        string[] parts = uncPath.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (string part in parts)
         {
-            return @"\\" + String.Join(@"\", m_components.ToArray());
+            m_components.Add(part);
         }
 
-        public DfsPath ReplacePrefix(DfsPath oldPrefix, DfsPath newPrefix)
+        if (m_components.Count == 0)
         {
-            List<string> oldComponents = oldPrefix.m_components;
-            List<string> newComponents = newPrefix.m_components;
+            throw new ArgumentException("UNC path contains no components.", nameof(uncPath));
+        }
+    }
 
-            if (oldComponents.Count > m_components.Count)
+    private DfsPath(List<string> components)
+    {
+        m_components = components;
+    }
+
+    public string ToUncPath()
+    {
+        return @"\\" + String.Join(@"\", m_components.ToArray());
+    }
+
+    public DfsPath ReplacePrefix(DfsPath oldPrefix, DfsPath newPrefix)
+    {
+        List<string> oldComponents = oldPrefix.m_components;
+        List<string> newComponents = newPrefix.m_components;
+
+        if (oldComponents.Count > m_components.Count)
+        {
+            return this;
+        }
+
+        for (int i = 0; i < oldComponents.Count; i++)
+        {
+            if (!String.Equals(m_components[i], oldComponents[i], StringComparison.OrdinalIgnoreCase))
             {
                 return this;
             }
-
-            for (int i = 0; i < oldComponents.Count; i++)
-            {
-                if (!String.Equals(m_components[i], oldComponents[i], StringComparison.OrdinalIgnoreCase))
-                {
-                    return this;
-                }
-            }
-
-            List<string> result = new List<string>(newComponents);
-            for (int i = oldComponents.Count; i < m_components.Count; i++)
-            {
-                result.Add(m_components[i]);
-            }
-
-            return new DfsPath(result);
         }
 
-        public override string ToString()
+        List<string> result = new List<string>(newComponents);
+        for (int i = oldComponents.Count; i < m_components.Count; i++)
         {
-            return ToUncPath();
+            result.Add(m_components[i]);
         }
 
-        public string ServerName
+        return new DfsPath(result);
+    }
+
+    public override string ToString()
+    {
+        return ToUncPath();
+    }
+
+    public string ServerName
+    {
+        get
         {
-            get
-            {
-                return m_components[0];
-            }
+            return m_components[0];
         }
+    }
 
-        public string ShareName
+    public string ShareName
+    {
+        get
         {
-            get
+            if (m_components.Count > 1)
             {
-                if (m_components.Count > 1)
-                {
-                    return m_components[1];
-                }
-                return null;
+                return m_components[1];
             }
+            return null;
         }
+    }
 
-        public string PathWithinShare
+    public string PathWithinShare
+    {
+        get
         {
-            get
+            if (m_components.Count > 2)
             {
-                if (m_components.Count > 2)
-                {
-                    return String.Join(@"\", m_components.GetRange(2, m_components.Count - 2).ToArray());
-                }
-                return String.Empty;
+                return String.Join(@"\", m_components.GetRange(2, m_components.Count - 2).ToArray());
             }
+            return String.Empty;
         }
+    }
 
-        public bool HasOnlyOneComponent
+    public bool HasOnlyOneComponent
+    {
+        get
         {
-            get
-            {
-                return m_components.Count == 1;
-            }
+            return m_components.Count == 1;
         }
+    }
 
-        public bool IsSysVolOrNetLogon
+    public bool IsSysVolOrNetLogon
+    {
+        get
         {
-            get
+            if (m_components.Count < 2)
             {
-                if (m_components.Count < 2)
-                {
-                    return false;
-                }
-
-                string share = m_components[1];
-                return String.Equals(share, "SYSVOL", StringComparison.OrdinalIgnoreCase) ||
-                       String.Equals(share, "NETLOGON", StringComparison.OrdinalIgnoreCase);
+                return false;
             }
+
+            string share = m_components[1];
+            return String.Equals(share, "SYSVOL", StringComparison.OrdinalIgnoreCase) ||
+                   String.Equals(share, "NETLOGON", StringComparison.OrdinalIgnoreCase);
         }
+    }
 
-        public bool IsIpc
+    public bool IsIpc
+    {
+        get
         {
-            get
+            if (m_components.Count < 2)
             {
-                if (m_components.Count < 2)
-                {
-                    return false;
-                }
-
-                return String.Equals(m_components[1], "IPC$", StringComparison.OrdinalIgnoreCase);
+                return false;
             }
+
+            return String.Equals(m_components[1], "IPC$", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

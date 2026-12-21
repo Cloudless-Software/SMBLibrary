@@ -6,67 +6,63 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_READ Response
+/// </summary>
+public class ReadResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_READ Response
-    /// </summary>
-    public class ReadResponse : SMB1Command
+    public const int ParametersLength = 10;
+    public const int SupportedBufferFormat = 0x01;
+    // Parameters:
+    public ushort CountOfBytesReturned;
+    public byte[] Reserved; // 8 reserved bytes
+    // Data:
+    public byte BufferFormat;
+    // ushort CountOfBytesRead;
+    public byte[] Bytes;
+
+    public ReadResponse() : base()
     {
-        public const int ParametersLength = 10;
-        public const int SupportedBufferFormat = 0x01;
-        // Parameters:
-        public ushort CountOfBytesReturned;
-        public byte[] Reserved; // 8 reserved bytes
-        // Data:
-        public byte BufferFormat;
-        // ushort CountOfBytesRead;
-        public byte[] Bytes;
+        Reserved = new byte[8];
+    }
 
-        public ReadResponse() : base()
+    public ReadResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+        CountOfBytesReturned = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+        Reserved = ByteReader.ReadBytes(this.SMBParameters, 2, 8);
+
+        BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
+        if (BufferFormat != SupportedBufferFormat)
         {
-            Reserved = new byte[8];
+            throw new InvalidDataException("Unsupported Buffer Format");
         }
+        ushort CountOfBytesRead = LittleEndianConverter.ToUInt16(this.SMBData, 1);
+        Bytes = ByteReader.ReadBytes(this.SMBData, 3, CountOfBytesRead);
+    }
 
-        public ReadResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, CountOfBytesReturned);
+        ByteWriter.WriteBytes(this.SMBParameters, 2, Reserved, 8);
+
+        this.SMBData = new byte[3 + Bytes.Length];
+        ByteWriter.WriteByte(this.SMBData, 0, BufferFormat);
+        LittleEndianWriter.WriteUInt16(this.SMBData, 1, (ushort)Bytes.Length);
+        ByteWriter.WriteBytes(this.SMBData, 3, Bytes);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            CountOfBytesReturned = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
-            Reserved = ByteReader.ReadBytes(this.SMBParameters, 2, 8);
-
-            BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
-            if (BufferFormat != SupportedBufferFormat)
-            {
-                throw new InvalidDataException("Unsupported Buffer Format");
-            }
-            ushort CountOfBytesRead = LittleEndianConverter.ToUInt16(this.SMBData, 1);
-            Bytes = ByteReader.ReadBytes(this.SMBData, 3, CountOfBytesRead);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, CountOfBytesReturned);
-            ByteWriter.WriteBytes(this.SMBParameters, 2, Reserved, 8);
-
-            this.SMBData = new byte[3 + Bytes.Length];
-            ByteWriter.WriteByte(this.SMBData, 0, BufferFormat);
-            LittleEndianWriter.WriteUInt16(this.SMBData, 1, (ushort)Bytes.Length);
-            ByteWriter.WriteBytes(this.SMBData, 3, Bytes);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_READ;
-            }
+            return CommandName.SMB_COM_READ;
         }
     }
 }

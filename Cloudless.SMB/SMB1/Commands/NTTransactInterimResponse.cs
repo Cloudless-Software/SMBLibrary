@@ -6,34 +6,31 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_NT_TRANSACT Interim Response
+/// </summary>
+public class NTTransactInterimResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_NT_TRANSACT Interim Response
-    /// </summary>
-    public class NTTransactInterimResponse : SMB1Command
+    public const int ParametersLength = 0;
+
+    public NTTransactInterimResponse() : base()
     {
-        public const int ParametersLength = 0;
+    }
 
-        public NTTransactInterimResponse() : base()
-        {
-        }
+    public NTTransactInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public NTTransactInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    public override CommandName CommandName
+    {
+        get
         {
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_NT_TRANSACT;
-            }
+            return CommandName.SMB_COM_NT_TRANSACT;
         }
     }
 }

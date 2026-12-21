@@ -6,65 +6,62 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// rpcconn_bind_hdr_t
+/// </summary>
+public class BindPDU : RPCPDU
 {
-    /// <summary>
-    /// rpcconn_bind_hdr_t
-    /// </summary>
-    public class BindPDU : RPCPDU
+    public const int BindFieldsFixedLength = 8;
+
+    public ushort MaxTransmitFragmentSize; // max_xmit_frag
+    public ushort MaxReceiveFragmentSize; // max_recv_frag
+    public uint AssociationGroupID; // assoc_group_id
+    public ContextList ContextList;
+    public byte[] AuthVerifier;
+
+    public BindPDU() : base()
     {
-        public const int BindFieldsFixedLength = 8;
+        PacketType = PacketTypeName.Bind;
+        ContextList = new ContextList();
+        AuthVerifier = new byte[0];
+    }
 
-        public ushort MaxTransmitFragmentSize; // max_xmit_frag
-        public ushort MaxReceiveFragmentSize; // max_recv_frag
-        public uint AssociationGroupID; // assoc_group_id
-        public ContextList ContextList;
-        public byte[] AuthVerifier;
+    public BindPDU(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        offset += CommonFieldsLength;
+        MaxTransmitFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        MaxReceiveFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        AssociationGroupID = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        ContextList = new ContextList(buffer, offset);
+        offset += ContextList.Length;
+        AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
+    }
 
-        public BindPDU() : base()
+    public override byte[] GetBytes()
+    {
+        AuthLength =(ushort)AuthVerifier.Length;
+        byte[] buffer = new byte[Length];
+        WriteCommonFieldsBytes(buffer);
+        int offset = CommonFieldsLength;
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxTransmitFragmentSize);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxReceiveFragmentSize);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, AssociationGroupID);
+        ContextList.WriteBytes(buffer, ref offset);
+        ByteWriter.WriteBytes(buffer, offset, AuthVerifier);
+
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            PacketType = PacketTypeName.Bind;
-            ContextList = new ContextList();
-            AuthVerifier = new byte[0];
-        }
-
-        public BindPDU(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            offset += CommonFieldsLength;
-            MaxTransmitFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            MaxReceiveFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            AssociationGroupID = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            ContextList = new ContextList(buffer, offset);
-            offset += ContextList.Length;
-            AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
-        }
-
-        public override byte[] GetBytes()
-        {
-            AuthLength =(ushort)AuthVerifier.Length;
-            byte[] buffer = new byte[Length];
-            WriteCommonFieldsBytes(buffer);
-            int offset = CommonFieldsLength;
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxTransmitFragmentSize);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxReceiveFragmentSize);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, AssociationGroupID);
-            ContextList.WriteBytes(buffer, ref offset);
-            ByteWriter.WriteBytes(buffer, offset, AuthVerifier);
-
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return CommonFieldsLength + BindFieldsFixedLength + ContextList.Length + AuthLength;
-            }
+            return CommonFieldsLength + BindFieldsFixedLength + ContextList.Length + AuthLength;
         }
     }
 }

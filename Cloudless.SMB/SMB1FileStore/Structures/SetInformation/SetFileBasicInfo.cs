@@ -6,62 +6,59 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_SET_FILE_BASIC_INFO
+/// </summary>
+public class SetFileBasicInfo : SetInformation
 {
-    /// <summary>
-    /// SMB_SET_FILE_BASIC_INFO
-    /// </summary>
-    public class SetFileBasicInfo : SetInformation
+    public const int Length = 40;
+
+    public SetFileTime CreationTime;
+    public SetFileTime LastAccessTime;
+    public SetFileTime LastWriteTime;
+    public SetFileTime LastChangeTime;
+    public ExtendedFileAttributes ExtFileAttributes;
+    public uint Reserved;
+
+    public SetFileBasicInfo()
     {
-        public const int Length = 40;
+    }
 
-        public SetFileTime CreationTime;
-        public SetFileTime LastAccessTime;
-        public SetFileTime LastWriteTime;
-        public SetFileTime LastChangeTime;
-        public ExtendedFileAttributes ExtFileAttributes;
-        public uint Reserved;
+    public SetFileBasicInfo(byte[] buffer) : this(buffer, 0)
+    {
+    }
 
-        public SetFileBasicInfo()
+    public SetFileBasicInfo(byte[] buffer, int offset)
+    {
+        CreationTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 0);
+        LastAccessTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 8);
+        LastWriteTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 16);
+        LastChangeTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 24);
+        ExtFileAttributes = (ExtendedFileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 32);
+        Reserved = LittleEndianConverter.ToUInt32(buffer, offset + 36);
+    }
+
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        FileTimeHelper.WriteSetFileTime(buffer, 0, CreationTime);
+        FileTimeHelper.WriteSetFileTime(buffer, 8, LastAccessTime);
+        FileTimeHelper.WriteSetFileTime(buffer, 16, LastWriteTime);
+        FileTimeHelper.WriteSetFileTime(buffer, 24, LastChangeTime);
+        LittleEndianWriter.WriteUInt32(buffer, 32, (uint)ExtFileAttributes);
+        LittleEndianWriter.WriteUInt32(buffer, 36, Reserved);
+        return buffer;
+    }
+
+    public override SetInformationLevel InformationLevel
+    {
+        get
         {
-        }
-
-        public SetFileBasicInfo(byte[] buffer) : this(buffer, 0)
-        {
-        }
-
-        public SetFileBasicInfo(byte[] buffer, int offset)
-        {
-            CreationTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 0);
-            LastAccessTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 8);
-            LastWriteTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 16);
-            LastChangeTime = FileTimeHelper.ReadSetFileTime(buffer, offset + 24);
-            ExtFileAttributes = (ExtendedFileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 32);
-            Reserved = LittleEndianConverter.ToUInt32(buffer, offset + 36);
-        }
-
-        public override byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            FileTimeHelper.WriteSetFileTime(buffer, 0, CreationTime);
-            FileTimeHelper.WriteSetFileTime(buffer, 8, LastAccessTime);
-            FileTimeHelper.WriteSetFileTime(buffer, 16, LastWriteTime);
-            FileTimeHelper.WriteSetFileTime(buffer, 24, LastChangeTime);
-            LittleEndianWriter.WriteUInt32(buffer, 32, (uint)ExtFileAttributes);
-            LittleEndianWriter.WriteUInt32(buffer, 36, Reserved);
-            return buffer;
-        }
-
-        public override SetInformationLevel InformationLevel
-        {
-            get
-            {
-                return SetInformationLevel.SMB_SET_FILE_BASIC_INFO;
-            }
+            return SetInformationLevel.SMB_SET_FILE_BASIC_INFO;
         }
     }
 }

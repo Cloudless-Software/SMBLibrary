@@ -1,10 +1,8 @@
-using System;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+[Flags]
+public enum CloseFlags : byte
 {
-    [Flags]
-    public enum CloseFlags : byte
-    {
-        PostQueryAttributes = 0x0001, // SMB2_CLOSE_FLAG_POSTQUERY_ATTRIB
-    }
+    PostQueryAttributes = 0x0001, // SMB2_CLOSE_FLAG_POSTQUERY_ATTRIB
 }

@@ -6,56 +6,54 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+// See DCE 1.1: Remote Procedure Call, Chapter 14.1 - Data Representation Format Label
+public enum CharacterFormat : byte
 {
-    // See DCE 1.1: Remote Procedure Call, Chapter 14.1 - Data Representation Format Label
-    public enum CharacterFormat : byte
+    ASCII = 0x00,
+    EBCDIC = 0x01,
+}
+
+public enum ByteOrder : byte
+{
+    BigEndian = 0x00,
+    LittleEndian = 0x01,
+}
+
+public enum FloatingPointRepresentation : byte
+{
+    IEEE = 0x00,
+    VAX = 0x01,
+    Cray = 0x02,
+    IBM = 0x03,
+}
+
+public struct DataRepresentationFormat // uint
+{
+    public CharacterFormat CharacterFormat;
+    public ByteOrder ByteOrder;
+    public FloatingPointRepresentation FloatingPointRepresentation;
+
+    public DataRepresentationFormat(CharacterFormat characterFormat, ByteOrder byteOrder, FloatingPointRepresentation floatingPointRepresentation)
     {
-        ASCII = 0x00,
-        EBCDIC = 0x01,
+        CharacterFormat = characterFormat;
+        ByteOrder = byteOrder;
+        FloatingPointRepresentation = floatingPointRepresentation;
     }
 
-    public enum ByteOrder : byte
+    public DataRepresentationFormat(byte[] buffer, int offset)
     {
-        BigEndian = 0x00,
-        LittleEndian = 0x01,
+        CharacterFormat = (CharacterFormat)(buffer[offset + 0] & 0x0F);
+        ByteOrder = (ByteOrder)(buffer[offset + 0] >> 4);
+        FloatingPointRepresentation = (FloatingPointRepresentation)(buffer[offset + 1]);
     }
 
-    public enum FloatingPointRepresentation : byte
+    public void WriteBytes(byte[] buffer, int offset)
     {
-        IEEE = 0x00,
-        VAX = 0x01,
-        Cray = 0x02,
-        IBM = 0x03,
-    }
-
-    public struct DataRepresentationFormat // uint
-    {
-        public CharacterFormat CharacterFormat;
-        public ByteOrder ByteOrder;
-        public FloatingPointRepresentation FloatingPointRepresentation;
-
-        public DataRepresentationFormat(CharacterFormat characterFormat, ByteOrder byteOrder, FloatingPointRepresentation floatingPointRepresentation)
-        {
-            CharacterFormat = characterFormat;
-            ByteOrder = byteOrder;
-            FloatingPointRepresentation = floatingPointRepresentation;
-        }
-
-        public DataRepresentationFormat(byte[] buffer, int offset)
-        {
-            CharacterFormat = (CharacterFormat)(buffer[offset + 0] & 0x0F);
-            ByteOrder = (ByteOrder)(buffer[offset + 0] >> 4);
-            FloatingPointRepresentation = (FloatingPointRepresentation)(buffer[offset + 1]);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            buffer[offset + 0] = (byte)CharacterFormat;
-            buffer[offset + 0] |= (byte)((byte)ByteOrder << 4);
-            buffer[offset + 1] = (byte)FloatingPointRepresentation;
-        }
+        buffer[offset + 0] = (byte)CharacterFormat;
+        buffer[offset + 0] |= (byte)((byte)ByteOrder << 4);
+        buffer[offset + 1] = (byte)FloatingPointRepresentation;
     }
 }

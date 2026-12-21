@@ -6,51 +6,48 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Net;
-using System.Net.Sockets;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using Cloudless.SMB.Utilities;
 
-namespace SMBServer
-{
-    public class NetworkInterfaceHelper
-    {
-        public static List<IPAddress> GetHostIPAddresses()
-        {
-            List<IPAddress> result = new List<IPAddress>();
-            foreach (NetworkInterface netInterface in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                IPInterfaceProperties ipProperties = netInterface.GetIPProperties();
-                foreach (UnicastIPAddressInformation addressInfo in ipProperties.UnicastAddresses)
-                {
-                    if (addressInfo.Address.AddressFamily == AddressFamily.InterNetwork)
-                    {
-                        result.Add(addressInfo.Address);
-                    }
-                }
-            }
-            return result;
-        }
+namespace SMBServer;
 
-        public static IPAddress GetSubnetMask(IPAddress ipAddress)
+public class NetworkInterfaceHelper
+{
+    public static List<IPAddress> GetHostIPAddresses()
+    {
+        List<IPAddress> result = new List<IPAddress>();
+        foreach (NetworkInterface netInterface in NetworkInterface.GetAllNetworkInterfaces())
         {
-            foreach (NetworkInterface netInterface in NetworkInterface.GetAllNetworkInterfaces())
+            IPInterfaceProperties ipProperties = netInterface.GetIPProperties();
+            foreach (UnicastIPAddressInformation addressInfo in ipProperties.UnicastAddresses)
             {
-                IPInterfaceProperties ipProperties = netInterface.GetIPProperties();
-                foreach (UnicastIPAddressInformation addressInfo in ipProperties.UnicastAddresses)
+                if (addressInfo.Address.AddressFamily == AddressFamily.InterNetwork)
                 {
-                    if (addressInfo.Address.AddressFamily == AddressFamily.InterNetwork)
+                    result.Add(addressInfo.Address);
+                }
+            }
+        }
+        return result;
+    }
+
+    public static IPAddress GetSubnetMask(IPAddress ipAddress)
+    {
+        foreach (NetworkInterface netInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            IPInterfaceProperties ipProperties = netInterface.GetIPProperties();
+            foreach (UnicastIPAddressInformation addressInfo in ipProperties.UnicastAddresses)
+            {
+                if (addressInfo.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    if (IPAddress.Equals(addressInfo.Address, ipAddress))
                     {
-                        if (IPAddress.Equals(addressInfo.Address, ipAddress))
-                        {
-                            return addressInfo.IPv4Mask;
-                        }
+                        return addressInfo.IPv4Mask;
                     }
                 }
             }
-            return null;
         }
+        return null;
     }
 }

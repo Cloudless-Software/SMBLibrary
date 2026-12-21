@@ -6,48 +6,45 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_SET_FILE_END_OF_FILE_INFO
+/// </summary>
+public class SetFileEndOfFileInfo : SetInformation
 {
-    /// <summary>
-    /// SMB_SET_FILE_END_OF_FILE_INFO
-    /// </summary>
-    public class SetFileEndOfFileInfo : SetInformation
+    public const int Length = 8;
+
+    public long EndOfFile;
+
+    public SetFileEndOfFileInfo()
     {
-        public const int Length = 8;
+    }
 
-        public long EndOfFile;
+    public SetFileEndOfFileInfo(byte[] buffer) : this(buffer, 0)
+    {
+    }
 
-        public SetFileEndOfFileInfo()
+    public SetFileEndOfFileInfo(byte[] buffer, int offset)
+    {
+        EndOfFile = LittleEndianConverter.ToInt64(buffer, offset);
+    }
+
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        LittleEndianWriter.WriteInt64(buffer, 0, EndOfFile);
+        return buffer;
+    }
+
+    public override SetInformationLevel InformationLevel
+    {
+        get
         {
-        }
-
-        public SetFileEndOfFileInfo(byte[] buffer) : this(buffer, 0)
-        {
-        }
-
-        public SetFileEndOfFileInfo(byte[] buffer, int offset)
-        {
-            EndOfFile = LittleEndianConverter.ToInt64(buffer, offset);
-        }
-
-        public override byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            LittleEndianWriter.WriteInt64(buffer, 0, EndOfFile);
-            return buffer;
-        }
-
-        public override SetInformationLevel InformationLevel
-        {
-            get
-            {
-                return SetInformationLevel.SMB_SET_FILE_END_OF_FILE_INFO;
-            }
+            return SetInformationLevel.SMB_SET_FILE_END_OF_FILE_INFO;
         }
     }
 }

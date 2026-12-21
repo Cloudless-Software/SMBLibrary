@@ -6,42 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_RAW_WRITE_NMPIPE Response
+/// </summary>
+public class TransactionRawWriteNamedPipeResponse : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_RAW_WRITE_NMPIPE Response
-    /// </summary>
-    public class TransactionRawWriteNamedPipeResponse : TransactionSubcommand
+    public const int ParametersLength = 2;
+    // Parameters;
+    public ushort BytesWritten;
+
+    public TransactionRawWriteNamedPipeResponse() : base()
     {
-        public const int ParametersLength = 2;
-        // Parameters;
-        public ushort BytesWritten;
+    }
 
-        public TransactionRawWriteNamedPipeResponse() : base()
-        {
-        }
+    public TransactionRawWriteNamedPipeResponse(byte[] parameters) : base()
+    {
+        BytesWritten = LittleEndianConverter.ToUInt16(parameters, 0);
+    }
 
-        public TransactionRawWriteNamedPipeResponse(byte[] parameters) : base()
-        {
-            BytesWritten = LittleEndianConverter.ToUInt16(parameters, 0);
-        }
+    public override byte[] GetParameters()
+    {
+        return LittleEndianConverter.GetBytes(BytesWritten);
+    }
 
-        public override byte[] GetParameters()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            return LittleEndianConverter.GetBytes(BytesWritten);
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_RAW_WRITE_NMPIPE;
-            }
+            return TransactionSubcommandName.TRANS_RAW_WRITE_NMPIPE;
         }
     }
 }

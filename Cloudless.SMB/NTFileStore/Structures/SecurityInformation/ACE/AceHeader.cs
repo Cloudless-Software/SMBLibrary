@@ -6,39 +6,36 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-DTYP] ACE_HEADER
+/// </summary>
+public class AceHeader
 {
-    /// <summary>
-    /// [MS-DTYP] ACE_HEADER
-    /// </summary>
-    public class AceHeader
+    public const int Length = 4;
+
+    public AceType AceType;
+    public AceFlags AceFlags;
+    public ushort AceSize;
+
+    public AceHeader()
     {
-        public const int Length = 4;
+    }
 
-        public AceType AceType;
-        public AceFlags AceFlags;
-        public ushort AceSize;
+    public AceHeader(byte[] buffer, int offset)
+    {
+        AceType = (AceType)ByteReader.ReadByte(buffer, offset + 0);
+        AceFlags = (AceFlags)ByteReader.ReadByte(buffer, offset + 1);
+        AceSize = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+    }
 
-        public AceHeader()
-        {
-        }
-
-        public AceHeader(byte[] buffer, int offset)
-        {
-            AceType = (AceType)ByteReader.ReadByte(buffer, offset + 0);
-            AceFlags = (AceFlags)ByteReader.ReadByte(buffer, offset + 1);
-            AceSize = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-        }
-
-        public void WriteBytes(byte[] buffer, ref int offset)
-        {
-            ByteWriter.WriteByte(buffer, ref offset, (byte)AceType);
-            ByteWriter.WriteByte(buffer, ref offset, (byte)AceFlags);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, AceSize);
-        }
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        ByteWriter.WriteByte(buffer, ref offset, (byte)AceType);
+        ByteWriter.WriteByte(buffer, ref offset, (byte)AceFlags);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, AceSize);
     }
 }

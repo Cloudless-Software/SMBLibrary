@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.41 - FileValidDataLengthInformation
+/// </summary>
+public class FileValidDataLengthInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.41 - FileValidDataLengthInformation
-    /// </summary>
-    public class FileValidDataLengthInformation : FileInformation
+    public const int FixedLength = 8;
+
+    public long ValidDataLength;
+
+    public FileValidDataLengthInformation()
     {
-        public const int FixedLength = 8;
+    }
 
-        public long ValidDataLength;
+    public FileValidDataLengthInformation(byte[] buffer, int offset)
+    {
+        ValidDataLength = LittleEndianConverter.ToInt64(buffer, offset);
+    }
 
-        public FileValidDataLengthInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteInt64(buffer, offset, ValidDataLength);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileValidDataLengthInformation;
         }
+    }
 
-        public FileValidDataLengthInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            ValidDataLength = LittleEndianConverter.ToInt64(buffer, offset);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteInt64(buffer, offset, ValidDataLength);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileValidDataLengthInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

@@ -6,33 +6,30 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_TRANSACTION2 Response
+/// The SMB_COM_TRANSACTION2 response format is identical to that of the SMB_COM_TRANSACTION response.
+/// </summary>
+public class Transaction2Response : TransactionResponse
 {
-    /// <summary>
-    /// SMB_COM_TRANSACTION2 Response
-    /// The SMB_COM_TRANSACTION2 response format is identical to that of the SMB_COM_TRANSACTION response.
-    /// </summary>
-    public class Transaction2Response : TransactionResponse
+    public Transaction2Response() : base()
     {
-        public Transaction2Response() : base()
-        {
-        }
+    }
 
-        public Transaction2Response(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+    public Transaction2Response(byte[] buffer, int offset) : base(buffer, offset)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_TRANSACTION2;
-            }
+            return CommandName.SMB_COM_TRANSACTION2;
         }
     }
 }

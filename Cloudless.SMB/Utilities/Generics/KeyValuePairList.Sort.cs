@@ -6,41 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.Collections.Generic;
 using System.ComponentModel;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public partial class KeyValuePairList<TKey, TValue>
 {
-    public partial class KeyValuePairList<TKey, TValue>
+    new public void Sort()
     {
-        new public void Sort()
-        {
-            this.Sort(Comparer<TKey>.Default);
-        }
+        this.Sort(Comparer<TKey>.Default);
+    }
 
-        public void Sort(ListSortDirection sortDirection)
-        {
-            Sort(Comparer<TKey>.Default, sortDirection);
-        }
+    public void Sort(ListSortDirection sortDirection)
+    {
+        Sort(Comparer<TKey>.Default, sortDirection);
+    }
 
-        public void Sort(IComparer<TKey> comparer, ListSortDirection sortDirection)
+    public void Sort(IComparer<TKey> comparer, ListSortDirection sortDirection)
+    {
+        if (sortDirection == ListSortDirection.Ascending)
         {
-            if (sortDirection == ListSortDirection.Ascending)
-            {
-                Sort(comparer);
-            }
-            else
-            {
-                Sort(new ReverseComparer<TKey>(comparer));
-            }
+            Sort(comparer);
         }
+        else
+        {
+            Sort(new ReverseComparer<TKey>(comparer));
+        }
+    }
 
-        public void Sort(IComparer<TKey> comparer)
+    public void Sort(IComparer<TKey> comparer)
+    {
+        this.Sort(delegate(KeyValuePair<TKey, TValue> a, KeyValuePair<TKey, TValue> b)
         {
-            this.Sort(delegate(KeyValuePair<TKey, TValue> a, KeyValuePair<TKey, TValue> b)
-            {
-                return comparer.Compare(a.Key, b.Key);
-            });
-        }
+            return comparer.Compare(a.Key, b.Key);
+        });
     }
 }

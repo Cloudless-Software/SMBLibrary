@@ -6,69 +6,65 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_NEGOTIATE Request
+/// </summary>
+public class NegotiateRequest : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_NEGOTIATE Request
-    /// </summary>
-    public class NegotiateRequest : SMB1Command
+    public const int SupportedBufferFormat = 0x02;
+    // Data:
+    public List<string> Dialects = new List<string>();
+
+    public NegotiateRequest() : base()
     {
-        public const int SupportedBufferFormat = 0x02;
-        // Data:
-        public List<string> Dialects = new List<string>();
+    }
 
-        public NegotiateRequest() : base()
+    public NegotiateRequest(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+        int dataOffset = 0;
+        while (dataOffset < this.SMBData.Length)
         {
+            byte bufferFormat = ByteReader.ReadByte(this.SMBData, ref dataOffset);
+            if (bufferFormat != SupportedBufferFormat)
+            {
+                throw new InvalidDataException("Unsupported Buffer Format");
+            }
+            string dialect = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, dataOffset);
+            Dialects.Add(dialect);
+            dataOffset += dialect.Length + 1;
+        }
+    }
+
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        int length = 0;
+        foreach (string dialect in this.Dialects)
+        {
+            length += 1 + dialect.Length + 1;
         }
 
-        public NegotiateRequest(byte[] buffer, int offset) : base(buffer, offset, false)
+        this.SMBParameters = new byte[0];
+        this.SMBData = new byte[length];
+        int offset = 0;
+        foreach (string dialect in this.Dialects)
         {
-            int dataOffset = 0;
-            while (dataOffset < this.SMBData.Length)
-            {
-                byte bufferFormat = ByteReader.ReadByte(this.SMBData, ref dataOffset);
-                if (bufferFormat != SupportedBufferFormat)
-                {
-                    throw new InvalidDataException("Unsupported Buffer Format");
-                }
-                string dialect = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, dataOffset);
-                Dialects.Add(dialect);
-                dataOffset += dialect.Length + 1;
-            }
+            ByteWriter.WriteByte(this.SMBData, offset, 0x02);
+            ByteWriter.WriteAnsiString(this.SMBData, offset + 1, dialect, dialect.Length);
+            ByteWriter.WriteByte(this.SMBData, offset + 1 + dialect.Length, 0x00);
+            offset += 1 + dialect.Length + 1;
         }
+        return base.GetBytes(isUnicode);
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
+    public override CommandName CommandName
+    {
+        get
         {
-            int length = 0;
-            foreach (string dialect in this.Dialects)
-            {
-                length += 1 + dialect.Length + 1;
-            }
-
-            this.SMBParameters = new byte[0];
-            this.SMBData = new byte[length];
-            int offset = 0;
-            foreach (string dialect in this.Dialects)
-            {
-                ByteWriter.WriteByte(this.SMBData, offset, 0x02);
-                ByteWriter.WriteAnsiString(this.SMBData, offset + 1, dialect, dialect.Length);
-                ByteWriter.WriteByte(this.SMBData, offset + 1 + dialect.Length, 0x00);
-                offset += 1 + dialect.Length + 1;
-            }
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_NEGOTIATE;
-            }
+            return CommandName.SMB_COM_NEGOTIATE;
         }
     }
 }

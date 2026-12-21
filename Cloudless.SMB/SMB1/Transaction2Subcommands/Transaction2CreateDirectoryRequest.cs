@@ -6,60 +6,57 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_CREATE_DIRECTORY Request
+/// </summary>
+public class Transaction2CreateDirectoryRequest : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_CREATE_DIRECTORY Request
-    /// </summary>
-    public class Transaction2CreateDirectoryRequest : Transaction2Subcommand
+    // Parameters
+    public uint Reserved;
+    public string DirectoryName; // SMB_STRING
+    // Data
+    public FullExtendedAttributeList ExtendedAttributeList;
+
+    public Transaction2CreateDirectoryRequest() : base()
+    {}
+
+    public Transaction2CreateDirectoryRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
     {
-        // Parameters
-        public uint Reserved;
-        public string DirectoryName; // SMB_STRING
-        // Data
-        public FullExtendedAttributeList ExtendedAttributeList;
+        Reserved = LittleEndianConverter.ToUInt32(parameters, 0);
+        DirectoryName = SMB1Helper.ReadSMBString(parameters, 4, isUnicode);
+        ExtendedAttributeList = new FullExtendedAttributeList(data);
+    }
 
-        public Transaction2CreateDirectoryRequest() : base()
-        {}
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
 
-        public Transaction2CreateDirectoryRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        int length = 4;
+        length += isUnicode ? DirectoryName.Length * 2 + 2 : DirectoryName.Length + 1 + 1;
+        byte[] parameters = new byte[length];
+        LittleEndianWriter.WriteUInt32(parameters, 0, Reserved);
+        SMB1Helper.WriteSMBString(parameters, 4, isUnicode, DirectoryName);
+        return parameters;
+    }
+
+    public override byte[] GetData(bool isUnicode)
+    {
+        return ExtendedAttributeList.GetBytes();
+    }
+
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            Reserved = LittleEndianConverter.ToUInt32(parameters, 0);
-            DirectoryName = SMB1Helper.ReadSMBString(parameters, 4, isUnicode);
-            ExtendedAttributeList = new FullExtendedAttributeList(data);
-        }
-
-        public override byte[] GetSetup()
-        {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
-        }
-
-        public override byte[] GetParameters(bool isUnicode)
-        {
-            int length = 4;
-            length += isUnicode ? DirectoryName.Length * 2 + 2 : DirectoryName.Length + 1 + 1;
-            byte[] parameters = new byte[length];
-            LittleEndianWriter.WriteUInt32(parameters, 0, Reserved);
-            SMB1Helper.WriteSMBString(parameters, 4, isUnicode, DirectoryName);
-            return parameters;
-        }
-
-        public override byte[] GetData(bool isUnicode)
-        {
-            return ExtendedAttributeList.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_CREATE_DIRECTORY;
-            }
+            return Transaction2SubcommandName.TRANS2_CREATE_DIRECTORY;
         }
     }
 }

@@ -6,94 +6,91 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FILE_STREAM_INFO
+/// </summary>
+public class QueryFileStreamInfo : QueryInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FILE_STREAM_INFO
-    /// </summary>
-    public class QueryFileStreamInfo : QueryInformation
+    private List<FileStreamEntry> m_entries = new List<FileStreamEntry>();
+
+    public QueryFileStreamInfo()
     {
-        private List<FileStreamEntry> m_entries = new List<FileStreamEntry>();
+    }
 
-        public QueryFileStreamInfo()
+    public QueryFileStreamInfo(byte[] buffer, int offset)
+    {
+        if (offset < buffer.Length)
         {
-        }
-
-        public QueryFileStreamInfo(byte[] buffer, int offset)
-        {
-            if (offset < buffer.Length)
+            FileStreamEntry entry;
+            do
             {
-                FileStreamEntry entry;
-                do
-                {
-                    entry = new FileStreamEntry(buffer, offset);
-                    m_entries.Add(entry);
-                    offset += (int)entry.NextEntryOffset;
-                }
-                while (entry.NextEntryOffset != 0);
+                entry = new FileStreamEntry(buffer, offset);
+                m_entries.Add(entry);
+                offset += (int)entry.NextEntryOffset;
+            }
+            while (entry.NextEntryOffset != 0);
+        }
+    }
+
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        int offset = 0;
+        for (int index = 0; index < m_entries.Count; index++)
+        {
+            FileStreamEntry entry = m_entries[index];
+            entry.WriteBytes(buffer, offset);
+            int entryLength = entry.Length;
+            offset += entryLength;
+            if (index < m_entries.Count - 1)
+            {
+                // [MS-FSCC] When multiple FILE_STREAM_INFORMATION data elements are present in the buffer, each MUST be aligned on an 8-byte boundary
+                int padding = (8 - (entryLength % 8)) % 8;
+                offset += padding;
             }
         }
+        return buffer;
+    }
 
-        public override byte[] GetBytes()
+    public List<FileStreamEntry> Entries
+    {
+        get
         {
-            byte[] buffer = new byte[Length];
-            int offset = 0;
+            return m_entries;
+        }
+    }
+
+    public override QueryInformationLevel InformationLevel
+    {
+        get
+        {
+            return QueryInformationLevel.SMB_QUERY_FILE_STREAM_INFO;
+        }
+    }
+
+    public int Length
+    {
+        get
+        {
+            int length = 0;
             for (int index = 0; index < m_entries.Count; index++)
             {
                 FileStreamEntry entry = m_entries[index];
-                entry.WriteBytes(buffer, offset);
                 int entryLength = entry.Length;
-                offset += entryLength;
+                length += entryLength;
                 if (index < m_entries.Count - 1)
                 {
                     // [MS-FSCC] When multiple FILE_STREAM_INFORMATION data elements are present in the buffer, each MUST be aligned on an 8-byte boundary
                     int padding = (8 - (entryLength % 8)) % 8;
-                    offset += padding;
+                    length += padding;
                 }
             }
-            return buffer;
-        }
-
-        public List<FileStreamEntry> Entries
-        {
-            get
-            {
-                return m_entries;
-            }
-        }
-
-        public override QueryInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryInformationLevel.SMB_QUERY_FILE_STREAM_INFO;
-            }
-        }
-
-        public int Length
-        {
-            get
-            {
-                int length = 0;
-                for (int index = 0; index < m_entries.Count; index++)
-                {
-                    FileStreamEntry entry = m_entries[index];
-                    int entryLength = entry.Length;
-                    length += entryLength;
-                    if (index < m_entries.Count - 1)
-                    {
-                        // [MS-FSCC] When multiple FILE_STREAM_INFORMATION data elements are present in the buffer, each MUST be aligned on an 8-byte boundary
-                        int padding = (8 - (entryLength % 8)) % 8;
-                        length += padding;
-                    }
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

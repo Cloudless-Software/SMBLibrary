@@ -6,69 +6,66 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.Win32
+namespace Cloudless.SMB.Win32;
+
+internal class PendingRequestCollection
 {
-    internal class PendingRequestCollection
+    private Dictionary<IntPtr, List<PendingRequest>> m_handleToNotifyChangeRequests = new Dictionary<IntPtr, List<PendingRequest>>();
+
+    public void Add(PendingRequest request)
     {
-        private Dictionary<IntPtr, List<PendingRequest>> m_handleToNotifyChangeRequests = new Dictionary<IntPtr, List<PendingRequest>>();
-
-        public void Add(PendingRequest request)
-        {
-            lock (m_handleToNotifyChangeRequests)
-            {
-                List<PendingRequest> pendingRequests;
-                bool containsKey = m_handleToNotifyChangeRequests.TryGetValue(request.FileHandle, out pendingRequests);
-                if (containsKey)
-                {
-                    pendingRequests.Add(request);
-                }
-                else
-                {
-                    pendingRequests = new List<PendingRequest>();
-                    pendingRequests.Add(request);
-                    m_handleToNotifyChangeRequests.Add(request.FileHandle, pendingRequests);
-                }
-            }
-        }
-
-        public void Remove(IntPtr handle, uint threadID)
-        {
-            lock (m_handleToNotifyChangeRequests)
-            {
-                List<PendingRequest> pendingRequests;
-                bool containsKey = m_handleToNotifyChangeRequests.TryGetValue(handle, out pendingRequests);
-                if (containsKey)
-                {
-                    for (int index = 0; index < pendingRequests.Count; index++)
-                    {
-                        if (pendingRequests[index].ThreadID == threadID)
-                        {
-                            pendingRequests.RemoveAt(index);
-                            index--;
-                        }
-                    }
-
-                    if (pendingRequests.Count == 0)
-                    {
-                        m_handleToNotifyChangeRequests.Remove(handle);
-                    }
-                }
-            }
-        }
-
-        public List<PendingRequest> GetRequestsByHandle(IntPtr handle)
+        lock (m_handleToNotifyChangeRequests)
         {
             List<PendingRequest> pendingRequests;
-            bool containsKey = m_handleToNotifyChangeRequests.TryGetValue((IntPtr)handle, out pendingRequests);
+            bool containsKey = m_handleToNotifyChangeRequests.TryGetValue(request.FileHandle, out pendingRequests);
             if (containsKey)
             {
-                return new List<PendingRequest>(pendingRequests);
+                pendingRequests.Add(request);
             }
-            return new List<PendingRequest>();
+            else
+            {
+                pendingRequests = new List<PendingRequest>();
+                pendingRequests.Add(request);
+                m_handleToNotifyChangeRequests.Add(request.FileHandle, pendingRequests);
+            }
         }
+    }
+
+    public void Remove(IntPtr handle, uint threadID)
+    {
+        lock (m_handleToNotifyChangeRequests)
+        {
+            List<PendingRequest> pendingRequests;
+            bool containsKey = m_handleToNotifyChangeRequests.TryGetValue(handle, out pendingRequests);
+            if (containsKey)
+            {
+                for (int index = 0; index < pendingRequests.Count; index++)
+                {
+                    if (pendingRequests[index].ThreadID == threadID)
+                    {
+                        pendingRequests.RemoveAt(index);
+                        index--;
+                    }
+                }
+
+                if (pendingRequests.Count == 0)
+                {
+                    m_handleToNotifyChangeRequests.Remove(handle);
+                }
+            }
+        }
+    }
+
+    public List<PendingRequest> GetRequestsByHandle(IntPtr handle)
+    {
+        List<PendingRequest> pendingRequests;
+        bool containsKey = m_handleToNotifyChangeRequests.TryGetValue((IntPtr)handle, out pendingRequests);
+        if (containsKey)
+        {
+            return new List<PendingRequest>(pendingRequests);
+        }
+        return new List<PendingRequest>();
     }
 }

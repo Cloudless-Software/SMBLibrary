@@ -6,19 +6,16 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+internal class SMB1AsyncContext
 {
-    internal class SMB1AsyncContext
-    {
-        public ushort UID; // User ID
-        public ushort TID; // Tree ID
-        public uint PID; // Process ID
-        public ushort MID; // Multiplex ID
-        public ushort FileID;
-        public SMB1ConnectionState Connection;
-        public object IORequest;
-    }
+    public ushort UID; // User ID
+    public ushort TID; // Tree ID
+    public uint PID; // Process ID
+    public ushort MID; // Multiplex ID
+    public ushort FileID;
+    public SMB1ConnectionState Connection;
+    public object IORequest;
 }

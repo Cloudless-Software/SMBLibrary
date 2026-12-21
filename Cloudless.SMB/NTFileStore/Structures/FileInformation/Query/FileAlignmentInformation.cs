@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.3 - FileAlignmentInformation
+/// </summary>
+public class FileAlignmentInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.3 - FileAlignmentInformation
-    /// </summary>
-    public class FileAlignmentInformation : FileInformation
+    public const int FixedLength = 4;
+
+    public uint AlignmentRequirement;
+
+    public FileAlignmentInformation()
     {
-        public const int FixedLength = 4;
+    }
 
-        public uint AlignmentRequirement;
+    public FileAlignmentInformation(byte[] buffer, int offset)
+    {
+        AlignmentRequirement = LittleEndianConverter.ToUInt32(buffer, offset + 0);
+    }
 
-        public FileAlignmentInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset + 0, AlignmentRequirement);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileAlignmentInformation;
         }
+    }
 
-        public FileAlignmentInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            AlignmentRequirement = LittleEndianConverter.ToUInt32(buffer, offset + 0);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, offset + 0, AlignmentRequirement);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileAlignmentInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

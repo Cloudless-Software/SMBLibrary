@@ -6,43 +6,40 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.3.4. NEGATIVE SESSION RESPONSE PACKET
+/// </summary>
+public class NegativeSessionResponsePacket : SessionPacket
 {
-    /// <summary>
-    /// [RFC 1002] 4.3.4. NEGATIVE SESSION RESPONSE PACKET
-    /// </summary>
-    public class NegativeSessionResponsePacket : SessionPacket
+    public byte ErrorCode;
+
+    public NegativeSessionResponsePacket() : base()
     {
-        public byte ErrorCode;
+        this.Type = SessionPacketTypeName.NegativeSessionResponse;
+    }
 
-        public NegativeSessionResponsePacket() : base()
+    public NegativeSessionResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        ErrorCode = ByteReader.ReadByte(this.Trailer, offset + 0);
+    }
+
+    public override byte[] GetBytes()
+    {
+        this.Trailer = new byte[1];
+        this.Trailer[0] = ErrorCode;
+
+        return base.GetBytes();
+    }
+
+    public override int Length
+    {
+        get
         {
-            this.Type = SessionPacketTypeName.NegativeSessionResponse;
-        }
-
-        public NegativeSessionResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            ErrorCode = ByteReader.ReadByte(this.Trailer, offset + 0);
-        }
-
-        public override byte[] GetBytes()
-        {
-            this.Trailer = new byte[1];
-            this.Trailer[0] = ErrorCode;
-
-            return base.GetBytes();
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return HeaderLength + 1;
-            }
+            return HeaderLength + 1;
         }
     }
 }

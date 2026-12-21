@@ -6,67 +6,64 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FS_VOLUME_INFO
+/// </summary>
+public class QueryFSVolumeInfo : QueryFSInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FS_VOLUME_INFO
-    /// </summary>
-    public class QueryFSVolumeInfo : QueryFSInformation
+    public const int FixedLength = 18;
+
+    public DateTime? VolumeCreationTime;
+    public uint SerialNumber;
+    private uint VolumeLabelSize;
+    public ushort Reserved;
+    public string VolumeLabel; // Unicode
+
+    public QueryFSVolumeInfo()
     {
-        public const int FixedLength = 18;
+        VolumeLabel = String.Empty;
+    }
 
-        public DateTime? VolumeCreationTime;
-        public uint SerialNumber;
-        private uint VolumeLabelSize;
-        public ushort Reserved;
-        public string VolumeLabel; // Unicode
+    public QueryFSVolumeInfo(byte[] buffer, int offset)
+    {
+        VolumeCreationTime = FileTimeHelper.ReadNullableFileTime(buffer, offset + 0);
+        SerialNumber = LittleEndianConverter.ToUInt32(buffer, offset + 8);
+        VolumeLabelSize = LittleEndianConverter.ToUInt32(buffer, offset + 12);
+        Reserved = LittleEndianConverter.ToUInt16(buffer, offset + 16);
+        VolumeLabel = ByteReader.ReadUTF16String(buffer, offset + 18, (int)VolumeLabelSize);
+    }
 
-        public QueryFSVolumeInfo()
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        VolumeLabelSize = (uint)(VolumeLabel.Length * 2);
+
+        byte[] buffer = new byte[this.Length];
+        FileTimeHelper.WriteFileTime(buffer, 0, VolumeCreationTime);
+        LittleEndianWriter.WriteUInt32(buffer, 8, SerialNumber);
+        LittleEndianWriter.WriteUInt32(buffer, 12, VolumeLabelSize);
+        LittleEndianWriter.WriteUInt16(buffer, 16, Reserved);
+        ByteWriter.WriteUTF16String(buffer, 18, VolumeLabel);
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            VolumeLabel = String.Empty;
+            return FixedLength + VolumeLabel.Length * 2;
         }
+    }
 
-        public QueryFSVolumeInfo(byte[] buffer, int offset)
+    public override QueryFSInformationLevel InformationLevel
+    {
+        get
         {
-            VolumeCreationTime = FileTimeHelper.ReadNullableFileTime(buffer, offset + 0);
-            SerialNumber = LittleEndianConverter.ToUInt32(buffer, offset + 8);
-            VolumeLabelSize = LittleEndianConverter.ToUInt32(buffer, offset + 12);
-            Reserved = LittleEndianConverter.ToUInt16(buffer, offset + 16);
-            VolumeLabel = ByteReader.ReadUTF16String(buffer, offset + 18, (int)VolumeLabelSize);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            VolumeLabelSize = (uint)(VolumeLabel.Length * 2);
-
-            byte[] buffer = new byte[this.Length];
-            FileTimeHelper.WriteFileTime(buffer, 0, VolumeCreationTime);
-            LittleEndianWriter.WriteUInt32(buffer, 8, SerialNumber);
-            LittleEndianWriter.WriteUInt32(buffer, 12, VolumeLabelSize);
-            LittleEndianWriter.WriteUInt16(buffer, 16, Reserved);
-            ByteWriter.WriteUTF16String(buffer, 18, VolumeLabel);
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + VolumeLabel.Length * 2;
-            }
-        }
-
-        public override QueryFSInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryFSInformationLevel.SMB_QUERY_FS_VOLUME_INFO;
-            }
+            return QueryFSInformationLevel.SMB_QUERY_FS_VOLUME_INFO;
         }
     }
 }

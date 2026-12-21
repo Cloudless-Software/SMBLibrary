@@ -6,100 +6,97 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server.SMB1
+namespace Cloudless.SMB.Server.SMB1;
+
+/// <summary>
+/// Negotiate helper
+/// </summary>
+internal class NegotiateHelper
 {
-    /// <summary>
-    /// Negotiate helper
-    /// </summary>
-    internal class NegotiateHelper
+    public const ushort ServerMaxMpxCount = 50;
+    public const ushort ServerNumberVcs = 1;
+    public const ushort ServerMaxBufferSize = 65535;
+    public const uint ServerMaxRawSize = 65536;
+
+    internal static NegotiateResponse GetNegotiateResponse(SMB1Header header, NegotiateRequest request, GSSProvider securityProvider, ConnectionState state)
     {
-        public const ushort ServerMaxMpxCount = 50;
-        public const ushort ServerNumberVcs = 1;
-        public const ushort ServerMaxBufferSize = 65535;
-        public const uint ServerMaxRawSize = 65536;
+        NegotiateResponse response = new NegotiateResponse();
 
-        internal static NegotiateResponse GetNegotiateResponse(SMB1Header header, NegotiateRequest request, GSSProvider securityProvider, ConnectionState state)
+        response.DialectIndex = (ushort)request.Dialects.IndexOf(SMBServer.NTLanManagerDialect);
+        response.SecurityMode = SecurityMode.UserSecurityMode | SecurityMode.EncryptPasswords;
+        response.MaxMpxCount = ServerMaxMpxCount;
+        response.MaxNumberVcs = ServerNumberVcs;
+        response.MaxBufferSize = ServerMaxBufferSize;
+        response.MaxRawSize = ServerMaxRawSize;
+        response.Capabilities = Capabilities.Unicode |
+                                Capabilities.LargeFiles |
+                                Capabilities.NTSMB |
+                                Capabilities.RpcRemoteApi |
+                                Capabilities.NTStatusCode |
+                                Capabilities.NTFind |
+                                Capabilities.InfoLevelPassthrough |
+                                Capabilities.LargeRead |
+                                Capabilities.LargeWrite;
+        response.SystemTime = DateTime.UtcNow;
+        response.ServerTimeZone = (short)-TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
+        NegotiateMessage negotiateMessage = CreateNegotiateMessage();
+        ChallengeMessage challengeMessage;
+        NTStatus status = securityProvider.GetNTLMChallengeMessage(out state.AuthenticationContext, negotiateMessage, out challengeMessage);
+        if (status == NTStatus.SEC_I_CONTINUE_NEEDED)
         {
-            NegotiateResponse response = new NegotiateResponse();
-
-            response.DialectIndex = (ushort)request.Dialects.IndexOf(SMBServer.NTLanManagerDialect);
-            response.SecurityMode = SecurityMode.UserSecurityMode | SecurityMode.EncryptPasswords;
-            response.MaxMpxCount = ServerMaxMpxCount;
-            response.MaxNumberVcs = ServerNumberVcs;
-            response.MaxBufferSize = ServerMaxBufferSize;
-            response.MaxRawSize = ServerMaxRawSize;
-            response.Capabilities = Capabilities.Unicode |
-                                    Capabilities.LargeFiles |
-                                    Capabilities.NTSMB |
-                                    Capabilities.RpcRemoteApi |
-                                    Capabilities.NTStatusCode |
-                                    Capabilities.NTFind |
-                                    Capabilities.InfoLevelPassthrough |
-                                    Capabilities.LargeRead |
-                                    Capabilities.LargeWrite;
-            response.SystemTime = DateTime.UtcNow;
-            response.ServerTimeZone = (short)-TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
-            NegotiateMessage negotiateMessage = CreateNegotiateMessage();
-            ChallengeMessage challengeMessage;
-            NTStatus status = securityProvider.GetNTLMChallengeMessage(out state.AuthenticationContext, negotiateMessage, out challengeMessage);
-            if (status == NTStatus.SEC_I_CONTINUE_NEEDED)
-            {
-                response.Challenge = challengeMessage.ServerChallenge;
-            }
-            response.DomainName = String.Empty;
-            response.ServerName = String.Empty;
-
-            return response;
+            response.Challenge = challengeMessage.ServerChallenge;
         }
+        response.DomainName = String.Empty;
+        response.ServerName = String.Empty;
 
-        internal static NegotiateResponseExtended GetNegotiateResponseExtended(NegotiateRequest request, Guid serverGuid)
-        {
-            NegotiateResponseExtended response = new NegotiateResponseExtended();
-            response.DialectIndex = (ushort)request.Dialects.IndexOf(SMBServer.NTLanManagerDialect);
-            response.SecurityMode = SecurityMode.UserSecurityMode | SecurityMode.EncryptPasswords;
-            response.MaxMpxCount = ServerMaxMpxCount;
-            response.MaxNumberVcs = ServerNumberVcs;
-            response.MaxBufferSize = ServerMaxBufferSize;
-            response.MaxRawSize = ServerMaxRawSize;
-            response.Capabilities = Capabilities.Unicode |
-                                    Capabilities.LargeFiles |
-                                    Capabilities.NTSMB |
-                                    Capabilities.RpcRemoteApi |
-                                    Capabilities.NTStatusCode |
-                                    Capabilities.NTFind |
-                                    Capabilities.InfoLevelPassthrough |
-                                    Capabilities.LargeRead |
-                                    Capabilities.LargeWrite |
-                                    Capabilities.ExtendedSecurity;
-            response.SystemTime = DateTime.UtcNow;
-            response.ServerTimeZone = (short)-TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
-            response.ServerGuid = serverGuid;
+        return response;
+    }
 
-            return response;
-        }
+    internal static NegotiateResponseExtended GetNegotiateResponseExtended(NegotiateRequest request, Guid serverGuid)
+    {
+        NegotiateResponseExtended response = new NegotiateResponseExtended();
+        response.DialectIndex = (ushort)request.Dialects.IndexOf(SMBServer.NTLanManagerDialect);
+        response.SecurityMode = SecurityMode.UserSecurityMode | SecurityMode.EncryptPasswords;
+        response.MaxMpxCount = ServerMaxMpxCount;
+        response.MaxNumberVcs = ServerNumberVcs;
+        response.MaxBufferSize = ServerMaxBufferSize;
+        response.MaxRawSize = ServerMaxRawSize;
+        response.Capabilities = Capabilities.Unicode |
+                                Capabilities.LargeFiles |
+                                Capabilities.NTSMB |
+                                Capabilities.RpcRemoteApi |
+                                Capabilities.NTStatusCode |
+                                Capabilities.NTFind |
+                                Capabilities.InfoLevelPassthrough |
+                                Capabilities.LargeRead |
+                                Capabilities.LargeWrite |
+                                Capabilities.ExtendedSecurity;
+        response.SystemTime = DateTime.UtcNow;
+        response.ServerTimeZone = (short)-TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
+        response.ServerGuid = serverGuid;
 
-        private static NegotiateMessage CreateNegotiateMessage()
-        {
-            NegotiateMessage negotiateMessage = new NegotiateMessage();
-            negotiateMessage.NegotiateFlags = NegotiateFlags.UnicodeEncoding |
-                                              NegotiateFlags.OEMEncoding |
-                                              NegotiateFlags.Sign |
-                                              NegotiateFlags.LanManagerSessionKey |
-                                              NegotiateFlags.NTLMSessionSecurity |
-                                              NegotiateFlags.AlwaysSign |
-                                              NegotiateFlags.Version |
-                                              NegotiateFlags.Use128BitEncryption |
-                                              NegotiateFlags.Use56BitEncryption;
-            negotiateMessage.Version = NTLMVersion.Server2003;
-            return negotiateMessage;
-        }
+        return response;
+    }
+
+    private static NegotiateMessage CreateNegotiateMessage()
+    {
+        NegotiateMessage negotiateMessage = new NegotiateMessage();
+        negotiateMessage.NegotiateFlags = NegotiateFlags.UnicodeEncoding |
+                                          NegotiateFlags.OEMEncoding |
+                                          NegotiateFlags.Sign |
+                                          NegotiateFlags.LanManagerSessionKey |
+                                          NegotiateFlags.NTLMSessionSecurity |
+                                          NegotiateFlags.AlwaysSign |
+                                          NegotiateFlags.Version |
+                                          NegotiateFlags.Use128BitEncryption |
+                                          NegotiateFlags.Use56BitEncryption;
+        negotiateMessage.Version = NTLMVersion.Server2003;
+        return negotiateMessage;
     }
 }

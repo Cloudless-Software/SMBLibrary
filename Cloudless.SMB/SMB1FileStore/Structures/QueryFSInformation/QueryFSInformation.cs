@@ -6,42 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public abstract class QueryFSInformation
 {
-    public abstract class QueryFSInformation
+    public abstract byte[] GetBytes(bool isUnicode);
+
+    public abstract int Length
     {
-        public abstract byte[] GetBytes(bool isUnicode);
+        get;
+    }
 
-        public abstract int Length
-        {
-            get;
-        }
+    public abstract QueryFSInformationLevel InformationLevel
+    {
+        get;
+    }
 
-        public abstract QueryFSInformationLevel InformationLevel
+    public static QueryFSInformation GetQueryFSInformation(byte[] buffer, QueryFSInformationLevel informationLevel, bool isUnicode)
+    {
+        switch (informationLevel)
         {
-            get;
-        }
-
-        public static QueryFSInformation GetQueryFSInformation(byte[] buffer, QueryFSInformationLevel informationLevel, bool isUnicode)
-        {
-            switch (informationLevel)
-            {
-                case QueryFSInformationLevel.SMB_QUERY_FS_VOLUME_INFO:
-                    return new QueryFSVolumeInfo(buffer, 0);
-                case QueryFSInformationLevel.SMB_QUERY_FS_SIZE_INFO:
-                    return new QueryFSSizeInfo(buffer, 0);
-                case QueryFSInformationLevel.SMB_QUERY_FS_DEVICE_INFO:
-                    return new QueryFSDeviceInfo(buffer, 0);
-                case QueryFSInformationLevel.SMB_QUERY_FS_ATTRIBUTE_INFO:
-                    return new QueryFSAttibuteInfo(buffer, 0);
-                default:
-                    throw new UnsupportedInformationLevelException();
-            }
+            case QueryFSInformationLevel.SMB_QUERY_FS_VOLUME_INFO:
+                return new QueryFSVolumeInfo(buffer, 0);
+            case QueryFSInformationLevel.SMB_QUERY_FS_SIZE_INFO:
+                return new QueryFSSizeInfo(buffer, 0);
+            case QueryFSInformationLevel.SMB_QUERY_FS_DEVICE_INFO:
+                return new QueryFSDeviceInfo(buffer, 0);
+            case QueryFSInformationLevel.SMB_QUERY_FS_ATTRIBUTE_INFO:
+                return new QueryFSAttibuteInfo(buffer, 0);
+            default:
+                throw new UnsupportedInformationLevelException();
         }
     }
 }

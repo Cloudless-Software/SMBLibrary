@@ -6,78 +6,75 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+public class NDRUnicodeString : INDRStructure
 {
-    public class NDRUnicodeString : INDRStructure
+    private bool m_writeNullTerminationCharacter;
+
+    public string Value;
+
+    public NDRUnicodeString() : this(String.Empty, true)
     {
-        private bool m_writeNullTerminationCharacter;
+    }
 
-        public string Value;
+    public NDRUnicodeString(string value) : this(value, true)
+    {
+    }
 
-        public NDRUnicodeString() : this(String.Empty, true)
+    public NDRUnicodeString(string value, bool writeNullTerminationCharacter)
+    {
+        m_writeNullTerminationCharacter = writeNullTerminationCharacter;
+        Value = value;
+    }
+
+    public NDRUnicodeString(NDRParser parser)
+    {
+        Read(parser);
+    }
+
+    // 14.3.4.2 - Conformant and Varying Strings
+    public void Read(NDRParser parser)
+    {
+        uint maxCount = parser.ReadUInt32();
+        // the offset from the first index of the string to the first index of the actual subset being passed
+        uint index = parser.ReadUInt32();
+        // actualCount includes the null terminator
+        uint actualCount = parser.ReadUInt32();
+        StringBuilder builder = new StringBuilder();
+        for (int position = 0; position < actualCount; position++)
         {
+            builder.Append((char)parser.ReadUInt16());
+        }
+        this.Value = builder.ToString().TrimEnd('\0');
+    }
+
+    public void Write(NDRWriter writer)
+    {
+        string valueToWrite = String.Empty;
+        if (Value != null)
+        {
+            valueToWrite = Value;
         }
 
-        public NDRUnicodeString(string value) : this(value, true)
+        if (m_writeNullTerminationCharacter)
         {
+            valueToWrite += '\0';
         }
 
-        public NDRUnicodeString(string value, bool writeNullTerminationCharacter)
+        uint maxCount = (uint)valueToWrite.Length;
+        writer.WriteUInt32(maxCount);
+        // the offset from the first index of the string to the first index of the actual subset being passed
+        uint index = 0;
+        writer.WriteUInt32(index);
+        uint actualCount = (uint)valueToWrite.Length;
+        writer.WriteUInt32(actualCount);
+        for (int position = 0; position < valueToWrite.Length; position++)
         {
-            m_writeNullTerminationCharacter = writeNullTerminationCharacter;
-            Value = value;
-        }
-
-        public NDRUnicodeString(NDRParser parser)
-        {
-            Read(parser);
-        }
-
-        // 14.3.4.2 - Conformant and Varying Strings
-        public void Read(NDRParser parser)
-        {
-            uint maxCount = parser.ReadUInt32();
-            // the offset from the first index of the string to the first index of the actual subset being passed
-            uint index = parser.ReadUInt32();
-            // actualCount includes the null terminator
-            uint actualCount = parser.ReadUInt32();
-            StringBuilder builder = new StringBuilder();
-            for (int position = 0; position < actualCount; position++)
-            {
-                builder.Append((char)parser.ReadUInt16());
-            }
-            this.Value = builder.ToString().TrimEnd('\0');
-        }
-
-        public void Write(NDRWriter writer)
-        {
-            string valueToWrite = String.Empty;
-            if (Value != null)
-            {
-                valueToWrite = Value;
-            }
-
-            if (m_writeNullTerminationCharacter)
-            {
-                valueToWrite += '\0';
-            }
-
-            uint maxCount = (uint)valueToWrite.Length;
-            writer.WriteUInt32(maxCount);
-            // the offset from the first index of the string to the first index of the actual subset being passed
-            uint index = 0;
-            writer.WriteUInt32(index);
-            uint actualCount = (uint)valueToWrite.Length;
-            writer.WriteUInt32(actualCount);
-            for (int position = 0; position < valueToWrite.Length; position++)
-            {
-                writer.WriteUInt16((ushort)valueToWrite[position]);
-            }
+            writer.WriteUInt16((ushort)valueToWrite[position]);
         }
     }
 }

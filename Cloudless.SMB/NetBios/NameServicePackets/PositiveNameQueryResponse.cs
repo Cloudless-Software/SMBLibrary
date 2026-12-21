@@ -6,68 +6,64 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.13. POSITIVE NAME QUERY RESPONSE
+/// </summary>
+public class PositiveNameQueryResponse
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.13. POSITIVE NAME QUERY RESPONSE
-    /// </summary>
-    public class PositiveNameQueryResponse
+    public const int EntryLength = 6;
+
+    public NameServicePacketHeader Header;
+    public ResourceRecord Resource;
+    // Resource Data:
+    public KeyValuePairList<byte[], NameFlags> Addresses = new KeyValuePairList<byte[], NameFlags>();
+
+    public PositiveNameQueryResponse()
     {
-        public const int EntryLength = 6;
+        Header = new NameServicePacketHeader();
+        Header.Flags = OperationFlags.AuthoritativeAnswer | OperationFlags.RecursionDesired;
+        Header.OpCode = NameServiceOperation.QueryResponse;
+        Header.ANCount = 1;
+        Resource = new ResourceRecord(NameRecordType.NB);
+    }
 
-        public NameServicePacketHeader Header;
-        public ResourceRecord Resource;
-        // Resource Data:
-        public KeyValuePairList<byte[], NameFlags> Addresses = new KeyValuePairList<byte[], NameFlags>();
-
-        public PositiveNameQueryResponse()
+    public PositiveNameQueryResponse(byte[] buffer, int offset)
+    {
+        Header = new NameServicePacketHeader(buffer, ref offset);
+        Resource = new ResourceRecord(buffer, ref offset);
+        int position = 0;
+        while (position < Resource.Data.Length)
         {
-            Header = new NameServicePacketHeader();
-            Header.Flags = OperationFlags.AuthoritativeAnswer | OperationFlags.RecursionDesired;
-            Header.OpCode = NameServiceOperation.QueryResponse;
-            Header.ANCount = 1;
-            Resource = new ResourceRecord(NameRecordType.NB);
+            NameFlags nameFlags = (NameFlags)BigEndianReader.ReadUInt16(Resource.Data, ref position);
+            byte[] address = ByteReader.ReadBytes(Resource.Data, ref position, 4);
+            Addresses.Add(address, nameFlags);
         }
+    }
 
-        public PositiveNameQueryResponse(byte[] buffer, int offset)
+    public byte[] GetBytes()
+    {
+        Resource.Data = GetData();
+
+        MemoryStream stream = new MemoryStream();
+        Header.WriteBytes(stream);
+        Resource.WriteBytes(stream);
+        return stream.ToArray();
+    }
+
+    private byte[] GetData()
+    {
+        byte[] data = new byte[EntryLength * Addresses.Count];
+        int offset = 0;
+        foreach (KeyValuePair<byte[], NameFlags> entry in Addresses)
         {
-            Header = new NameServicePacketHeader(buffer, ref offset);
-            Resource = new ResourceRecord(buffer, ref offset);
-            int position = 0;
-            while (position < Resource.Data.Length)
-            {
-                NameFlags nameFlags = (NameFlags)BigEndianReader.ReadUInt16(Resource.Data, ref position);
-                byte[] address = ByteReader.ReadBytes(Resource.Data, ref position, 4);
-                Addresses.Add(address, nameFlags);
-            }
+            BigEndianWriter.WriteUInt16(data, ref offset, (ushort)entry.Value);
+            ByteWriter.WriteBytes(data, ref offset, entry.Key, 4);
         }
-
-        public byte[] GetBytes()
-        {
-            Resource.Data = GetData();
-
-            MemoryStream stream = new MemoryStream();
-            Header.WriteBytes(stream);
-            Resource.WriteBytes(stream);
-            return stream.ToArray();
-        }
-
-        private byte[] GetData()
-        {
-            byte[] data = new byte[EntryLength * Addresses.Count];
-            int offset = 0;
-            foreach (KeyValuePair<byte[], NameFlags> entry in Addresses)
-            {
-                BigEndianWriter.WriteUInt16(data, ref offset, (ushort)entry.Value);
-                ByteWriter.WriteBytes(data, ref offset, entry.Key, 4);
-            }
-            return data;
-        }
+        return data;
     }
 }

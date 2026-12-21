@@ -6,43 +6,40 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+public class RPCHelper
 {
-    public class RPCHelper
+    /// <summary>
+    /// Read port_any_t string structure
+    /// </summary>
+    public static string ReadPortAddress(byte[] buffer, int offset)
     {
-        /// <summary>
-        /// Read port_any_t string structure
-        /// </summary>
-        public static string ReadPortAddress(byte[] buffer, int offset)
-        {
-            ushort length = LittleEndianConverter.ToUInt16(buffer, offset + 0);
-            // The length includes the C NULL string termination
-            return ByteReader.ReadAnsiString(buffer, offset + 2, length - 1);
-        }
+        ushort length = LittleEndianConverter.ToUInt16(buffer, offset + 0);
+        // The length includes the C NULL string termination
+        return ByteReader.ReadAnsiString(buffer, offset + 2, length - 1);
+    }
 
-        public static string ReadPortAddress(byte[] buffer, ref int offset)
-        {
-            string result = ReadPortAddress(buffer, offset);
-            offset += result.Length + 3;
-            return result;
-        }
+    public static string ReadPortAddress(byte[] buffer, ref int offset)
+    {
+        string result = ReadPortAddress(buffer, offset);
+        offset += result.Length + 3;
+        return result;
+    }
 
-        public static void WritePortAddress(byte[] buffer, int offset, string value)
-        {
-            ushort length = (ushort)(value.Length + 1);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, length);
-            ByteWriter.WriteNullTerminatedAnsiString(buffer, offset + 2, value);
-        }
+    public static void WritePortAddress(byte[] buffer, int offset, string value)
+    {
+        ushort length = (ushort)(value.Length + 1);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, length);
+        ByteWriter.WriteNullTerminatedAnsiString(buffer, offset + 2, value);
+    }
 
-        public static void WritePortAddress(byte[] buffer, ref int offset, string value)
-        {
-            WritePortAddress(buffer, offset, value);
-            offset += value.Length + 3;
-        }
+    public static void WritePortAddress(byte[] buffer, ref int offset, string value)
+    {
+        WritePortAddress(buffer, offset, value);
+        offset += value.Length + 3;
     }
 }

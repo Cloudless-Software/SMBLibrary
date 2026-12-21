@@ -8,42 +8,41 @@
  */
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public class AccessDeniedACE : ACE
 {
-    public class AccessDeniedACE : ACE
+    public const int FixedLength = 8;
+
+    public AccessMask Mask;
+    public SID Sid;
+
+    public AccessDeniedACE()
     {
-        public const int FixedLength = 8;
+        Header = new AceHeader();
+        Header.AceType = AceType.ACCESS_DENIED_ACE_TYPE;
+    }
 
-        public AccessMask Mask;
-        public SID Sid;
+    public AccessDeniedACE(byte[] buffer, int offset)
+    {
+        Header = new AceHeader(buffer, offset + 0);
+        Mask = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 4);
+        Sid = new SID(buffer, offset + 8);
+    }
 
-        public AccessDeniedACE()
+    public override void WriteBytes(byte[] buffer, ref int offset)
+    {
+        Header.AceSize = (ushort)this.Length;
+        Header.WriteBytes(buffer, ref offset);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Mask);
+        Sid.WriteBytes(buffer, ref offset);
+    }
+
+    public override int Length
+    {
+        get
         {
-            Header = new AceHeader();
-            Header.AceType = AceType.ACCESS_DENIED_ACE_TYPE;
-        }
-
-        public AccessDeniedACE(byte[] buffer, int offset)
-        {
-            Header = new AceHeader(buffer, offset + 0);
-            Mask = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 4);
-            Sid = new SID(buffer, offset + 8);
-        }
-
-        public override void WriteBytes(byte[] buffer, ref int offset)
-        {
-            Header.AceSize = (ushort)this.Length;
-            Header.WriteBytes(buffer, ref offset);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Mask);
-            Sid.WriteBytes(buffer, ref offset);
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + Sid.Length;
-            }
+            return FixedLength + Sid.Length;
         }
     }
 }

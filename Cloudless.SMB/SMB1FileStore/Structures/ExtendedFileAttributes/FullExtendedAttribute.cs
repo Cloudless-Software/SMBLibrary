@@ -6,54 +6,51 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// [MS-CIFS] 2.2.1.2.2 - SMB_FEA
+/// </summary>
+public class FullExtendedAttribute
 {
-    /// <summary>
-    /// [MS-CIFS] 2.2.1.2.2 - SMB_FEA
-    /// </summary>
-    public class FullExtendedAttribute
+    public ExtendedAttributeFlags ExtendedAttributeFlag;
+    private byte AttributeNameLengthInBytes;
+    private ushort AttributeValueLengthInBytes;
+    public string AttributeName; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
+    public string AttributeValue; // ANSI
+
+    public FullExtendedAttribute()
     {
-        public ExtendedAttributeFlags ExtendedAttributeFlag;
-        private byte AttributeNameLengthInBytes;
-        private ushort AttributeValueLengthInBytes;
-        public string AttributeName; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
-        public string AttributeValue; // ANSI
+    }
 
-        public FullExtendedAttribute()
-        {
-        }
+    public FullExtendedAttribute(byte[] buffer, int offset)
+    {
+        ExtendedAttributeFlag = (ExtendedAttributeFlags)ByteReader.ReadByte(buffer, offset);
+        AttributeNameLengthInBytes = ByteReader.ReadByte(buffer, offset + 1);
+        AttributeValueLengthInBytes = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        AttributeName = ByteReader.ReadAnsiString(buffer, offset + 4, AttributeNameLengthInBytes);
+        AttributeValue = ByteReader.ReadAnsiString(buffer, offset + 4 + AttributeNameLengthInBytes + 1, AttributeValueLengthInBytes);
+    }
 
-        public FullExtendedAttribute(byte[] buffer, int offset)
-        {
-            ExtendedAttributeFlag = (ExtendedAttributeFlags)ByteReader.ReadByte(buffer, offset);
-            AttributeNameLengthInBytes = ByteReader.ReadByte(buffer, offset + 1);
-            AttributeValueLengthInBytes = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            AttributeName = ByteReader.ReadAnsiString(buffer, offset + 4, AttributeNameLengthInBytes);
-            AttributeValue = ByteReader.ReadAnsiString(buffer, offset + 4 + AttributeNameLengthInBytes + 1, AttributeValueLengthInBytes);
-        }
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        AttributeNameLengthInBytes = (byte)AttributeName.Length;
+        AttributeValueLengthInBytes = (ushort)AttributeValue.Length;
+        ByteWriter.WriteByte(buffer, offset, (byte)ExtendedAttributeFlag);
+        ByteWriter.WriteByte(buffer, offset + 1, AttributeNameLengthInBytes);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, AttributeValueLengthInBytes);
+        ByteWriter.WriteAnsiString(buffer, offset + 4, AttributeName, AttributeName.Length);
+        ByteWriter.WriteAnsiString(buffer, offset + 4 + AttributeNameLengthInBytes + 1, AttributeValue, AttributeValue.Length);
+    }
 
-        public void WriteBytes(byte[] buffer, int offset)
+    public int Length
+    {
+        get
         {
-            AttributeNameLengthInBytes = (byte)AttributeName.Length;
-            AttributeValueLengthInBytes = (ushort)AttributeValue.Length;
-            ByteWriter.WriteByte(buffer, offset, (byte)ExtendedAttributeFlag);
-            ByteWriter.WriteByte(buffer, offset + 1, AttributeNameLengthInBytes);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, AttributeValueLengthInBytes);
-            ByteWriter.WriteAnsiString(buffer, offset + 4, AttributeName, AttributeName.Length);
-            ByteWriter.WriteAnsiString(buffer, offset + 4 + AttributeNameLengthInBytes + 1, AttributeValue, AttributeValue.Length);
-        }
-
-        public int Length
-        {
-            get
-            {
-                return 4 + AttributeName.Length + 1 + AttributeValue.Length;
-            }
+            return 4 + AttributeName.Length + 1 + AttributeValue.Length;
         }
     }
 }

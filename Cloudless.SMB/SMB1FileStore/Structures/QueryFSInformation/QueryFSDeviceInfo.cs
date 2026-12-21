@@ -6,55 +6,52 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FS_DEVICE_INFO
+/// </summary>
+public class QueryFSDeviceInfo : QueryFSInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FS_DEVICE_INFO
-    /// </summary>
-    public class QueryFSDeviceInfo : QueryFSInformation
+    public const int FixedLength = 8;
+
+    public DeviceType DeviceType;
+    public DeviceCharacteristics DeviceCharacteristics;
+
+    public QueryFSDeviceInfo()
     {
-        public const int FixedLength = 8;
+    }
 
-        public DeviceType DeviceType;
-        public DeviceCharacteristics DeviceCharacteristics;
+    public QueryFSDeviceInfo(byte[] buffer, int offset)
+    {
+        DeviceType = (DeviceType)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+        DeviceCharacteristics = (DeviceCharacteristics)LittleEndianConverter.ToUInt32(buffer, offset + 4);
+    }
 
-        public QueryFSDeviceInfo()
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        byte[] buffer = new byte[Length];
+        LittleEndianWriter.WriteUInt32(buffer, 0, (uint)DeviceType);
+        LittleEndianWriter.WriteUInt32(buffer, 4, (uint)DeviceCharacteristics);
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
+            return FixedLength;
         }
+    }
 
-        public QueryFSDeviceInfo(byte[] buffer, int offset)
+    public override QueryFSInformationLevel InformationLevel
+    {
+        get
         {
-            DeviceType = (DeviceType)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-            DeviceCharacteristics = (DeviceCharacteristics)LittleEndianConverter.ToUInt32(buffer, offset + 4);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            byte[] buffer = new byte[Length];
-            LittleEndianWriter.WriteUInt32(buffer, 0, (uint)DeviceType);
-            LittleEndianWriter.WriteUInt32(buffer, 4, (uint)DeviceCharacteristics);
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
-        }
-
-        public override QueryFSInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryFSInformationLevel.SMB_QUERY_FS_DEVICE_INFO;
-            }
+            return QueryFSInformationLevel.SMB_QUERY_FS_DEVICE_INFO;
         }
     }
 }

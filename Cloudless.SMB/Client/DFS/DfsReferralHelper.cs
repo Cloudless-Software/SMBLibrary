@@ -9,38 +9,37 @@
 using Cloudless.SMB.DFS;
 using Cloudless.SMB.SMB2;
 
-namespace Cloudless.SMB.Client.DFS
+namespace Cloudless.SMB.Client.DFS;
+
+public class DfsReferralHelper
 {
-    public class DfsReferralHelper
+    // MS-SMB2 §2.2.31: sentinel FileId for DFS referral requests
+    public static readonly FileID DfsReferralFileId = new FileID()
     {
-        // MS-SMB2 §2.2.31: sentinel FileId for DFS referral requests
-        public static readonly FileID DfsReferralFileId = new FileID()
+        Persistent = 0xFFFFFFFFFFFFFFFF,
+        Volatile = 0xFFFFFFFFFFFFFFFF
+    };
+
+    public static readonly int MaxOutputBufferSize = 8192;
+
+    public static NTStatus GetDfsReferral(ISMBFileStore fileStore, string dfsPath, out ResponseGetDfsReferral referralResponse)
+    {
+        referralResponse = null;
+
+        // MS-DFSC §2.2.2: request V4 referrals (highest version)
+        RequestGetDfsReferral request = new RequestGetDfsReferral();
+        request.MaxReferralLevel = 4;
+        request.RequestFileName = dfsPath;
+        byte[] inputBytes = request.GetBytes();
+
+        byte[] outputBytes;
+        NTStatus status = fileStore.DeviceIOControl(DfsReferralFileId, (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS, inputBytes, out outputBytes, MaxOutputBufferSize);
+
+        if (status == NTStatus.STATUS_SUCCESS && outputBytes != null)
         {
-            Persistent = 0xFFFFFFFFFFFFFFFF,
-            Volatile = 0xFFFFFFFFFFFFFFFF
-        };
-
-        public static readonly int MaxOutputBufferSize = 8192;
-
-        public static NTStatus GetDfsReferral(ISMBFileStore fileStore, string dfsPath, out ResponseGetDfsReferral referralResponse)
-        {
-            referralResponse = null;
-
-            // MS-DFSC §2.2.2: request V4 referrals (highest version)
-            RequestGetDfsReferral request = new RequestGetDfsReferral();
-            request.MaxReferralLevel = 4;
-            request.RequestFileName = dfsPath;
-            byte[] inputBytes = request.GetBytes();
-
-            byte[] outputBytes;
-            NTStatus status = fileStore.DeviceIOControl(DfsReferralFileId, (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS, inputBytes, out outputBytes, MaxOutputBufferSize);
-
-            if (status == NTStatus.STATUS_SUCCESS && outputBytes != null)
-            {
-                referralResponse = new ResponseGetDfsReferral(outputBytes);
-            }
-
-            return status;
+            referralResponse = new ResponseGetDfsReferral(outputBytes);
         }
+
+        return status;
     }
 }

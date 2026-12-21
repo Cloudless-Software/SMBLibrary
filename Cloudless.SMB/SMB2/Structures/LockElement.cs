@@ -6,131 +6,128 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+public struct LockElement
 {
-    public struct LockElement
+    public const int StructureLength = 24;
+
+    public ulong Offset;
+    public ulong Length;
+    public LockFlags Flags;
+    public uint Reserved;
+
+    public LockElement(byte[] buffer, int offset)
     {
-        public const int StructureLength = 24;
+        Offset = LittleEndianConverter.ToUInt64(buffer, offset + 0);
+        Length = LittleEndianConverter.ToUInt64(buffer, offset + 8);
+        Flags = (LockFlags)LittleEndianConverter.ToUInt32(buffer, offset + 16);
+        Reserved = LittleEndianConverter.ToUInt32(buffer, offset + 20);
+    }
 
-        public ulong Offset;
-        public ulong Length;
-        public LockFlags Flags;
-        public uint Reserved;
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt64(buffer, offset + 0, Offset);
+        LittleEndianWriter.WriteUInt64(buffer, offset + 8, Length);
+        LittleEndianWriter.WriteUInt64(buffer, offset + 16, (uint)Flags);
+        LittleEndianWriter.WriteUInt64(buffer, offset + 20, Reserved);
+    }
 
-        public LockElement(byte[] buffer, int offset)
+    public bool SharedLock
+    {
+        get
         {
-            Offset = LittleEndianConverter.ToUInt64(buffer, offset + 0);
-            Length = LittleEndianConverter.ToUInt64(buffer, offset + 8);
-            Flags = (LockFlags)LittleEndianConverter.ToUInt32(buffer, offset + 16);
-            Reserved = LittleEndianConverter.ToUInt32(buffer, offset + 20);
+            return (Flags & LockFlags.SharedLock) > 0;
         }
-
-        public void WriteBytes(byte[] buffer, int offset)
+        set
         {
-            LittleEndianWriter.WriteUInt64(buffer, offset + 0, Offset);
-            LittleEndianWriter.WriteUInt64(buffer, offset + 8, Length);
-            LittleEndianWriter.WriteUInt64(buffer, offset + 16, (uint)Flags);
-            LittleEndianWriter.WriteUInt64(buffer, offset + 20, Reserved);
-        }
-
-        public bool SharedLock
-        {
-            get
+            if (value)
             {
-                return (Flags & LockFlags.SharedLock) > 0;
+                Flags |= LockFlags.SharedLock;
             }
-            set
+            else
             {
-                if (value)
-                {
-                    Flags |= LockFlags.SharedLock;
-                }
-                else
-                {
-                    Flags &= ~LockFlags.SharedLock;
-                }
+                Flags &= ~LockFlags.SharedLock;
             }
         }
+    }
 
-        public bool ExclusiveLock
+    public bool ExclusiveLock
+    {
+        get
         {
-            get
+            return (Flags & LockFlags.ExclusiveLock) > 0;
+        }
+        set
+        {
+            if (value)
             {
-                return (Flags & LockFlags.ExclusiveLock) > 0;
+                Flags |= LockFlags.ExclusiveLock;
             }
-            set
+            else
             {
-                if (value)
-                {
-                    Flags |= LockFlags.ExclusiveLock;
-                }
-                else
-                {
-                    Flags &= ~LockFlags.ExclusiveLock;
-                }
+                Flags &= ~LockFlags.ExclusiveLock;
             }
         }
+    }
 
-        public bool Unlock
+    public bool Unlock
+    {
+        get
         {
-            get
+            return (Flags & LockFlags.Unlock) > 0;
+        }
+        set
+        {
+            if (value)
             {
-                return (Flags & LockFlags.Unlock) > 0;
+                Flags |= LockFlags.Unlock;
             }
-            set
+            else
             {
-                if (value)
-                {
-                    Flags |= LockFlags.Unlock;
-                }
-                else
-                {
-                    Flags &= ~LockFlags.Unlock;
-                }
+                Flags &= ~LockFlags.Unlock;
             }
         }
+    }
 
-        public bool FailImmediately
+    public bool FailImmediately
+    {
+        get
         {
-            get
+            return (Flags & LockFlags.FailImmediately) > 0;
+        }
+        set
+        {
+            if (value)
             {
-                return (Flags & LockFlags.FailImmediately) > 0;
+                Flags |= LockFlags.FailImmediately;
             }
-            set
+            else
             {
-                if (value)
-                {
-                    Flags |= LockFlags.FailImmediately;
-                }
-                else
-                {
-                    Flags &= ~LockFlags.FailImmediately;
-                }
+                Flags &= ~LockFlags.FailImmediately;
             }
         }
+    }
 
-        public static List<LockElement> ReadLockList(byte[] buffer, int offset, int lockCount)
+    public static List<LockElement> ReadLockList(byte[] buffer, int offset, int lockCount)
+    {
+        List<LockElement> result = new List<LockElement>();
+        for(int lockIndex = 0; lockIndex < lockCount; lockIndex++)
         {
-            List<LockElement> result = new List<LockElement>();
-            for(int lockIndex = 0; lockIndex < lockCount; lockIndex++)
-            {
-                LockElement element = new LockElement(buffer, offset + lockIndex * StructureLength);
-                result.Add(element);
-            }
-            return result;
+            LockElement element = new LockElement(buffer, offset + lockIndex * StructureLength);
+            result.Add(element);
         }
+        return result;
+    }
 
-        public static void WriteLockList(byte[] buffer, int offset, List<LockElement> locks)
+    public static void WriteLockList(byte[] buffer, int offset, List<LockElement> locks)
+    {
+        for (int lockIndex = 0; lockIndex < locks.Count; lockIndex++)
         {
-            for (int lockIndex = 0; lockIndex < locks.Count; lockIndex++)
-            {
-                LockElement element = locks[lockIndex];
-                element.WriteBytes(buffer, offset + lockIndex * StructureLength);
-            }
+            LockElement element = locks[lockIndex];
+            element.WriteBytes(buffer, offset + lockIndex * StructureLength);
         }
     }
 }

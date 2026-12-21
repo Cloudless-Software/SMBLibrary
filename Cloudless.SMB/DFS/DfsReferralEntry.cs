@@ -6,48 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.DFS
+namespace Cloudless.SMB.DFS;
+
+public abstract class DfsReferralEntry
 {
-    public abstract class DfsReferralEntry
+    /// <remarks>
+    /// [MS-DFSC] 2.2.5 - Referral Entry Types
+    /// The strings referenced from the fields of a referral entry MUST follow the last referral entry in the RESP_GET_DFS_REFERRAL message.
+    /// </remarks>
+    public abstract byte[] WriteBytes(byte[] buffer, int offset, int stringsOffset);
+
+    public abstract int Length
     {
-        /// <remarks>
-        /// [MS-DFSC] 2.2.5 - Referral Entry Types
-        /// The strings referenced from the fields of a referral entry MUST follow the last referral entry in the RESP_GET_DFS_REFERRAL message.
-        /// </remarks>
-        public abstract byte[] WriteBytes(byte[] buffer, int offset, int stringsOffset);
+        get;
+    }
 
-        public abstract int Length
-        {
-            get;
-        }
+    /// <summary>
+    /// Length of referenced strings
+    /// </summary>
+    public abstract int StringsLength
+    {
+        get;
+    }
 
-        /// <summary>
-        /// Length of referenced strings
-        /// </summary>
-        public abstract int StringsLength
+    public static DfsReferralEntry ReadEntry(byte[] buffer, ref int offset)
+    {
+        ushort versionNumber = LittleEndianConverter.ToUInt16(buffer, offset + 0);
+        switch (versionNumber)
         {
-            get;
-        }
-
-        public static DfsReferralEntry ReadEntry(byte[] buffer, ref int offset)
-        {
-            ushort versionNumber = LittleEndianConverter.ToUInt16(buffer, offset + 0);
-            switch (versionNumber)
-            {
-                case 1:
-                    return new DfsReferralEntryV1(buffer, ref offset);
-                case 2:
-                    return new DfsReferralEntryV2(buffer, ref offset);
-                case 3:
-                    return new DfsReferralEntryV3(buffer, ref offset);
-                case 4:
-                    return new DfsReferralEntryV4(buffer, ref offset);
-                default:
-                    throw new InvalidDataException($"DfsReferralEntry version {versionNumber} is invalid");
-            }
+            case 1:
+                return new DfsReferralEntryV1(buffer, ref offset);
+            case 2:
+                return new DfsReferralEntryV2(buffer, ref offset);
+            case 3:
+                return new DfsReferralEntryV3(buffer, ref offset);
+            case 4:
+                return new DfsReferralEntryV4(buffer, ref offset);
+            default:
+                throw new InvalidDataException($"DfsReferralEntry version {versionNumber} is invalid");
         }
     }
 }

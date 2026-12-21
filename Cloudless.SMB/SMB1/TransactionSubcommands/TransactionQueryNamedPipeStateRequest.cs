@@ -6,41 +6,38 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_QUERY_NMPIPE_STATE Request
+/// </summary>
+public class TransactionQueryNamedPipeStateRequest : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_QUERY_NMPIPE_STATE Request
-    /// </summary>
-    public class TransactionQueryNamedPipeStateRequest : TransactionSubcommand
+    // Setup:
+    public ushort FID;
+
+    public TransactionQueryNamedPipeStateRequest() : base()
     {
-        // Setup:
-        public ushort FID;
+    }
 
-        public TransactionQueryNamedPipeStateRequest() : base()
-        {
-        }
+    public TransactionQueryNamedPipeStateRequest(byte[] setup, byte[] parameters) : base()
+    {
+        FID = LittleEndianConverter.ToUInt16(setup, 2);
+    }
 
-        public TransactionQueryNamedPipeStateRequest(byte[] setup, byte[] parameters) : base()
-        {
-            FID = LittleEndianConverter.ToUInt16(setup, 2);
-        }
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
 
-        public override byte[] GetSetup()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_QUERY_NMPIPE_STATE;
-            }
+            return TransactionSubcommandName.TRANS_QUERY_NMPIPE_STATE;
         }
     }
 }

@@ -7,32 +7,31 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 
-namespace Cloudless.SMB.DFS
+namespace Cloudless.SMB.DFS;
+
+/// <summary>
+/// [MS-DFSC] 2.2.5.4 DFS_REFERRAL_V4
+/// V4 is structurally identical to V3 but adds the TargetSetBoundary flag semantics.
+/// The TargetSetBoundary flag (bit 0x0004) indicates the first target in a target set,
+/// allowing clients to group targets for failover purposes.
+/// </summary>
+public class DfsReferralEntryV4 : DfsReferralEntryV3
 {
-    /// <summary>
-    /// [MS-DFSC] 2.2.5.4 DFS_REFERRAL_V4
-    /// V4 is structurally identical to V3 but adds the TargetSetBoundary flag semantics.
-    /// The TargetSetBoundary flag (bit 0x0004) indicates the first target in a target set,
-    /// allowing clients to group targets for failover purposes.
-    /// </summary>
-    public class DfsReferralEntryV4 : DfsReferralEntryV3
+    public DfsReferralEntryV4()
     {
-        public DfsReferralEntryV4()
-        {
-            VersionNumber = 4;
-        }
+        VersionNumber = 4;
+    }
 
-        public DfsReferralEntryV4(byte[] buffer, ref int offset) : base(buffer, ref offset)
-        {
-        }
+    public DfsReferralEntryV4(byte[] buffer, ref int offset) : base(buffer, ref offset)
+    {
+    }
 
-        /// <summary>
-        /// Returns true if this entry marks the boundary of a target set (V4 only).
-        /// When true, this is the first target in a new target set.
-        /// </summary>
-        public bool IsTargetSetBoundary
-        {
-            get { return (ReferralEntryFlags & DfsReferralEntryFlags.TargetSetBoundary) != 0; }
-        }
+    /// <summary>
+    /// Returns true if this entry marks the boundary of a target set (V4 only).
+    /// When true, this is the first target in a new target set.
+    /// </summary>
+    public bool IsTargetSetBoundary
+    {
+        get { return (ReferralEntryFlags & DfsReferralEntryFlags.TargetSetBoundary) != 0; }
     }
 }

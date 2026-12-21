@@ -6,40 +6,36 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.1.2. QUESTION SECTION
+/// </summary>
+public class QuestionSection
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.1.2. QUESTION SECTION
-    /// </summary>
-    public class QuestionSection
+    public string Name;
+    public NameRecordType Type;
+    public QuestionClass Class;
+
+    public QuestionSection()
     {
-        public string Name;
-        public NameRecordType Type;
-        public QuestionClass Class;
+        Class = QuestionClass.In;
+    }
 
-        public QuestionSection()
-        {
-            Class = QuestionClass.In;
-        }
+    public QuestionSection(byte[] buffer, ref int offset)
+    {
+        Name = NetBiosUtils.DecodeName(buffer, ref offset);
+        Type = (NameRecordType)BigEndianReader.ReadUInt16(buffer, ref offset);
+        Class = (QuestionClass)BigEndianReader.ReadUInt16(buffer, ref offset);
+    }
 
-        public QuestionSection(byte[] buffer, ref int offset)
-        {
-            Name = NetBiosUtils.DecodeName(buffer, ref offset);
-            Type = (NameRecordType)BigEndianReader.ReadUInt16(buffer, ref offset);
-            Class = (QuestionClass)BigEndianReader.ReadUInt16(buffer, ref offset);
-        }
-
-        public void WriteBytes(Stream stream)
-        {
-            byte[] encodedName = NetBiosUtils.EncodeName(Name, String.Empty);
-            ByteWriter.WriteBytes(stream, encodedName);
-            BigEndianWriter.WriteUInt16(stream, (ushort)Type);
-            BigEndianWriter.WriteUInt16(stream, (ushort)Class);
-        }
+    public void WriteBytes(Stream stream)
+    {
+        byte[] encodedName = NetBiosUtils.EncodeName(Name, String.Empty);
+        ByteWriter.WriteBytes(stream, encodedName);
+        BigEndianWriter.WriteUInt16(stream, (ushort)Type);
+        BigEndianWriter.WriteUInt16(stream, (ushort)Class);
     }
 }

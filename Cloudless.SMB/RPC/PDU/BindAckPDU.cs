@@ -6,76 +6,73 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// rpcconn_bind_ack_hdr_t
+/// </summary>
+public class BindAckPDU : RPCPDU
 {
-    /// <summary>
-    /// rpcconn_bind_ack_hdr_t
-    /// </summary>
-    public class BindAckPDU : RPCPDU
+    public const int BindAckFieldsFixedLength = 8;
+
+    public ushort MaxTransmitFragmentSize; // max_xmit_frag
+    public ushort MaxReceiveFragmentSize; // max_recv_frag
+    public uint AssociationGroupID; // assoc_group_id
+    public string SecondaryAddress; // sec_addr (port_any_t)
+    // Padding (alignment to 4 byte boundary)
+    public ResultList ResultList; // p_result_list
+    public byte[] AuthVerifier;
+
+    public BindAckPDU() : base()
     {
-        public const int BindAckFieldsFixedLength = 8;
+        PacketType = PacketTypeName.BindAck;
+        SecondaryAddress = String.Empty;
+        ResultList = new ResultList();
+        AuthVerifier = new byte[0];
+    }
 
-        public ushort MaxTransmitFragmentSize; // max_xmit_frag
-        public ushort MaxReceiveFragmentSize; // max_recv_frag
-        public uint AssociationGroupID; // assoc_group_id
-        public string SecondaryAddress; // sec_addr (port_any_t)
-        // Padding (alignment to 4 byte boundary)
-        public ResultList ResultList; // p_result_list
-        public byte[] AuthVerifier;
+    public BindAckPDU(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        int startOffset = offset;
+        offset += CommonFieldsLength;
+        MaxTransmitFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        MaxReceiveFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        AssociationGroupID = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        SecondaryAddress = RPCHelper.ReadPortAddress(buffer, ref offset);
+        int padding = (4 - ((offset - startOffset) % 4)) % 4;
+        offset += padding;
+        ResultList = new ResultList(buffer, offset);
+        offset += ResultList.Length;
+        AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
+    }
 
-        public BindAckPDU() : base()
+    public override byte[] GetBytes()
+    {
+        AuthLength = (ushort)AuthVerifier.Length;
+        int padding = (4 - ((SecondaryAddress.Length + 3) % 4)) % 4;
+        byte[] buffer = new byte[Length];
+        WriteCommonFieldsBytes(buffer);
+        int offset = CommonFieldsLength;
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxTransmitFragmentSize);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxReceiveFragmentSize);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, AssociationGroupID);
+        RPCHelper.WritePortAddress(buffer, ref offset, SecondaryAddress);
+        offset += padding;
+        ResultList.WriteBytes(buffer, ref offset);
+        ByteWriter.WriteBytes(buffer, offset, AuthVerifier);
+        
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            PacketType = PacketTypeName.BindAck;
-            SecondaryAddress = String.Empty;
-            ResultList = new ResultList();
-            AuthVerifier = new byte[0];
-        }
-
-        public BindAckPDU(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            int startOffset = offset;
-            offset += CommonFieldsLength;
-            MaxTransmitFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            MaxReceiveFragmentSize = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            AssociationGroupID = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            SecondaryAddress = RPCHelper.ReadPortAddress(buffer, ref offset);
-            int padding = (4 - ((offset - startOffset) % 4)) % 4;
-            offset += padding;
-            ResultList = new ResultList(buffer, offset);
-            offset += ResultList.Length;
-            AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
-        }
-
-        public override byte[] GetBytes()
-        {
-            AuthLength = (ushort)AuthVerifier.Length;
             int padding = (4 - ((SecondaryAddress.Length + 3) % 4)) % 4;
-            byte[] buffer = new byte[Length];
-            WriteCommonFieldsBytes(buffer);
-            int offset = CommonFieldsLength;
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxTransmitFragmentSize);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, MaxReceiveFragmentSize);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, AssociationGroupID);
-            RPCHelper.WritePortAddress(buffer, ref offset, SecondaryAddress);
-            offset += padding;
-            ResultList.WriteBytes(buffer, ref offset);
-            ByteWriter.WriteBytes(buffer, offset, AuthVerifier);
-            
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                int padding = (4 - ((SecondaryAddress.Length + 3) % 4)) % 4;
-                return CommonFieldsLength + BindAckFieldsFixedLength + SecondaryAddress.Length + 3 + padding + ResultList.Length + AuthLength;
-            }
+            return CommonFieldsLength + BindAckFieldsFixedLength + SecondaryAddress.Length + 3 + padding + ResultList.Length + AuthLength;
         }
     }
 }

@@ -6,74 +6,71 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// SMB2 READ Response
+/// </summary>
+public class ReadResponse : SMB2Command
 {
-    /// <summary>
-    /// SMB2 READ Response
-    /// </summary>
-    public class ReadResponse : SMB2Command
+    public const int FixedSize = 16;
+    public const int DeclaredSize = 17;
+
+    private ushort StructureSize;
+    private byte DataOffset;
+    public byte Reserved;
+    private uint DataLength;
+    public uint DataRemaining;
+    public uint Reserved2;
+    public byte[] Data = new byte[0];
+
+    public ReadResponse() : base(SMB2CommandName.Read)
     {
-        public const int FixedSize = 16;
-        public const int DeclaredSize = 17;
+        Header.IsResponse = true;
+        StructureSize = DeclaredSize;
+    }
 
-        private ushort StructureSize;
-        private byte DataOffset;
-        public byte Reserved;
-        private uint DataLength;
-        public uint DataRemaining;
-        public uint Reserved2;
-        public byte[] Data = new byte[0];
-
-        public ReadResponse() : base(SMB2CommandName.Read)
+    public ReadResponse(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
+        DataOffset = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);
+        Reserved = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 3);
+        DataLength = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 4);
+        DataRemaining = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 8);
+        Reserved2 = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 12);
+        if (DataLength > 0)
         {
-            Header.IsResponse = true;
-            StructureSize = DeclaredSize;
+            Data = ByteReader.ReadBytes(buffer, offset + DataOffset, (int)DataLength);
         }
+    }
 
-        public ReadResponse(byte[] buffer, int offset) : base(buffer, offset)
+    public override void WriteCommandBytes(byte[] buffer, int offset)
+    {
+        DataOffset = 0;
+        DataLength = (uint)Data.Length;
+        if (Data.Length > 0)
         {
-            StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
-            DataOffset = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 2);
-            Reserved = ByteReader.ReadByte(buffer, offset + SMB2Header.Length + 3);
-            DataLength = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 4);
-            DataRemaining = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 8);
-            Reserved2 = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 12);
-            if (DataLength > 0)
-            {
-                Data = ByteReader.ReadBytes(buffer, offset + DataOffset, (int)DataLength);
-            }
+            DataOffset = SMB2Header.Length + FixedSize;
         }
-
-        public override void WriteCommandBytes(byte[] buffer, int offset)
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
+        ByteWriter.WriteByte(buffer, offset + 2, DataOffset);
+        ByteWriter.WriteByte(buffer, offset + 3, Reserved);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 4, DataLength);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 8, DataRemaining);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 12, Reserved2);
+        if (Data.Length > 0)
         {
-            DataOffset = 0;
-            DataLength = (uint)Data.Length;
-            if (Data.Length > 0)
-            {
-                DataOffset = SMB2Header.Length + FixedSize;
-            }
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
-            ByteWriter.WriteByte(buffer, offset + 2, DataOffset);
-            ByteWriter.WriteByte(buffer, offset + 3, Reserved);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 4, DataLength);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 8, DataRemaining);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 12, Reserved2);
-            if (Data.Length > 0)
-            {
-                ByteWriter.WriteBytes(buffer, offset + FixedSize, Data);
-            }
+            ByteWriter.WriteBytes(buffer, offset + FixedSize, Data);
         }
+    }
 
-        public override int CommandLength
+    public override int CommandLength
+    {
+        get
         {
-            get
-            {
-                return FixedSize + Data.Length;
-            }
+            return FixedSize + Data.Length;
         }
     }
 }

@@ -6,54 +6,51 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public enum CreateFile : byte
 {
-    public enum CreateFile : byte
+    ReturnErrorIfNotExist = 0x00,
+    CreateIfNotExist = 0x01,
+}
+
+public enum FileExistsOpts : byte
+{
+    ReturnError = 0x00,
+    Append = 0x01,
+    TruncateToZero = 0x02,
+}
+
+public struct OpenMode // 2 bytes
+{
+    public const int Length = 2;
+
+    public FileExistsOpts FileExistsOpts;
+    public CreateFile CreateFile;
+
+    public OpenMode(byte[] buffer, int offset)
     {
-        ReturnErrorIfNotExist = 0x00,
-        CreateIfNotExist = 0x01,
+        FileExistsOpts = (FileExistsOpts)(buffer[offset + 0] & 0x3);
+        CreateFile = (CreateFile)((buffer[offset + 0] & 0x10) >> 4);
     }
 
-    public enum FileExistsOpts : byte
+    public void WriteBytes(byte[] buffer, int offset)
     {
-        ReturnError = 0x00,
-        Append = 0x01,
-        TruncateToZero = 0x02,
+        buffer[offset + 0] = (byte)FileExistsOpts;
+        buffer[offset + 0] |= (byte)((byte)CreateFile << 4);
     }
 
-    public struct OpenMode // 2 bytes
+    public void WriteBytes(byte[] buffer, ref int offset)
     {
-        public const int Length = 2;
+        WriteBytes(buffer, offset);
+        offset += Length;
+    }
 
-        public FileExistsOpts FileExistsOpts;
-        public CreateFile CreateFile;
-
-        public OpenMode(byte[] buffer, int offset)
-        {
-            FileExistsOpts = (FileExistsOpts)(buffer[offset + 0] & 0x3);
-            CreateFile = (CreateFile)((buffer[offset + 0] & 0x10) >> 4);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            buffer[offset + 0] = (byte)FileExistsOpts;
-            buffer[offset + 0] |= (byte)((byte)CreateFile << 4);
-        }
-
-        public void WriteBytes(byte[] buffer, ref int offset)
-        {
-            WriteBytes(buffer, offset);
-            offset += Length;
-        }
-
-        public static OpenMode Read(byte[] buffer, ref int offset)
-        {
-            offset += Length;
-            return new OpenMode(buffer, offset - Length);
-        }
+    public static OpenMode Read(byte[] buffer, ref int offset)
+    {
+        offset += Length;
+        return new OpenMode(buffer, offset - Length);
     }
 }

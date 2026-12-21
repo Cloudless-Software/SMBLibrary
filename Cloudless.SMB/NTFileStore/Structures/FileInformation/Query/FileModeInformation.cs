@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.24 - FileModeInformation
+/// </summary>
+public class FileModeInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.24 - FileModeInformation
-    /// </summary>
-    public class FileModeInformation : FileInformation
+    public const int FixedSize = 4;
+
+    public CreateOptions FileMode;
+
+    public FileModeInformation()
     {
-        public const int FixedSize = 4;
+    }
 
-        public CreateOptions FileMode;
+    public FileModeInformation(byte[] buffer, int offset)
+    {
+        FileMode = (CreateOptions)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+    }
 
-        public FileModeInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset, (uint)FileMode);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileModeInformation;
         }
+    }
 
-        public FileModeInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            FileMode = (CreateOptions)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, offset, (uint)FileMode);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileModeInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedSize;
-            }
+            return FixedSize;
         }
     }
 }

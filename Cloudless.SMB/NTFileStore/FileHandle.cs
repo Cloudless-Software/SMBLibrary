@@ -6,26 +6,22 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 
-namespace Cloudless.SMB
-{
-    public class FileHandle
-    {
-        public string Path;
-        public bool IsDirectory;
-        public Stream Stream;
-        public bool DeleteOnClose;
+namespace Cloudless.SMB;
 
-        public FileHandle(string path, bool isDirectory, Stream stream, bool deleteOnClose)
-        {
-            Path = path;
-            IsDirectory = isDirectory;
-            Stream = stream;
-            DeleteOnClose = deleteOnClose;
-        }
+public class FileHandle
+{
+    public string Path;
+    public bool IsDirectory;
+    public Stream Stream;
+    public bool DeleteOnClose;
+
+    public FileHandle(string path, bool isDirectory, Stream stream, bool deleteOnClose)
+    {
+        Path = path;
+        IsDirectory = isDirectory;
+        Stream = stream;
+        DeleteOnClose = deleteOnClose;
     }
 }

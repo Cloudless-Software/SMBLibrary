@@ -6,11 +6,8 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
@@ -18,202 +15,201 @@ using Cloudless.SMB;
 using Cloudless.SMB.Authentication.GSSAPI;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Server;
+using Cloudless.SMB.Utilities;
 using Cloudless.SMB.Win32;
 using Cloudless.SMB.Win32.Security;
-using Cloudless.SMB.Utilities;
 
-namespace SMBServer
+namespace SMBServer;
+
+public partial class ServerUI : Form
 {
-    public partial class ServerUI : Form
+    private Cloudless.SMB.Server.SMBServer m_server;
+    private Cloudless.SMB.Server.NameServer m_nameServer;
+    private LogWriter m_logWriter;
+
+    public ServerUI()
     {
-        private Cloudless.SMB.Server.SMBServer m_server;
-        private Cloudless.SMB.Server.NameServer m_nameServer;
-        private LogWriter m_logWriter;
+        InitializeComponent();
+    }
 
-        public ServerUI()
+    private void ServerUI_Load(object sender, EventArgs e)
+    {
+        List<IPAddress> localIPs = NetworkInterfaceHelper.GetHostIPAddresses();
+        KeyValuePairList<string, IPAddress> list = new KeyValuePairList<string, IPAddress>();
+        list.Add("Any", IPAddress.Any);
+        foreach (IPAddress address in localIPs)
         {
-            InitializeComponent();
+            list.Add(address.ToString(), address);
+        }
+        comboIPAddress.DataSource = list;
+        comboIPAddress.DisplayMember = "Key";
+        comboIPAddress.ValueMember = "Value";
+    }
+
+    private void btnStart_Click(object sender, EventArgs e)
+    {
+        IPAddress serverAddress = (IPAddress)comboIPAddress.SelectedValue;
+        SMBTransportType transportType;
+        if (rbtNetBiosOverTCP.Checked)
+        {
+            transportType = SMBTransportType.NetBiosOverTCP;
+        }
+        else
+        {
+            transportType = SMBTransportType.DirectTCPTransport;
         }
 
-        private void ServerUI_Load(object sender, EventArgs e)
+        NTLMAuthenticationProviderBase authenticationMechanism;
+        if (chkIntegratedWindowsAuthentication.Checked)
         {
-            List<IPAddress> localIPs = NetworkInterfaceHelper.GetHostIPAddresses();
-            KeyValuePairList<string, IPAddress> list = new KeyValuePairList<string, IPAddress>();
-            list.Add("Any", IPAddress.Any);
-            foreach (IPAddress address in localIPs)
-            {
-                list.Add(address.ToString(), address);
-            }
-            comboIPAddress.DataSource = list;
-            comboIPAddress.DisplayMember = "Key";
-            comboIPAddress.ValueMember = "Value";
+            authenticationMechanism = new IntegratedNTLMAuthenticationProvider();
         }
-
-        private void btnStart_Click(object sender, EventArgs e)
+        else
         {
-            IPAddress serverAddress = (IPAddress)comboIPAddress.SelectedValue;
-            SMBTransportType transportType;
-            if (rbtNetBiosOverTCP.Checked)
-            {
-                transportType = SMBTransportType.NetBiosOverTCP;
-            }
-            else
-            {
-                transportType = SMBTransportType.DirectTCPTransport;
-            }
-
-            NTLMAuthenticationProviderBase authenticationMechanism;
-            if (chkIntegratedWindowsAuthentication.Checked)
-            {
-                authenticationMechanism = new IntegratedNTLMAuthenticationProvider();
-            }
-            else
-            {
-                UserCollection users;
-                try
-                {
-                    users = SettingsHelper.ReadUserSettings();
-                }
-                catch
-                {
-                    MessageBox.Show("Cannot read " + SettingsHelper.SettingsFileName, "Error");
-                    return;
-                }
-
-                authenticationMechanism = new IndependentNTLMAuthenticationProvider(users.GetUserPassword);
-            }
-
-            List<ShareSettings> sharesSettings;
+            UserCollection users;
             try
             {
-                sharesSettings = SettingsHelper.ReadSharesSettings();
+                users = SettingsHelper.ReadUserSettings();
             }
-            catch (Exception)
+            catch
             {
                 MessageBox.Show("Cannot read " + SettingsHelper.SettingsFileName, "Error");
                 return;
             }
 
-            SMBShareCollection shares = new SMBShareCollection();
-            foreach (ShareSettings shareSettings in sharesSettings)
-            {
-                FileSystemShare share = InitializeShare(shareSettings);
-                shares.Add(share);
-            }
+            authenticationMechanism = new IndependentNTLMAuthenticationProvider(users.GetUserPassword);
+        }
 
-            GSSProvider securityProvider = new GSSProvider(authenticationMechanism);
-            m_server = new Cloudless.SMB.Server.SMBServer(shares, securityProvider);
-            m_logWriter = new LogWriter();
-            // The provided logging mechanism will synchronously write to the disk during server activity.
-            // To maximize server performance, you can disable logging by commenting out the following line.
-            m_server.LogEntryAdded += new EventHandler<LogEntry>(m_logWriter.OnLogEntryAdded);
+        List<ShareSettings> sharesSettings;
+        try
+        {
+            sharesSettings = SettingsHelper.ReadSharesSettings();
+        }
+        catch (Exception)
+        {
+            MessageBox.Show("Cannot read " + SettingsHelper.SettingsFileName, "Error");
+            return;
+        }
 
-            try
+        SMBShareCollection shares = new SMBShareCollection();
+        foreach (ShareSettings shareSettings in sharesSettings)
+        {
+            FileSystemShare share = InitializeShare(shareSettings);
+            shares.Add(share);
+        }
+
+        GSSProvider securityProvider = new GSSProvider(authenticationMechanism);
+        m_server = new Cloudless.SMB.Server.SMBServer(shares, securityProvider);
+        m_logWriter = new LogWriter();
+        // The provided logging mechanism will synchronously write to the disk during server activity.
+        // To maximize server performance, you can disable logging by commenting out the following line.
+        m_server.LogEntryAdded += new EventHandler<LogEntry>(m_logWriter.OnLogEntryAdded);
+
+        try
+        {
+            m_server.Start(serverAddress, transportType, chkSMB1.Checked, chkSMB2.Checked);
+            if (transportType == SMBTransportType.NetBiosOverTCP)
             {
-                m_server.Start(serverAddress, transportType, chkSMB1.Checked, chkSMB2.Checked);
-                if (transportType == SMBTransportType.NetBiosOverTCP)
+                if (serverAddress.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Equals(serverAddress, IPAddress.Any))
                 {
-                    if (serverAddress.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Equals(serverAddress, IPAddress.Any))
-                    {
-                        IPAddress subnetMask = NetworkInterfaceHelper.GetSubnetMask(serverAddress);
-                        m_nameServer = new NameServer(serverAddress, subnetMask);
-                        m_nameServer.Start();
-                    }
+                    IPAddress subnetMask = NetworkInterfaceHelper.GetSubnetMask(serverAddress);
+                    m_nameServer = new NameServer(serverAddress, subnetMask);
+                    m_nameServer.Start();
                 }
             }
-            catch (Exception ex)
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Error");
+            return;
+        }
+
+        btnStart.Enabled = false;
+        btnStop.Enabled = true;
+        comboIPAddress.Enabled = false;
+        rbtDirectTCPTransport.Enabled = false;
+        rbtNetBiosOverTCP.Enabled = false;
+        chkSMB1.Enabled = false;
+        chkSMB2.Enabled = false;
+        chkIntegratedWindowsAuthentication.Enabled = false;
+    }
+
+    private void btnStop_Click(object sender, EventArgs e)
+    {
+        m_server.Stop();
+        m_logWriter.CloseLogFile();
+        btnStart.Enabled = true;
+        btnStop.Enabled = false;
+        comboIPAddress.Enabled = true;
+        rbtDirectTCPTransport.Enabled = true;
+        rbtNetBiosOverTCP.Enabled = true;
+        chkSMB1.Enabled = true;
+        chkSMB2.Enabled = true;
+        chkIntegratedWindowsAuthentication.Enabled = true;
+
+        if (m_nameServer != null)
+        {
+            m_nameServer.Stop();
+        }
+    }
+
+    private void chkSMB1_CheckedChanged(object sender, EventArgs e)
+    {
+        if (!chkSMB1.Checked)
+        {
+            chkSMB2.Checked = true;
+        }
+    }
+
+    private void chkSMB2_CheckedChanged(object sender, EventArgs e)
+    {
+        if (!chkSMB2.Checked)
+        {
+            chkSMB1.Checked = true;
+        }
+    }
+
+    public static FileSystemShare InitializeShare(ShareSettings shareSettings)
+    {
+        string shareName = shareSettings.ShareName;
+        string sharePath = shareSettings.SharePath;
+        List<string> readAccess = shareSettings.ReadAccess;
+        List<string> writeAccess = shareSettings.WriteAccess;
+        FileSystemShare share = new FileSystemShare(shareName, new NTDirectoryFileSystem(sharePath));
+        share.AccessRequested += delegate(object sender, AccessRequestArgs args)
+        {
+            bool hasReadAccess = Contains(readAccess, "Users") || Contains(readAccess, args.UserName);
+            bool hasWriteAccess = Contains(writeAccess, "Users") || Contains(writeAccess, args.UserName);
+            if (args.RequestedAccess == FileAccess.Read)
             {
-                MessageBox.Show(ex.Message, "Error");
-                return;
+                args.Allow = hasReadAccess;
             }
-
-            btnStart.Enabled = false;
-            btnStop.Enabled = true;
-            comboIPAddress.Enabled = false;
-            rbtDirectTCPTransport.Enabled = false;
-            rbtNetBiosOverTCP.Enabled = false;
-            chkSMB1.Enabled = false;
-            chkSMB2.Enabled = false;
-            chkIntegratedWindowsAuthentication.Enabled = false;
-        }
-
-        private void btnStop_Click(object sender, EventArgs e)
-        {
-            m_server.Stop();
-            m_logWriter.CloseLogFile();
-            btnStart.Enabled = true;
-            btnStop.Enabled = false;
-            comboIPAddress.Enabled = true;
-            rbtDirectTCPTransport.Enabled = true;
-            rbtNetBiosOverTCP.Enabled = true;
-            chkSMB1.Enabled = true;
-            chkSMB2.Enabled = true;
-            chkIntegratedWindowsAuthentication.Enabled = true;
-
-            if (m_nameServer != null)
+            else if (args.RequestedAccess == FileAccess.Write)
             {
-                m_nameServer.Stop();
+                args.Allow = hasWriteAccess;
+            }
+            else // FileAccess.ReadWrite
+            {
+                args.Allow = hasReadAccess && hasWriteAccess;
+            }
+        };
+        return share;
+    }
+
+    public static bool Contains(List<string> list, string value)
+    {
+        return (IndexOf(list, value) >= 0);
+    }
+
+    public static int IndexOf(List<string> list, string value)
+    {
+        for (int index = 0; index < list.Count; index++)
+        {
+            if (string.Equals(list[index], value, StringComparison.OrdinalIgnoreCase))
+            {
+                return index;
             }
         }
-
-        private void chkSMB1_CheckedChanged(object sender, EventArgs e)
-        {
-            if (!chkSMB1.Checked)
-            {
-                chkSMB2.Checked = true;
-            }
-        }
-
-        private void chkSMB2_CheckedChanged(object sender, EventArgs e)
-        {
-            if (!chkSMB2.Checked)
-            {
-                chkSMB1.Checked = true;
-            }
-        }
-
-        public static FileSystemShare InitializeShare(ShareSettings shareSettings)
-        {
-            string shareName = shareSettings.ShareName;
-            string sharePath = shareSettings.SharePath;
-            List<string> readAccess = shareSettings.ReadAccess;
-            List<string> writeAccess = shareSettings.WriteAccess;
-            FileSystemShare share = new FileSystemShare(shareName, new NTDirectoryFileSystem(sharePath));
-            share.AccessRequested += delegate(object sender, AccessRequestArgs args)
-            {
-                bool hasReadAccess = Contains(readAccess, "Users") || Contains(readAccess, args.UserName);
-                bool hasWriteAccess = Contains(writeAccess, "Users") || Contains(writeAccess, args.UserName);
-                if (args.RequestedAccess == FileAccess.Read)
-                {
-                    args.Allow = hasReadAccess;
-                }
-                else if (args.RequestedAccess == FileAccess.Write)
-                {
-                    args.Allow = hasWriteAccess;
-                }
-                else // FileAccess.ReadWrite
-                {
-                    args.Allow = hasReadAccess && hasWriteAccess;
-                }
-            };
-            return share;
-        }
-
-        public static bool Contains(List<string> list, string value)
-        {
-            return (IndexOf(list, value) >= 0);
-        }
-
-        public static int IndexOf(List<string> list, string value)
-        {
-            for (int index = 0; index < list.Count; index++)
-            {
-                if (string.Equals(list[index], value, StringComparison.OrdinalIgnoreCase))
-                {
-                    return index;
-                }
-            }
-            return -1;
-        }
+        return -1;
     }
 }

@@ -9,80 +9,77 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public class Map<T1, T2>
 {
-    public class Map<T1, T2>
+    private Dictionary<T1, T2> m_forward = new Dictionary<T1, T2>();
+    private Dictionary<T2, T1> m_reverse = new Dictionary<T2, T1>();
+
+    public Map()
     {
-        private Dictionary<T1, T2> m_forward = new Dictionary<T1, T2>();
-        private Dictionary<T2, T1> m_reverse = new Dictionary<T2, T1>();
+        m_forward = new Dictionary<T1, T2>();
+        m_reverse = new Dictionary<T2, T1>();
+    }
 
-        public Map()
-        {
-            m_forward = new Dictionary<T1, T2>();
-            m_reverse = new Dictionary<T2, T1>();
-        }
+    public void Add(T1 key, T2 value)
+    {
+        m_forward.Add(key, value);
+        m_reverse.Add(value, key);
+    }
 
-        public void Add(T1 key, T2 value)
-        {
-            m_forward.Add(key, value);
-            m_reverse.Add(value, key);
-        }
+    public bool ContainsKey(T1 key)
+    {
+        return m_forward.ContainsKey(key);
+    }
 
-        public bool ContainsKey(T1 key)
-        {
-            return m_forward.ContainsKey(key);
-        }
+    public bool ContainsValue(T2 value)
+    {
+        return m_reverse.ContainsKey(value);
+    }
 
-        public bool ContainsValue(T2 value)
-        {
-            return m_reverse.ContainsKey(value);
-        }
+    public bool TryGetKey(T2 value, out T1 key)
+    {
+        return m_reverse.TryGetValue(value, out key);
+    }
 
-        public bool TryGetKey(T2 value, out T1 key)
-        {
-            return m_reverse.TryGetValue(value, out key);
-        }
+    public bool TryGetValue(T1 key, out T2 value)
+    {
+        return m_forward.TryGetValue(key, out value);
+    }
 
-        public bool TryGetValue(T1 key, out T2 value)
+    public void RemoveKey(T1 key)
+    {
+        T2 value;
+        if (m_forward.TryGetValue(key, out value))
         {
-            return m_forward.TryGetValue(key, out value);
+            m_forward.Remove(key);
+            m_reverse.Remove(value);
         }
+    }
 
-        public void RemoveKey(T1 key)
+    public void RemoveValue(T2 value)
+    {
+        T1 key;
+        if (m_reverse.TryGetValue(value, out key))
         {
-            T2 value;
-            if (m_forward.TryGetValue(key, out value))
-            {
-                m_forward.Remove(key);
-                m_reverse.Remove(value);
-            }
+            m_forward.Remove(key);
+            m_reverse.Remove(value);
         }
+    }
 
-        public void RemoveValue(T2 value)
+    public T2 this[T1 key]
+    {
+        get
         {
-            T1 key;
-            if (m_reverse.TryGetValue(value, out key))
-            {
-                m_forward.Remove(key);
-                m_reverse.Remove(value);
-            }
+            return m_forward[key];
         }
+    }
 
-        public T2 this[T1 key]
-        {
-            get
-            {
-                return m_forward[key];
-            }
-        }
-
-        public T1 GetKey(T2 value)
-        {
-            return m_reverse[value];
-        }
+    public T1 GetKey(T2 value)
+    {
+        return m_reverse[value];
     }
 }

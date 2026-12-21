@@ -6,36 +6,33 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_DELETE Response
+/// </summary>
+public class DeleteResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_DELETE Response
-    /// </summary>
-    public class DeleteResponse : SMB1Command
+    public DeleteResponse() : base()
     {
-        public DeleteResponse() : base()
-        {
-        }
+    }
 
-        public DeleteResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public DeleteResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            return base.GetBytes(isUnicode);
-        }
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        return base.GetBytes(isUnicode);
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_DELETE;
-            }
+            return CommandName.SMB_COM_DELETE;
         }
     }
 }

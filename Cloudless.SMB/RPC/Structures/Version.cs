@@ -6,33 +6,30 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// version_t
+/// </summary>
+public struct Version
 {
-    /// <summary>
-    /// version_t
-    /// </summary>
-    public struct Version
+    public const int Length = 2;
+
+    public byte Major; // major
+    public byte Minor; // minor
+
+    public Version(byte[] buffer, int offset)
     {
-        public const int Length = 2;
+        Major = ByteReader.ReadByte(buffer, offset + 0);
+        Minor = ByteReader.ReadByte(buffer, offset + 1);
+    }
 
-        public byte Major; // major
-        public byte Minor; // minor
-
-        public Version(byte[] buffer, int offset)
-        {
-            Major = ByteReader.ReadByte(buffer, offset + 0);
-            Minor = ByteReader.ReadByte(buffer, offset + 1);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            ByteWriter.WriteByte(buffer, offset + 0, Major);
-            ByteWriter.WriteByte(buffer, offset + 1, Minor);
-        }
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        ByteWriter.WriteByte(buffer, offset + 0, Major);
+        ByteWriter.WriteByte(buffer, offset + 1, Minor);
     }
 }

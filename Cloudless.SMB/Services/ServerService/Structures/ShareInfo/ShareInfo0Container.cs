@@ -6,76 +6,73 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-SRVS] SHARE_INFO_0_CONTAINER
+/// </summary>
+public class ShareInfo0Container : IShareInfoContainer
 {
-    /// <summary>
-    /// [MS-SRVS] SHARE_INFO_0_CONTAINER
-    /// </summary>
-    public class ShareInfo0Container : IShareInfoContainer
+    public NDRConformantArray<ShareInfo0Entry> Entries;
+
+    public ShareInfo0Container()
     {
-        public NDRConformantArray<ShareInfo0Entry> Entries;
+    }
 
-        public ShareInfo0Container()
+    public ShareInfo0Container(NDRParser parser)
+    {
+        Read(parser);
+    }
+
+    public void Read(NDRParser parser)
+    {
+        parser.BeginStructure();
+        uint count = parser.ReadUInt32();
+        parser.ReadEmbeddedStructureFullPointer<NDRConformantArray<ShareInfo0Entry>>(ref Entries);
+        parser.EndStructure();
+    }
+
+    public void Write(NDRWriter writer)
+    {
+        writer.BeginStructure();
+        writer.WriteUInt32((uint)this.Count);
+        writer.WriteEmbeddedStructureFullPointer(Entries);
+        writer.EndStructure();
+    }
+
+    public uint Level
+    {
+        get
         {
+            return 0;
         }
+    }
 
-        public ShareInfo0Container(NDRParser parser)
+    public int Count
+    {
+        get
         {
-            Read(parser);
-        }
-
-        public void Read(NDRParser parser)
-        {
-            parser.BeginStructure();
-            uint count = parser.ReadUInt32();
-            parser.ReadEmbeddedStructureFullPointer<NDRConformantArray<ShareInfo0Entry>>(ref Entries);
-            parser.EndStructure();
-        }
-
-        public void Write(NDRWriter writer)
-        {
-            writer.BeginStructure();
-            writer.WriteUInt32((uint)this.Count);
-            writer.WriteEmbeddedStructureFullPointer(Entries);
-            writer.EndStructure();
-        }
-
-        public uint Level
-        {
-            get
+            if (Entries != null)
+            {
+                return Entries.Count;
+            }
+            else
             {
                 return 0;
             }
         }
+    }
 
-        public int Count
+    public void Add(ShareInfo0Entry entry)
+    {
+        if (Entries == null)
         {
-            get
-            {
-                if (Entries != null)
-                {
-                    return Entries.Count;
-                }
-                else
-                {
-                    return 0;
-                }
-            }
+            Entries = new NDRConformantArray<ShareInfo0Entry>();
         }
-
-        public void Add(ShareInfo0Entry entry)
-        {
-            if (Entries == null)
-            {
-                Entries = new NDRConformantArray<ShareInfo0Entry>();
-            }
-            Entries.Add(entry);
-        }
+        Entries.Add(entry);
     }
 }

@@ -6,20 +6,18 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+public interface ISMBShare
 {
-    public interface ISMBShare
+    string Name
     {
-        string Name
-        {
-            get;
-        }
+        get;
+    }
 
-        INTFileStore FileStore
-        {
-            get;
-        }
+    INTFileStore FileStore
+    {
+        get;
     }
 }

@@ -1,8 +1,7 @@
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+public enum QuestionClass : ushort
 {
-    public enum QuestionClass : ushort
-    {
-        In = 0x0001,
-    }
+    In = 0x0001,
 }

@@ -6,67 +6,64 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace Cloudless.SMB.Win32.Security
+namespace Cloudless.SMB.Win32.Security;
+
+public enum SecBufferType : uint
 {
-    public enum SecBufferType : uint
+    SECBUFFER_EMPTY = 0,
+    SECBUFFER_DATA = 1,
+    SECBUFFER_TOKEN = 2
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct SecBuffer : IDisposable
+{
+    public uint cbBuffer;    // Specifies the size, in bytes, of the buffer pointed to by the pvBuffer member.
+    public uint BufferType;
+    public IntPtr pvBuffer; // A pointer to a buffer.
+
+    public SecBuffer(int bufferSize)
     {
-        SECBUFFER_EMPTY = 0,
-        SECBUFFER_DATA = 1,
-        SECBUFFER_TOKEN = 2
+        cbBuffer = (uint)bufferSize;
+        BufferType = (uint)SecBufferType.SECBUFFER_TOKEN;
+        pvBuffer = Marshal.AllocHGlobal(bufferSize);
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct SecBuffer : IDisposable
+    public SecBuffer(byte[] secBufferBytes)
     {
-        public uint cbBuffer;    // Specifies the size, in bytes, of the buffer pointed to by the pvBuffer member.
-        public uint BufferType;
-        public IntPtr pvBuffer; // A pointer to a buffer.
+        cbBuffer = (uint)secBufferBytes.Length;
+        BufferType = (uint)SecBufferType.SECBUFFER_TOKEN;
+        pvBuffer = Marshal.AllocHGlobal(secBufferBytes.Length);
+        Marshal.Copy(secBufferBytes, 0, pvBuffer, secBufferBytes.Length);
+    }
 
-        public SecBuffer(int bufferSize)
-        {
-            cbBuffer = (uint)bufferSize;
-            BufferType = (uint)SecBufferType.SECBUFFER_TOKEN;
-            pvBuffer = Marshal.AllocHGlobal(bufferSize);
-        }
+    public SecBuffer(byte[] secBufferBytes, SecBufferType bufferType)
+    {
+        cbBuffer = (uint)secBufferBytes.Length;
+        BufferType = (uint)bufferType;
+        pvBuffer = Marshal.AllocHGlobal(secBufferBytes.Length);
+        Marshal.Copy(secBufferBytes, 0, pvBuffer, secBufferBytes.Length);
+    }
 
-        public SecBuffer(byte[] secBufferBytes)
+    public void Dispose()
+    {
+        if (pvBuffer != IntPtr.Zero)
         {
-            cbBuffer = (uint)secBufferBytes.Length;
-            BufferType = (uint)SecBufferType.SECBUFFER_TOKEN;
-            pvBuffer = Marshal.AllocHGlobal(secBufferBytes.Length);
-            Marshal.Copy(secBufferBytes, 0, pvBuffer, secBufferBytes.Length);
+            Marshal.FreeHGlobal(pvBuffer);
+            pvBuffer = IntPtr.Zero;
         }
+    }
 
-        public SecBuffer(byte[] secBufferBytes, SecBufferType bufferType)
+    public byte[] GetBufferBytes()
+    {
+        byte[] buffer = null;
+        if (cbBuffer > 0)
         {
-            cbBuffer = (uint)secBufferBytes.Length;
-            BufferType = (uint)bufferType;
-            pvBuffer = Marshal.AllocHGlobal(secBufferBytes.Length);
-            Marshal.Copy(secBufferBytes, 0, pvBuffer, secBufferBytes.Length);
+            buffer = new byte[cbBuffer];
+            Marshal.Copy(pvBuffer, buffer, 0, (int)cbBuffer);
         }
-
-        public void Dispose()
-        {
-            if (pvBuffer != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(pvBuffer);
-                pvBuffer = IntPtr.Zero;
-            }
-        }
-
-        public byte[] GetBufferBytes()
-        {
-            byte[] buffer = null;
-            if (cbBuffer > 0)
-            {
-                buffer = new byte[cbBuffer];
-                Marshal.Copy(pvBuffer, buffer, 0, (int)cbBuffer);
-            }
-            return buffer;
-        }
+        return buffer;
     }
 }

@@ -6,18 +6,15 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// Serializable Structure / Union / Array
+/// </summary>
+public interface INDRStructure
 {
-    /// <summary>
-    /// Serializable Structure / Union / Array
-    /// </summary>
-    public interface INDRStructure
-    {
-        void Read(NDRParser parser);
-        void Write(NDRWriter writer);
-    }
+    void Read(NDRParser parser);
+    void Write(NDRWriter writer);
 }

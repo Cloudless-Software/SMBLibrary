@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public abstract class QueryInformation
 {
-    public abstract class QueryInformation
+    public abstract byte[] GetBytes();
+
+    public abstract QueryInformationLevel InformationLevel
     {
-        public abstract byte[] GetBytes();
+        get;
+    }
 
-        public abstract QueryInformationLevel InformationLevel
+    public static QueryInformation GetQueryInformation(byte[] buffer, QueryInformationLevel informationLevel)
+    {
+        switch (informationLevel)
         {
-            get;
-        }
-
-        public static QueryInformation GetQueryInformation(byte[] buffer, QueryInformationLevel informationLevel)
-        {
-            switch (informationLevel)
-            {
-                case QueryInformationLevel.SMB_QUERY_FILE_BASIC_INFO:
-                    return new QueryFileBasicInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_STANDARD_INFO:
-                    return new QueryFileStandardInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_EA_INFO:
-                    return new QueryFileEaInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_NAME_INFO:
-                    return new QueryFileNameInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_ALL_INFO:
-                    return new QueryFileAllInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_ALT_NAME_INFO:
-                    return new QueryFileAltNameInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_STREAM_INFO:
-                    return new QueryFileStreamInfo(buffer, 0);
-                case QueryInformationLevel.SMB_QUERY_FILE_COMPRESSION_INFO:
-                    return new QueryFileCompressionInfo(buffer, 0);
-                default:
-                    throw new UnsupportedInformationLevelException();
-            }
+            case QueryInformationLevel.SMB_QUERY_FILE_BASIC_INFO:
+                return new QueryFileBasicInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_STANDARD_INFO:
+                return new QueryFileStandardInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_EA_INFO:
+                return new QueryFileEaInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_NAME_INFO:
+                return new QueryFileNameInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_ALL_INFO:
+                return new QueryFileAllInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_ALT_NAME_INFO:
+                return new QueryFileAltNameInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_STREAM_INFO:
+                return new QueryFileStreamInfo(buffer, 0);
+            case QueryInformationLevel.SMB_QUERY_FILE_COMPRESSION_INFO:
+                return new QueryFileCompressionInfo(buffer, 0);
+            default:
+                throw new UnsupportedInformationLevelException();
         }
     }
 }

@@ -6,54 +6,51 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// NT_TRANSACT_IOCTL Response
+/// </summary>
+public class NTTransactIOCTLResponse : NTTransactSubcommand
 {
-    /// <summary>
-    /// NT_TRANSACT_IOCTL Response
-    /// </summary>
-    public class NTTransactIOCTLResponse : NTTransactSubcommand
+    public const int ParametersLength = 0;
+    public const int SetupLength = 2;
+    // Setup:
+    public ushort TransactionDataSize; // in bytes
+    // Data:
+    public byte[] Data;
+
+    public NTTransactIOCTLResponse() : base()
     {
-        public const int ParametersLength = 0;
-        public const int SetupLength = 2;
-        // Setup:
-        public ushort TransactionDataSize; // in bytes
-        // Data:
-        public byte[] Data;
+    }
 
-        public NTTransactIOCTLResponse() : base()
+    public NTTransactIOCTLResponse(byte[] setup, byte[] data) : base()
+    {
+        TransactionDataSize = LittleEndianConverter.ToUInt16(setup, 0);
+
+        Data = data;
+    }
+
+    public override byte[] GetSetup()
+    {
+        byte[] setup = new byte[SetupLength];
+        LittleEndianWriter.WriteUInt16(setup, 0, TransactionDataSize);
+        return setup;
+    }
+
+    public override byte[] GetData()
+    {
+        return Data;
+    }
+
+    public override NTTransactSubcommandName SubcommandName
+    {
+        get
         {
-        }
-
-        public NTTransactIOCTLResponse(byte[] setup, byte[] data) : base()
-        {
-            TransactionDataSize = LittleEndianConverter.ToUInt16(setup, 0);
-
-            Data = data;
-        }
-
-        public override byte[] GetSetup()
-        {
-            byte[] setup = new byte[SetupLength];
-            LittleEndianWriter.WriteUInt16(setup, 0, TransactionDataSize);
-            return setup;
-        }
-
-        public override byte[] GetData()
-        {
-            return Data;
-        }
-
-        public override NTTransactSubcommandName SubcommandName
-        {
-            get
-            {
-                return NTTransactSubcommandName.NT_TRANSACT_IOCTL;
-            }
+            return NTTransactSubcommandName.NT_TRANSACT_IOCTL;
         }
     }
 }

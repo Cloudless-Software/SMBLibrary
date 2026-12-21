@@ -6,58 +6,55 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.5.8 - FileFsSizeInformation
+/// </summary>
+public class FileFsSizeInformation : FileSystemInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.5.8 - FileFsSizeInformation
-    /// </summary>
-    public class FileFsSizeInformation : FileSystemInformation
+    public const int FixedLength = 24;
+
+    public long TotalAllocationUnits;
+    public long AvailableAllocationUnits;
+    public uint SectorsPerAllocationUnit;
+    public uint BytesPerSector;
+
+    public FileFsSizeInformation()
     {
-        public const int FixedLength = 24;
+    }
 
-        public long TotalAllocationUnits;
-        public long AvailableAllocationUnits;
-        public uint SectorsPerAllocationUnit;
-        public uint BytesPerSector;
+    public FileFsSizeInformation(byte[] buffer, int offset)
+    {
+        TotalAllocationUnits = LittleEndianConverter.ToInt64(buffer, offset + 0);
+        AvailableAllocationUnits = LittleEndianConverter.ToInt64(buffer, offset + 8);
+        SectorsPerAllocationUnit = LittleEndianConverter.ToUInt32(buffer, offset + 16);
+        BytesPerSector = LittleEndianConverter.ToUInt32(buffer, offset + 20);
+    }
 
-        public FileFsSizeInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteInt64(buffer, offset + 0, TotalAllocationUnits);
+        LittleEndianWriter.WriteInt64(buffer, offset + 8, AvailableAllocationUnits);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 16, SectorsPerAllocationUnit);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 20, BytesPerSector);
+    }
+
+    public override FileSystemInformationClass FileSystemInformationClass
+    {
+        get
         {
+            return FileSystemInformationClass.FileFsSizeInformation;
         }
+    }
 
-        public FileFsSizeInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            TotalAllocationUnits = LittleEndianConverter.ToInt64(buffer, offset + 0);
-            AvailableAllocationUnits = LittleEndianConverter.ToInt64(buffer, offset + 8);
-            SectorsPerAllocationUnit = LittleEndianConverter.ToUInt32(buffer, offset + 16);
-            BytesPerSector = LittleEndianConverter.ToUInt32(buffer, offset + 20);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteInt64(buffer, offset + 0, TotalAllocationUnits);
-            LittleEndianWriter.WriteInt64(buffer, offset + 8, AvailableAllocationUnits);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 16, SectorsPerAllocationUnit);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 20, BytesPerSector);
-        }
-
-        public override FileSystemInformationClass FileSystemInformationClass
-        {
-            get
-            {
-                return FileSystemInformationClass.FileFsSizeInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

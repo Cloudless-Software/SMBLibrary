@@ -6,37 +6,34 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+public class NetrWkstaGetInfoResponse
 {
-    public class NetrWkstaGetInfoResponse
+    public WorkstationInfo WkstaInfo;
+    public Win32Error Result;
+
+    public NetrWkstaGetInfoResponse()
     {
-        public WorkstationInfo WkstaInfo;
-        public Win32Error Result;
+    }
 
-        public NetrWkstaGetInfoResponse()
-        {
-        }
+    public NetrWkstaGetInfoResponse(byte[] buffer)
+    {
+        NDRParser parser = new NDRParser(buffer);
+        WkstaInfo = new WorkstationInfo(parser);
+        // 14.4 - If an operation returns a result, the representation of the result appears after all parameters in
+        Result = (Win32Error)parser.ReadUInt32();
+    }
 
-        public NetrWkstaGetInfoResponse(byte[] buffer)
-        {
-            NDRParser parser = new NDRParser(buffer);
-            WkstaInfo = new WorkstationInfo(parser);
-            // 14.4 - If an operation returns a result, the representation of the result appears after all parameters in
-            Result = (Win32Error)parser.ReadUInt32();
-        }
+    public byte[] GetBytes()
+    {
+        NDRWriter writer = new NDRWriter();
+        writer.WriteStructure(WkstaInfo);
+        writer.WriteUInt32((uint)Result);
 
-        public byte[] GetBytes()
-        {
-            NDRWriter writer = new NDRWriter();
-            writer.WriteStructure(WkstaInfo);
-            writer.WriteUInt32((uint)Result);
-
-            return writer.GetBytes();
-        }
+        return writer.GetBytes();
     }
 }

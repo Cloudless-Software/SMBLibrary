@@ -6,38 +6,35 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.3.7. SESSION KEEP ALIVE PACKET
+/// </summary>
+public class SessionKeepAlivePacket : SessionPacket
 {
-    /// <summary>
-    /// [RFC 1002] 4.3.7. SESSION KEEP ALIVE PACKET
-    /// </summary>
-    public class SessionKeepAlivePacket : SessionPacket
+    public SessionKeepAlivePacket()
     {
-        public SessionKeepAlivePacket()
-        {
-            this.Type = SessionPacketTypeName.SessionKeepAlive;
-        }
+        this.Type = SessionPacketTypeName.SessionKeepAlive;
+    }
 
-        public SessionKeepAlivePacket(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+    public SessionKeepAlivePacket(byte[] buffer, int offset) : base(buffer, offset)
+    {
+    }
 
-        public override byte[] GetBytes()
-        {
-            this.Trailer = new byte[0];
-            return base.GetBytes();
-        }
+    public override byte[] GetBytes()
+    {
+        this.Trailer = new byte[0];
+        return base.GetBytes();
+    }
 
-        public override int Length
+    public override int Length
+    {
+        get
         {
-            get
-            {
-                return HeaderLength;
-            }
+            return HeaderLength;
         }
     }
 }

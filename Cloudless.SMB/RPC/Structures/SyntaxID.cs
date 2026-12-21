@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// p_syntax_id_t
+/// </summary>
+public struct SyntaxID
 {
-    /// <summary>
-    /// p_syntax_id_t
-    /// </summary>
-    public struct SyntaxID
+    public const int Length = 20;
+
+    public Guid InterfaceUUID; // if_uuid
+    public uint InterfaceVersion; // if_version
+
+    public SyntaxID(Guid interfaceUUID, uint interfaceVersion)
     {
-        public const int Length = 20;
+        InterfaceUUID = interfaceUUID;
+        InterfaceVersion = interfaceVersion;
+    }
 
-        public Guid InterfaceUUID; // if_uuid
-        public uint InterfaceVersion; // if_version
+    public SyntaxID(byte[] buffer, int offset)
+    {
+        InterfaceUUID = LittleEndianConverter.ToGuid(buffer, offset + 0);
+        InterfaceVersion = LittleEndianConverter.ToUInt32(buffer, offset + 16);
+    }
 
-        public SyntaxID(Guid interfaceUUID, uint interfaceVersion)
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteGuid(buffer, offset + 0, InterfaceUUID);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 16, InterfaceVersion);
+    }
+
+    public override bool Equals(object obj)
+    {
+        if (obj is SyntaxID)
         {
-            InterfaceUUID = interfaceUUID;
-            InterfaceVersion = interfaceVersion;
+            return this.InterfaceUUID.Equals(((SyntaxID)obj).InterfaceUUID) && this.InterfaceVersion.Equals(((SyntaxID)obj).InterfaceVersion);
         }
+        return false;
+    }
 
-        public SyntaxID(byte[] buffer, int offset)
-        {
-            InterfaceUUID = LittleEndianConverter.ToGuid(buffer, offset + 0);
-            InterfaceVersion = LittleEndianConverter.ToUInt32(buffer, offset + 16);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteGuid(buffer, offset + 0, InterfaceUUID);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 16, InterfaceVersion);
-        }
-
-        public override bool Equals(object obj)
-        {
-            if (obj is SyntaxID)
-            {
-                return this.InterfaceUUID.Equals(((SyntaxID)obj).InterfaceUUID) && this.InterfaceVersion.Equals(((SyntaxID)obj).InterfaceVersion);
-            }
-            return false;
-        }
-
-        public override int GetHashCode()
-        {
-            return InterfaceUUID.GetHashCode() * InterfaceVersion.GetHashCode();
-        }
+    public override int GetHashCode()
+    {
+        return InterfaceUUID.GetHashCode() * InterfaceVersion.GetHashCode();
     }
 }

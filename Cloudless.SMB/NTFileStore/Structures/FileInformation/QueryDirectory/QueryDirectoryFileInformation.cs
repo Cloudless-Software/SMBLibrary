@@ -6,112 +6,109 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public abstract class QueryDirectoryFileInformation : FileInformation
 {
-    public abstract class QueryDirectoryFileInformation : FileInformation
+    public uint NextEntryOffset;
+    public uint FileIndex;
+
+    public QueryDirectoryFileInformation()
     {
-        public uint NextEntryOffset;
-        public uint FileIndex;
+    }
 
-        public QueryDirectoryFileInformation()
+    public QueryDirectoryFileInformation(byte[] buffer, int offset)
+    {
+        NextEntryOffset = LittleEndianConverter.ToUInt32(buffer, offset + 0);
+        FileIndex = LittleEndianConverter.ToUInt32(buffer, offset + 4);
+    }
+
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset + 0, NextEntryOffset);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 4, FileIndex);
+    }
+
+    public static QueryDirectoryFileInformation ReadFileInformation(byte[] buffer, int offset, FileInformationClass fileInformationClass)
+    {
+        switch (fileInformationClass)
         {
+            case FileInformationClass.FileDirectoryInformation:
+                return new FileDirectoryInformation(buffer, offset);
+            case FileInformationClass.FileFullDirectoryInformation:
+                return new FileFullDirectoryInformation(buffer, offset);
+            case FileInformationClass.FileBothDirectoryInformation:
+                return new FileBothDirectoryInformation(buffer, offset);
+            case FileInformationClass.FileNamesInformation:
+                return new FileNamesInformation(buffer, offset);
+            case FileInformationClass.FileIdBothDirectoryInformation:
+                return new FileIdBothDirectoryInformation(buffer, offset);
+            case FileInformationClass.FileIdFullDirectoryInformation:
+                return new FileIdFullDirectoryInformation(buffer, offset);
+            default:
+                throw new NotImplementedException(String.Format("File information class {0} is not supported.", (int)fileInformationClass));
         }
+    }
 
-        public QueryDirectoryFileInformation(byte[] buffer, int offset)
+    public static List<QueryDirectoryFileInformation> ReadFileInformationList(byte[] buffer, int offset, FileInformationClass fileInformationClass)
+    {
+        List<QueryDirectoryFileInformation> result = new List<QueryDirectoryFileInformation>();
+        QueryDirectoryFileInformation entry;
+        do
         {
-            NextEntryOffset = LittleEndianConverter.ToUInt32(buffer, offset + 0);
-            FileIndex = LittleEndianConverter.ToUInt32(buffer, offset + 4);
+            entry = ReadFileInformation(buffer, offset, fileInformationClass);
+            result.Add(entry);
+            offset += (int)entry.NextEntryOffset;
         }
+        while (entry.NextEntryOffset != 0);
+        return result;
+    }
 
-        public override void WriteBytes(byte[] buffer, int offset)
+    public static byte[] GetBytes(List<QueryDirectoryFileInformation> fileInformationList)
+    {
+        int listLength = GetListLength(fileInformationList);
+        byte[] buffer = new byte[listLength];
+        int offset = 0;
+        for (int index = 0; index < fileInformationList.Count; index++)
         {
-            LittleEndianWriter.WriteUInt32(buffer, offset + 0, NextEntryOffset);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 4, FileIndex);
-        }
-
-        public static QueryDirectoryFileInformation ReadFileInformation(byte[] buffer, int offset, FileInformationClass fileInformationClass)
-        {
-            switch (fileInformationClass)
+            QueryDirectoryFileInformation entry = fileInformationList[index];
+            int length = entry.Length;
+            int paddedLength = (int)Math.Ceiling((double)length / 8) * 8;
+            if (index < fileInformationList.Count - 1)
             {
-                case FileInformationClass.FileDirectoryInformation:
-                    return new FileDirectoryInformation(buffer, offset);
-                case FileInformationClass.FileFullDirectoryInformation:
-                    return new FileFullDirectoryInformation(buffer, offset);
-                case FileInformationClass.FileBothDirectoryInformation:
-                    return new FileBothDirectoryInformation(buffer, offset);
-                case FileInformationClass.FileNamesInformation:
-                    return new FileNamesInformation(buffer, offset);
-                case FileInformationClass.FileIdBothDirectoryInformation:
-                    return new FileIdBothDirectoryInformation(buffer, offset);
-                case FileInformationClass.FileIdFullDirectoryInformation:
-                    return new FileIdFullDirectoryInformation(buffer, offset);
-                default:
-                    throw new NotImplementedException(String.Format("File information class {0} is not supported.", (int)fileInformationClass));
+                entry.NextEntryOffset = (uint)paddedLength;
             }
-        }
-
-        public static List<QueryDirectoryFileInformation> ReadFileInformationList(byte[] buffer, int offset, FileInformationClass fileInformationClass)
-        {
-            List<QueryDirectoryFileInformation> result = new List<QueryDirectoryFileInformation>();
-            QueryDirectoryFileInformation entry;
-            do
+            else
             {
-                entry = ReadFileInformation(buffer, offset, fileInformationClass);
-                result.Add(entry);
-                offset += (int)entry.NextEntryOffset;
+                entry.NextEntryOffset = 0;
             }
-            while (entry.NextEntryOffset != 0);
-            return result;
+            entry.WriteBytes(buffer, offset);
+            offset += paddedLength;
         }
+        return buffer;
+    }
 
-        public static byte[] GetBytes(List<QueryDirectoryFileInformation> fileInformationList)
+    public static int GetListLength(List<QueryDirectoryFileInformation> fileInformationList)
+    {
+        int result = 0;
+        for(int index = 0; index < fileInformationList.Count; index++)
         {
-            int listLength = GetListLength(fileInformationList);
-            byte[] buffer = new byte[listLength];
-            int offset = 0;
-            for (int index = 0; index < fileInformationList.Count; index++)
+            QueryDirectoryFileInformation entry = fileInformationList[index];
+            int length = entry.Length;
+            // [MS-FSCC] each [entry] MUST be aligned on an 8-byte boundary.
+            if (index < fileInformationList.Count - 1)
             {
-                QueryDirectoryFileInformation entry = fileInformationList[index];
-                int length = entry.Length;
+                // No padding is required following the last data element.
                 int paddedLength = (int)Math.Ceiling((double)length / 8) * 8;
-                if (index < fileInformationList.Count - 1)
-                {
-                    entry.NextEntryOffset = (uint)paddedLength;
-                }
-                else
-                {
-                    entry.NextEntryOffset = 0;
-                }
-                entry.WriteBytes(buffer, offset);
-                offset += paddedLength;
+                result += paddedLength;
             }
-            return buffer;
-        }
-
-        public static int GetListLength(List<QueryDirectoryFileInformation> fileInformationList)
-        {
-            int result = 0;
-            for(int index = 0; index < fileInformationList.Count; index++)
+            else
             {
-                QueryDirectoryFileInformation entry = fileInformationList[index];
-                int length = entry.Length;
-                // [MS-FSCC] each [entry] MUST be aligned on an 8-byte boundary.
-                if (index < fileInformationList.Count - 1)
-                {
-                    // No padding is required following the last data element.
-                    int paddedLength = (int)Math.Ceiling((double)length / 8) * 8;
-                    result += paddedLength;
-                }
-                else
-                {
-                    result += length;
-                }
+                result += length;
             }
-            return result;
         }
+        return result;
     }
 }

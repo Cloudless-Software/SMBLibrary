@@ -6,23 +6,20 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+public abstract class WorkstationInfoLevel : INDRStructure
 {
-    public abstract class WorkstationInfoLevel : INDRStructure
+    public abstract void Read(NDRParser parser);
+
+    public abstract void Write(NDRWriter writer);
+
+    public abstract uint Level
     {
-        public abstract void Read(NDRParser parser);
-
-        public abstract void Write(NDRWriter writer);
-
-        public abstract uint Level
-        {
-            get;
-        }
+        get;
     }
 }

@@ -6,66 +6,63 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.21.2 - FileLinkInformation Type 2
+/// </summary>
+/// <remarks>
+/// [MS-FSA] 2.1.5.14.6
+/// FILE_LINK_INFORMATION_TYPE_1: Used for 32-bit local clients and the SMB1 protocol.
+/// FILE_LINK_INFORMATION_TYPE_2: Used for 64-bit local clients and the SMB2 protocol.
+/// </remarks>
+public class FileLinkInformationType2 : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.21.2 - FileLinkInformation Type 2
-    /// </summary>
-    /// <remarks>
-    /// [MS-FSA] 2.1.5.14.6
-    /// FILE_LINK_INFORMATION_TYPE_1: Used for 32-bit local clients and the SMB1 protocol.
-    /// FILE_LINK_INFORMATION_TYPE_2: Used for 64-bit local clients and the SMB2 protocol.
-    /// </remarks>
-    public class FileLinkInformationType2 : FileInformation
+    public const int FixedLength = 20;
+
+    public bool ReplaceIfExists;
+    // 7 reserved bytes
+    public ulong RootDirectory;
+    private uint FileNameLength;
+    public string FileName = String.Empty;
+
+    public FileLinkInformationType2()
     {
-        public const int FixedLength = 20;
+    }
 
-        public bool ReplaceIfExists;
-        // 7 reserved bytes
-        public ulong RootDirectory;
-        private uint FileNameLength;
-        public string FileName = String.Empty;
+    public FileLinkInformationType2(byte[] buffer, int offset)
+    {
+        ReplaceIfExists = Conversion.ToBoolean(ByteReader.ReadByte(buffer, offset + 0));
+        RootDirectory = LittleEndianConverter.ToUInt64(buffer, offset + 8);
+        FileNameLength = LittleEndianConverter.ToUInt32(buffer, offset + 16);
+        FileName = ByteReader.ReadUTF16String(buffer, offset + 20, (int)FileNameLength / 2);
+    }
 
-        public FileLinkInformationType2()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        FileNameLength = (uint)(FileName.Length * 2);
+        ByteWriter.WriteByte(buffer, offset + 0, Convert.ToByte(ReplaceIfExists));
+        LittleEndianWriter.WriteUInt64(buffer, offset + 8, RootDirectory);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 16, FileNameLength);
+        ByteWriter.WriteUTF16String(buffer, offset + 20, FileName);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileLinkInformation;
         }
+    }
 
-        public FileLinkInformationType2(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            ReplaceIfExists = Conversion.ToBoolean(ByteReader.ReadByte(buffer, offset + 0));
-            RootDirectory = LittleEndianConverter.ToUInt64(buffer, offset + 8);
-            FileNameLength = LittleEndianConverter.ToUInt32(buffer, offset + 16);
-            FileName = ByteReader.ReadUTF16String(buffer, offset + 20, (int)FileNameLength / 2);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            FileNameLength = (uint)(FileName.Length * 2);
-            ByteWriter.WriteByte(buffer, offset + 0, Convert.ToByte(ReplaceIfExists));
-            LittleEndianWriter.WriteUInt64(buffer, offset + 8, RootDirectory);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 16, FileNameLength);
-            ByteWriter.WriteUTF16String(buffer, offset + 20, FileName);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileLinkInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + FileName.Length * 2;
-            }
+            return FixedLength + FileName.Length * 2;
         }
     }
 }

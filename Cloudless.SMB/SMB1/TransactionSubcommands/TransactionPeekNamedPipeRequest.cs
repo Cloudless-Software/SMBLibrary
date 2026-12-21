@@ -6,44 +6,41 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_PEEK_NMPIPE Request
+/// </summary>
+public class TransactionPeekNamedPipeRequest : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_PEEK_NMPIPE Request
-    /// </summary>
-    public class TransactionPeekNamedPipeRequest : TransactionSubcommand
+    // Setup:
+    public ushort FID;
+
+    public TransactionPeekNamedPipeRequest() : base()
     {
-        // Setup:
-        public ushort FID;
+    }
 
-        public TransactionPeekNamedPipeRequest() : base()
-        {
-        }
+    public TransactionPeekNamedPipeRequest(byte[] setup) : base()
+    {
+        FID = LittleEndianConverter.ToUInt16(setup, 2);
+    }
 
-        public TransactionPeekNamedPipeRequest(byte[] setup) : base()
-        {
-            FID = LittleEndianConverter.ToUInt16(setup, 2);
-        }
+    public override byte[] GetSetup()
+    {
+        byte[] setup = new byte[4];
+        LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
+        LittleEndianWriter.WriteUInt16(setup, 2, FID);
+        return setup;
+    }
 
-        public override byte[] GetSetup()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            byte[] setup = new byte[4];
-            LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
-            LittleEndianWriter.WriteUInt16(setup, 2, FID);
-            return setup;
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_PEEK_NMPIPE;
-            }
+            return TransactionSubcommandName.TRANS_PEEK_NMPIPE;
         }
     }
 }

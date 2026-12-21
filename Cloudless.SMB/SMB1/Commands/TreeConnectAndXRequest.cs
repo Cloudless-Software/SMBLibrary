@@ -6,94 +6,91 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_TREE_CONNECT_ANDX Request
+/// </summary>
+public class TreeConnectAndXRequest : SMBAndXCommand
 {
-    /// <summary>
-    /// SMB_COM_TREE_CONNECT_ANDX Request
-    /// </summary>
-    public class TreeConnectAndXRequest : SMBAndXCommand
+    public const int ParametersLength = 8;
+    // Parameters:
+    public TreeConnectFlags Flags;
+    // ushort PasswordLength;
+    // Data:
+    public byte[] Password;
+    // Padding
+    public string Path;         // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
+    public ServiceName Service; // OEM string
+
+    public TreeConnectAndXRequest()
     {
-        public const int ParametersLength = 8;
-        // Parameters:
-        public TreeConnectFlags Flags;
-        // ushort PasswordLength;
-        // Data:
-        public byte[] Password;
-        // Padding
-        public string Path;         // SMB_STRING (If Unicode, this field MUST be aligned to start on a 2-byte boundary from the start of the SMB header)
-        public ServiceName Service; // OEM string
+        Password = new byte[0];
+    }
 
-        public TreeConnectAndXRequest()
+    public TreeConnectAndXRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    {
+        int parametersOffset = 4;
+        Flags = (TreeConnectFlags)LittleEndianReader.ReadUInt16(this.SMBParameters, ref parametersOffset);
+        ushort passwordLength = LittleEndianReader.ReadUInt16(this.SMBParameters, ref parametersOffset);
+
+        int dataOffset = 0;
+        Password = ByteReader.ReadBytes(this.SMBData, ref dataOffset, passwordLength);
+        if (isUnicode)
         {
-            Password = new byte[0];
+            // wordCount is 1 byte
+            int padding = (1 + passwordLength) % 2;
+            dataOffset += padding;
         }
+        Path = SMB1Helper.ReadSMBString(this.SMBData, ref dataOffset, isUnicode);
+        // Should be read as OEM string but it doesn't really matter
+        string serviceString = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, ref dataOffset);
+        Service = ServiceNameHelper.GetServiceName(serviceString);
+    }
 
-        public TreeConnectAndXRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        ushort passwordLength = (ushort)Password.Length;
+
+        this.SMBParameters = new byte[ParametersLength];
+        int parametersOffset = 4;
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, ref parametersOffset, (ushort)Flags);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, ref parametersOffset, passwordLength);
+
+        string serviceString = ServiceNameHelper.GetServiceString(Service);
+        int dataLength = Password.Length + serviceString.Length + 1;
+        if (isUnicode)
         {
-            int parametersOffset = 4;
-            Flags = (TreeConnectFlags)LittleEndianReader.ReadUInt16(this.SMBParameters, ref parametersOffset);
-            ushort passwordLength = LittleEndianReader.ReadUInt16(this.SMBParameters, ref parametersOffset);
-
-            int dataOffset = 0;
-            Password = ByteReader.ReadBytes(this.SMBData, ref dataOffset, passwordLength);
-            if (isUnicode)
-            {
-                // wordCount is 1 byte
-                int padding = (1 + passwordLength) % 2;
-                dataOffset += padding;
-            }
-            Path = SMB1Helper.ReadSMBString(this.SMBData, ref dataOffset, isUnicode);
-            // Should be read as OEM string but it doesn't really matter
-            string serviceString = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, ref dataOffset);
-            Service = ServiceNameHelper.GetServiceName(serviceString);
+            int padding = (1 + passwordLength) % 2;
+            dataLength += Path.Length * 2 + 2 + padding;
         }
-
-        public override byte[] GetBytes(bool isUnicode)
+        else
         {
-            ushort passwordLength = (ushort)Password.Length;
-
-            this.SMBParameters = new byte[ParametersLength];
-            int parametersOffset = 4;
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, ref parametersOffset, (ushort)Flags);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, ref parametersOffset, passwordLength);
-
-            string serviceString = ServiceNameHelper.GetServiceString(Service);
-            int dataLength = Password.Length + serviceString.Length + 1;
-            if (isUnicode)
-            {
-                int padding = (1 + passwordLength) % 2;
-                dataLength += Path.Length * 2 + 2 + padding;
-            }
-            else
-            {
-                dataLength += Path.Length + 1;
-            }
-            this.SMBData = new byte[dataLength];
-            int dataOffset = 0;
-            ByteWriter.WriteBytes(this.SMBData, ref dataOffset, Password);
-            if (isUnicode)
-            {
-                // wordCount is 1 byte
-                int padding = (1 + passwordLength) % 2;
-                dataOffset += padding;
-            }
-            SMB1Helper.WriteSMBString(this.SMBData, ref dataOffset, isUnicode, Path);
-            ByteWriter.WriteNullTerminatedAnsiString(this.SMBData, ref dataOffset, serviceString);
-
-            return base.GetBytes(isUnicode);
+            dataLength += Path.Length + 1;
         }
-
-        public override CommandName CommandName
+        this.SMBData = new byte[dataLength];
+        int dataOffset = 0;
+        ByteWriter.WriteBytes(this.SMBData, ref dataOffset, Password);
+        if (isUnicode)
         {
-            get
-            {
-                return CommandName.SMB_COM_TREE_CONNECT_ANDX;
-            }
+            // wordCount is 1 byte
+            int padding = (1 + passwordLength) % 2;
+            dataOffset += padding;
+        }
+        SMB1Helper.WriteSMBString(this.SMBData, ref dataOffset, isUnicode, Path);
+        ByteWriter.WriteNullTerminatedAnsiString(this.SMBData, ref dataOffset, serviceString);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
+        {
+            return CommandName.SMB_COM_TREE_CONNECT_ANDX;
         }
     }
 }

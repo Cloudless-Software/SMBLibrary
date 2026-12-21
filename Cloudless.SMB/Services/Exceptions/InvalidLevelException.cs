@@ -6,25 +6,23 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+public class InvalidLevelException : Exception
 {
-    public class InvalidLevelException : Exception
+    private uint m_level;
+
+    public InvalidLevelException(uint level)
     {
-        private uint m_level;
+        m_level = level;
+    }
 
-        public InvalidLevelException(uint level)
+    public uint Level
+    {
+        get
         {
-            m_level = level;
-        }
-
-        public uint Level
-        {
-            get
-            {
-                return m_level;
-            }
+            return m_level;
         }
     }
 }

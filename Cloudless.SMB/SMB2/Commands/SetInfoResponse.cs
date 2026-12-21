@@ -6,43 +6,40 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// SMB2 SET_INFO Response
+/// </summary>
+public class SetInfoResponse : SMB2Command
 {
-    /// <summary>
-    /// SMB2 SET_INFO Response
-    /// </summary>
-    public class SetInfoResponse : SMB2Command
+    public const int DeclaredSize = 2;
+
+    private ushort StructureSize;
+
+    public SetInfoResponse() : base(SMB2CommandName.SetInfo)
     {
-        public const int DeclaredSize = 2;
+        Header.IsResponse = true;
+        StructureSize = DeclaredSize;
+    }
 
-        private ushort StructureSize;
+    public SetInfoResponse(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
+    }
 
-        public SetInfoResponse() : base(SMB2CommandName.SetInfo)
+    public override void WriteCommandBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
+    }
+
+    public override int CommandLength
+    {
+        get
         {
-            Header.IsResponse = true;
-            StructureSize = DeclaredSize;
-        }
-
-        public SetInfoResponse(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
-        }
-
-        public override void WriteCommandBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
-        }
-
-        public override int CommandLength
-        {
-            get
-            {
-                return DeclaredSize;
-            }
+            return DeclaredSize;
         }
     }
 }

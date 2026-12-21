@@ -6,26 +6,22 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+public abstract class RemoteService
 {
-    public abstract class RemoteService
+    public abstract byte[] GetResponseBytes(ushort opNum, byte[] requestBytes);
+
+    public abstract Guid InterfaceGuid
     {
-        public abstract byte[] GetResponseBytes(ushort opNum, byte[] requestBytes);
+        get;
+    }
 
-        public abstract Guid InterfaceGuid
-        {
-            get;
-        }
-
-        public abstract string PipeName
-        {
-            get;
-        }
+    public abstract string PipeName
+    {
+        get;
     }
 }

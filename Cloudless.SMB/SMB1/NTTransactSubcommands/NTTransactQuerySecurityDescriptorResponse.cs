@@ -6,63 +6,60 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// NT_TRANSACT_QUERY_SECURITY_DESC Response
+/// </summary>
+public class NTTransactQuerySecurityDescriptorResponse : NTTransactSubcommand
 {
-    /// <summary>
-    /// NT_TRANSACT_QUERY_SECURITY_DESC Response
-    /// </summary>
-    public class NTTransactQuerySecurityDescriptorResponse : NTTransactSubcommand
+    public const int ParametersLength = 4;
+    // Parameters:
+    public uint LengthNeeded;
+    // Data
+    public SecurityDescriptor SecurityDescriptor; // We might return STATUS_BUFFER_TOO_SMALL without the SecurityDescriptor field
+
+    public NTTransactQuerySecurityDescriptorResponse()
     {
-        public const int ParametersLength = 4;
-        // Parameters:
-        public uint LengthNeeded;
-        // Data
-        public SecurityDescriptor SecurityDescriptor; // We might return STATUS_BUFFER_TOO_SMALL without the SecurityDescriptor field
+    }
 
-        public NTTransactQuerySecurityDescriptorResponse()
+    public NTTransactQuerySecurityDescriptorResponse(byte[] parameters, byte[] data)
+    {
+        LengthNeeded = LittleEndianConverter.ToUInt32(parameters, 0);
+
+        if (data.Length == LengthNeeded)
         {
+            SecurityDescriptor = new SecurityDescriptor(data, 0);
         }
+    }
 
-        public NTTransactQuerySecurityDescriptorResponse(byte[] parameters, byte[] data)
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        byte[] parameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt32(parameters, 0, LengthNeeded);
+        return parameters;
+    }
+
+    public override byte[] GetData()
+    {
+        if (SecurityDescriptor != null)
         {
-            LengthNeeded = LittleEndianConverter.ToUInt32(parameters, 0);
-
-            if (data.Length == LengthNeeded)
-            {
-                SecurityDescriptor = new SecurityDescriptor(data, 0);
-            }
+            return SecurityDescriptor.GetBytes();
         }
-
-        public override byte[] GetParameters(bool isUnicode)
+        else
         {
-            byte[] parameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt32(parameters, 0, LengthNeeded);
-            return parameters;
+            return new byte[0];
         }
+    }
 
-        public override byte[] GetData()
+    public override NTTransactSubcommandName SubcommandName
+    {
+        get
         {
-            if (SecurityDescriptor != null)
-            {
-                return SecurityDescriptor.GetBytes();
-            }
-            else
-            {
-                return new byte[0];
-            }
-        }
-
-        public override NTTransactSubcommandName SubcommandName
-        {
-            get
-            {
-                return NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC;
-            }
+            return NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC;
         }
     }
 }

@@ -6,46 +6,43 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_NEGOTIATE Response
+/// </summary>
+public class NegotiateResponseNotSupported : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_NEGOTIATE Response
-    /// </summary>
-    public class NegotiateResponseNotSupported : SMB1Command
+    public const int ParametersLength = 2;
+    public const ushort DialectsNotSupported = 0xFFFF;
+
+    public NegotiateResponseNotSupported() : base()
     {
-        public const int ParametersLength = 2;
-        public const ushort DialectsNotSupported = 0xFFFF;
+    }
 
-        public NegotiateResponseNotSupported() : base()
+    public NegotiateResponseNotSupported(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+        throw new NotImplementedException();
+    }
+
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, DialectsNotSupported);
+
+        this.SMBData = new byte[0];
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-        }
-
-        public NegotiateResponseNotSupported(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-            throw new NotImplementedException();
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, DialectsNotSupported);
-
-            this.SMBData = new byte[0];
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_NEGOTIATE;
-            }
+            return CommandName.SMB_COM_NEGOTIATE;
         }
     }
 }

@@ -6,73 +6,70 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Runtime.InteropServices;
-using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
-namespace Cloudless.SMB.Win32
+namespace Cloudless.SMB.Win32;
+
+public class ProcessHelper
 {
-    public class ProcessHelper
+    private static bool? m_is64BitProcess;
+    private static bool? m_isWow64Process;
+
+    [DllImport("kernel32.dll", SetLastError = true, CallingConvention = CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWow64Process(
+        [In] IntPtr hProcess,
+        [Out] out bool wow64Process
+    );
+
+    public static bool IsWow64Process(Process process)
     {
-        private static bool? m_is64BitProcess;
-        private static bool? m_isWow64Process;
-
-        [DllImport("kernel32.dll", SetLastError = true, CallingConvention = CallingConvention.Winapi)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool IsWow64Process(
-            [In] IntPtr hProcess,
-            [Out] out bool wow64Process
-        );
-
-        public static bool IsWow64Process(Process process)
+        if ((Environment.OSVersion.Version.Major == 5 && Environment.OSVersion.Version.Minor >= 1) ||
+            Environment.OSVersion.Version.Major >= 6)
         {
-            if ((Environment.OSVersion.Version.Major == 5 && Environment.OSVersion.Version.Minor >= 1) ||
-                Environment.OSVersion.Version.Major >= 6)
-            {
-                bool retVal;
-                if (!IsWow64Process(process.Handle, out retVal))
-                {
-                    return false;
-                }
-                return retVal;
-            }
-            else
+            bool retVal;
+            if (!IsWow64Process(process.Handle, out retVal))
             {
                 return false;
             }
+            return retVal;
         }
-
-        public static bool IsWow64Process()
+        else
         {
-            if (!m_isWow64Process.HasValue)
-            {
-                using (Process process = Process.GetCurrentProcess())
-                {
-                    m_isWow64Process = IsWow64Process(process);
-                }
-            }
-            return m_isWow64Process.Value;
+            return false;
         }
+    }
 
-        public static bool Is64BitProcess
+    public static bool IsWow64Process()
+    {
+        if (!m_isWow64Process.HasValue)
         {
-            get
+            using (Process process = Process.GetCurrentProcess())
             {
-                if (!m_is64BitProcess.HasValue)
-                {
-                    m_is64BitProcess = (IntPtr.Size == 8);
-                }
-                return m_is64BitProcess.Value;
+                m_isWow64Process = IsWow64Process(process);
             }
         }
+        return m_isWow64Process.Value;
+    }
 
-        public static bool Is64BitOperatingSystem
+    public static bool Is64BitProcess
+    {
+        get
         {
-            get
+            if (!m_is64BitProcess.HasValue)
             {
-                return Is64BitProcess || IsWow64Process();
+                m_is64BitProcess = (IntPtr.Size == 8);
             }
+            return m_is64BitProcess.Value;
+        }
+    }
+
+    public static bool Is64BitOperatingSystem
+    {
+        get
+        {
+            return Is64BitProcess || IsWow64Process();
         }
     }
 }

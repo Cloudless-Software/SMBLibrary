@@ -11,98 +11,94 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Collections;
-using System.Collections.Generic;
 using System.Text;
-using System.Threading;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public delegate void ForDelegate(int i);
+public delegate void DelegateProcess();
+
+public class Parallel
 {
-    public delegate void ForDelegate(int i);
-    public delegate void DelegateProcess();
-
-    public class Parallel
+    /// <summary>
+    /// Parallel for loop. Invokes given action, passing arguments
+    /// fromInclusive - toExclusive on multiple threads.
+    /// Returns when loop finished.
+    /// </summary>
+    public static void For(int fromInclusive, int toExclusive, ForDelegate forDelegate)
     {
-        /// <summary>
-        /// Parallel for loop. Invokes given action, passing arguments
-        /// fromInclusive - toExclusive on multiple threads.
-        /// Returns when loop finished.
-        /// </summary>
-        public static void For(int fromInclusive, int toExclusive, ForDelegate forDelegate)
-        {
-            int chunkSize = 4;
-            For(fromInclusive, toExclusive, chunkSize, forDelegate);
-        }
+        int chunkSize = 4;
+        For(fromInclusive, toExclusive, chunkSize, forDelegate);
+    }
 
-        /// <summary>
-        /// Parallel for loop. Invokes given action, passing arguments
-        /// fromInclusive - toExclusive on multiple threads.
-        /// Returns when loop finished.
-        /// </summary>
-        /// <param name="chunkSize">
-        /// chunkSize = 1 makes items to be processed in order.
-        /// Bigger chunk size should reduce lock waiting time and thus
-        /// increase paralelism.
-        /// </param>
-        public static void For(int fromInclusive, int toExclusive, int chunkSize, ForDelegate forDelegate)
-        {
-            int threadCount = Environment.ProcessorCount;
-            For(fromInclusive, toExclusive, chunkSize, threadCount, forDelegate);
-        }
+    /// <summary>
+    /// Parallel for loop. Invokes given action, passing arguments
+    /// fromInclusive - toExclusive on multiple threads.
+    /// Returns when loop finished.
+    /// </summary>
+    /// <param name="chunkSize">
+    /// chunkSize = 1 makes items to be processed in order.
+    /// Bigger chunk size should reduce lock waiting time and thus
+    /// increase paralelism.
+    /// </param>
+    public static void For(int fromInclusive, int toExclusive, int chunkSize, ForDelegate forDelegate)
+    {
+        int threadCount = Environment.ProcessorCount;
+        For(fromInclusive, toExclusive, chunkSize, threadCount, forDelegate);
+    }
 
-        /// <summary>
-        /// Parallel for loop. Invokes given action, passing arguments
-        /// fromInclusive - toExclusive on multiple threads.
-        /// Returns when loop finished.
-        /// </summary>
-        /// <param name="chunkSize">
-        /// chunkSize = 1 makes items to be processed in order.
-        /// Bigger chunk size should reduce lock waiting time and thus
-        /// increase paralelism.
-        /// </param>
-        /// <param name="threadCount">number of process() threads</param>
-        public static void For(int fromInclusive, int toExclusive, int chunkSize, int threadCount, ForDelegate forDelegate)
-        {
-            int index = fromInclusive - chunkSize;
-            // locker object shared by all the process() delegates
-            object locker = new object();
+    /// <summary>
+    /// Parallel for loop. Invokes given action, passing arguments
+    /// fromInclusive - toExclusive on multiple threads.
+    /// Returns when loop finished.
+    /// </summary>
+    /// <param name="chunkSize">
+    /// chunkSize = 1 makes items to be processed in order.
+    /// Bigger chunk size should reduce lock waiting time and thus
+    /// increase paralelism.
+    /// </param>
+    /// <param name="threadCount">number of process() threads</param>
+    public static void For(int fromInclusive, int toExclusive, int chunkSize, int threadCount, ForDelegate forDelegate)
+    {
+        int index = fromInclusive - chunkSize;
+        // locker object shared by all the process() delegates
+        object locker = new object();
 
-            // processing function
-            // takes next chunk and processes it using action
-            DelegateProcess process = delegate()
+        // processing function
+        // takes next chunk and processes it using action
+        DelegateProcess process = delegate()
+        {
+            while (true)
             {
-                while (true)
+                int chunkStart = 0;
+                lock (locker)
                 {
-                    int chunkStart = 0;
-                    lock (locker)
-                    {
-                        // take next chunk
-                        index += chunkSize;
-                        chunkStart = index;
-                    }
-                    // process the chunk
-                    // (another thread is processing another chunk 
-                    //  so the real order of items will be out-of-order)
-                    for (int i = chunkStart; i < chunkStart + chunkSize; i++)
-                    {
-                        if (i >= toExclusive) return;
-                        forDelegate(i);
-                    }
+                    // take next chunk
+                    index += chunkSize;
+                    chunkStart = index;
                 }
-            };
+                // process the chunk
+                // (another thread is processing another chunk 
+                //  so the real order of items will be out-of-order)
+                for (int i = chunkStart; i < chunkStart + chunkSize; i++)
+                {
+                    if (i >= toExclusive) return;
+                    forDelegate(i);
+                }
+            }
+        };
 
-            // launch process() threads
-            IAsyncResult[] asyncResults = new IAsyncResult[threadCount];
-            for (int i = 0; i < threadCount; ++i)
-            {
-                asyncResults[i] = process.BeginInvoke(null, null);
-            }
-            // wait for all threads to complete
-            for (int i = 0; i < threadCount; ++i)
-            {
-                process.EndInvoke(asyncResults[i]);
-            }
+        // launch process() threads
+        IAsyncResult[] asyncResults = new IAsyncResult[threadCount];
+        for (int i = 0; i < threadCount; ++i)
+        {
+            asyncResults[i] = process.BeginInvoke(null, null);
+        }
+        // wait for all threads to complete
+        for (int i = 0; i < threadCount; ++i)
+        {
+            process.EndInvoke(asyncResults[i]);
         }
     }
 }

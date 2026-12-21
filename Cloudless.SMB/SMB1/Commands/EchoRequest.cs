@@ -6,57 +6,54 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_ECHO
+/// </summary>
+public class EchoRequest : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_ECHO
-    /// </summary>
-    public class EchoRequest : SMB1Command
+    public const int ParametersLength = 2;
+    // Parameters
+    public ushort EchoCount;
+
+    public EchoRequest() : base()
     {
-        public const int ParametersLength = 2;
-        // Parameters
-        public ushort EchoCount;
+    }
 
-        public EchoRequest() : base()
+    public EchoRequest(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+        EchoCount = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+    }
+
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, EchoCount);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public byte[] Data
+    {
+        get
         {
+            return this.SMBData;
         }
-
-        public EchoRequest(byte[] buffer, int offset) : base(buffer, offset, false)
+        set
         {
-            EchoCount = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+            this.SMBData = value;
         }
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
+    public override CommandName CommandName
+    {
+        get
         {
-            this.SMBParameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, EchoCount);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public byte[] Data
-        {
-            get
-            {
-                return this.SMBData;
-            }
-            set
-            {
-                this.SMBData = value;
-            }
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_ECHO;
-            }
+            return CommandName.SMB_COM_ECHO;
         }
     }
 }

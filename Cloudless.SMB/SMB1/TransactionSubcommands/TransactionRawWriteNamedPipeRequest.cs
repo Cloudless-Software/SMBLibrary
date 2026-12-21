@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_RAW_WRITE_NMPIPE Request
+/// </summary>
+public class TransactionRawWriteNamedPipeRequest : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_RAW_WRITE_NMPIPE Request
-    /// </summary>
-    public class TransactionRawWriteNamedPipeRequest : TransactionSubcommand
+    // Setup:
+    public ushort FID;
+    // Data:
+    public byte[] WriteData;
+
+    public TransactionRawWriteNamedPipeRequest() : base()
     {
-        // Setup:
-        public ushort FID;
-        // Data:
-        public byte[] WriteData;
+    }
 
-        public TransactionRawWriteNamedPipeRequest() : base()
+    public TransactionRawWriteNamedPipeRequest(byte[] setup, byte[] data) : base()
+    {
+        FID = LittleEndianConverter.ToUInt16(setup, 2);
+
+        WriteData = data;
+    }
+
+    public override byte[] GetSetup()
+    {
+        byte[] setup = new byte[4];
+        LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
+        LittleEndianWriter.WriteUInt16(setup, 2, FID);
+        return setup;
+    }
+
+    public override byte[] GetData(bool isUnicode)
+    {
+        return WriteData;
+    }
+
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-        }
-
-        public TransactionRawWriteNamedPipeRequest(byte[] setup, byte[] data) : base()
-        {
-            FID = LittleEndianConverter.ToUInt16(setup, 2);
-
-            WriteData = data;
-        }
-
-        public override byte[] GetSetup()
-        {
-            byte[] setup = new byte[4];
-            LittleEndianWriter.WriteUInt16(setup, 0, (ushort)this.SubcommandName);
-            LittleEndianWriter.WriteUInt16(setup, 2, FID);
-            return setup;
-        }
-
-        public override byte[] GetData(bool isUnicode)
-        {
-            return WriteData;
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_RAW_WRITE_NMPIPE;
-            }
+            return TransactionSubcommandName.TRANS_RAW_WRITE_NMPIPE;
         }
     }
 }

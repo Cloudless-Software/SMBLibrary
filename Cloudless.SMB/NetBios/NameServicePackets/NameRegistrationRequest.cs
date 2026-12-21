@@ -6,63 +6,59 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Net;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.2. NAME REGISTRATION REQUEST
+/// </summary>
+public class NameRegistrationRequest
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.2. NAME REGISTRATION REQUEST
-    /// </summary>
-    public class NameRegistrationRequest
+    public const int DataLength = 6;
+
+    public NameServicePacketHeader Header;
+    public QuestionSection Question;
+    public ResourceRecord Resource;
+    public NameFlags NameFlags;
+    public byte[] Address; // IPv4 address
+    
+    public NameRegistrationRequest()
     {
-        public const int DataLength = 6;
+        Header = new NameServicePacketHeader();
+        Header.OpCode = NameServiceOperation.RegistrationRequest;
+        Header.QDCount = 1;
+        Header.ARCount = 1;
+        Header.Flags = OperationFlags.Broadcast | OperationFlags.RecursionDesired;
+        Question = new QuestionSection();
+        Resource = new ResourceRecord(NameRecordType.NB);
+        Address = new byte[4];
+    }
 
-        public NameServicePacketHeader Header;
-        public QuestionSection Question;
-        public ResourceRecord Resource;
-        public NameFlags NameFlags;
-        public byte[] Address; // IPv4 address
-        
-        public NameRegistrationRequest()
-        {
-            Header = new NameServicePacketHeader();
-            Header.OpCode = NameServiceOperation.RegistrationRequest;
-            Header.QDCount = 1;
-            Header.ARCount = 1;
-            Header.Flags = OperationFlags.Broadcast | OperationFlags.RecursionDesired;
-            Question = new QuestionSection();
-            Resource = new ResourceRecord(NameRecordType.NB);
-            Address = new byte[4];
-        }
+    public NameRegistrationRequest(string machineName, NetBiosSuffix suffix, IPAddress address) : this()
+    {
+        Question.Name = NetBiosUtils.GetMSNetBiosName(machineName, suffix);
+        Address = address.GetAddressBytes();
+    }
 
-        public NameRegistrationRequest(string machineName, NetBiosSuffix suffix, IPAddress address) : this()
-        {
-            Question.Name = NetBiosUtils.GetMSNetBiosName(machineName, suffix);
-            Address = address.GetAddressBytes();
-        }
+    public byte[] GetBytes()
+    {
+        Resource.Data = GetData();
 
-        public byte[] GetBytes()
-        {
-            Resource.Data = GetData();
+        MemoryStream stream = new MemoryStream();
+        Header.WriteBytes(stream);
+        Question.WriteBytes(stream);
+        Resource.WriteBytes(stream, NameServicePacketHeader.Length);
+        return stream.ToArray();
+    }
 
-            MemoryStream stream = new MemoryStream();
-            Header.WriteBytes(stream);
-            Question.WriteBytes(stream);
-            Resource.WriteBytes(stream, NameServicePacketHeader.Length);
-            return stream.ToArray();
-        }
-
-        private byte[] GetData()
-        {
-            byte[] data = new byte[DataLength];
-            BigEndianWriter.WriteUInt16(data, 0, (ushort)NameFlags);
-            ByteWriter.WriteBytes(data, 2, Address, 4);
-            return data;
-        }
+    private byte[] GetData()
+    {
+        byte[] data = new byte[DataLength];
+        BigEndianWriter.WriteUInt16(data, 0, (ushort)NameFlags);
+        ByteWriter.WriteBytes(data, 2, Address, 4);
+        return data;
     }
 }

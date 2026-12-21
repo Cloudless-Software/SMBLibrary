@@ -6,92 +6,89 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_OPEN2 Request
+/// </summary>
+public class Transaction2Open2Request : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_OPEN2 Request
-    /// </summary>
-    public class Transaction2Open2Request : Transaction2Subcommand
+    // Parameters:
+    public Open2Flags Flags;
+    public AccessModeOptions AccessMode;
+    public ushort Reserved1;
+    public SMBFileAttributes FileAttributes;
+    public DateTime? CreationTime; // UTIME (seconds since Jan 1, 1970)
+    public OpenMode OpenMode;
+    public uint AllocationSize;
+    public byte[] Reserved; // 10 bytes
+    public string FileName; // SMB_STRING
+    // Data:
+    public FullExtendedAttributeList ExtendedAttributeList;
+
+    public Transaction2Open2Request() : base()
     {
-        // Parameters:
-        public Open2Flags Flags;
-        public AccessModeOptions AccessMode;
-        public ushort Reserved1;
-        public SMBFileAttributes FileAttributes;
-        public DateTime? CreationTime; // UTIME (seconds since Jan 1, 1970)
-        public OpenMode OpenMode;
-        public uint AllocationSize;
-        public byte[] Reserved; // 10 bytes
-        public string FileName; // SMB_STRING
-        // Data:
-        public FullExtendedAttributeList ExtendedAttributeList;
+        Reserved = new byte[10];
+    }
 
-        public Transaction2Open2Request() : base()
+    public Transaction2Open2Request(byte[] parameters, byte[] data, bool isUnicode) : base()
+    {
+        Flags = (Open2Flags)LittleEndianConverter.ToUInt16(parameters, 0);
+        AccessMode = new AccessModeOptions(parameters, 2);
+        Reserved1 = LittleEndianConverter.ToUInt16(parameters, 4);
+        FileAttributes = (SMBFileAttributes)LittleEndianConverter.ToUInt16(parameters, 6);
+        CreationTime = UTimeHelper.ReadNullableUTime(parameters, 8);
+        OpenMode = new OpenMode(parameters, 12);
+        AllocationSize = LittleEndianConverter.ToUInt32(parameters, 14);
+        Reserved = ByteReader.ReadBytes(parameters, 18, 10);
+        FileName = SMB1Helper.ReadSMBString(parameters, 28, isUnicode);
+
+        ExtendedAttributeList = new FullExtendedAttributeList(data, 0);
+    }
+
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
+
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        int length = 28;
+        if (isUnicode)
         {
-            Reserved = new byte[10];
+            length += FileName.Length * 2 + 2;
+        }
+        else
+        {
+            length += FileName.Length + 1;
         }
 
-        public Transaction2Open2Request(byte[] parameters, byte[] data, bool isUnicode) : base()
+        byte[] parameters = new byte[length];
+        LittleEndianWriter.WriteUInt16(parameters, 0, (ushort)Flags);
+        AccessMode.WriteBytes(parameters, 2);
+        LittleEndianWriter.WriteUInt16(parameters, 4, Reserved1);
+        LittleEndianWriter.WriteUInt16(parameters, 6, (ushort)FileAttributes);
+        UTimeHelper.WriteUTime(parameters, 8, CreationTime);
+        OpenMode.WriteBytes(parameters, 12);
+        LittleEndianWriter.WriteUInt32(parameters, 14, AllocationSize);
+        ByteWriter.WriteBytes(parameters, 18, Reserved, 10);
+        SMB1Helper.WriteSMBString(parameters, 28, isUnicode, FileName);
+        return parameters;
+    }
+
+    public override byte[] GetData(bool isUnicode)
+    {
+        return ExtendedAttributeList.GetBytes();
+    }
+
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            Flags = (Open2Flags)LittleEndianConverter.ToUInt16(parameters, 0);
-            AccessMode = new AccessModeOptions(parameters, 2);
-            Reserved1 = LittleEndianConverter.ToUInt16(parameters, 4);
-            FileAttributes = (SMBFileAttributes)LittleEndianConverter.ToUInt16(parameters, 6);
-            CreationTime = UTimeHelper.ReadNullableUTime(parameters, 8);
-            OpenMode = new OpenMode(parameters, 12);
-            AllocationSize = LittleEndianConverter.ToUInt32(parameters, 14);
-            Reserved = ByteReader.ReadBytes(parameters, 18, 10);
-            FileName = SMB1Helper.ReadSMBString(parameters, 28, isUnicode);
-
-            ExtendedAttributeList = new FullExtendedAttributeList(data, 0);
-        }
-
-        public override byte[] GetSetup()
-        {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
-        }
-
-        public override byte[] GetParameters(bool isUnicode)
-        {
-            int length = 28;
-            if (isUnicode)
-            {
-                length += FileName.Length * 2 + 2;
-            }
-            else
-            {
-                length += FileName.Length + 1;
-            }
-
-            byte[] parameters = new byte[length];
-            LittleEndianWriter.WriteUInt16(parameters, 0, (ushort)Flags);
-            AccessMode.WriteBytes(parameters, 2);
-            LittleEndianWriter.WriteUInt16(parameters, 4, Reserved1);
-            LittleEndianWriter.WriteUInt16(parameters, 6, (ushort)FileAttributes);
-            UTimeHelper.WriteUTime(parameters, 8, CreationTime);
-            OpenMode.WriteBytes(parameters, 12);
-            LittleEndianWriter.WriteUInt32(parameters, 14, AllocationSize);
-            ByteWriter.WriteBytes(parameters, 18, Reserved, 10);
-            SMB1Helper.WriteSMBString(parameters, 28, isUnicode, FileName);
-            return parameters;
-        }
-
-        public override byte[] GetData(bool isUnicode)
-        {
-            return ExtendedAttributeList.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_OPEN2;
-            }
+            return Transaction2SubcommandName.TRANS2_OPEN2;
         }
     }
 }

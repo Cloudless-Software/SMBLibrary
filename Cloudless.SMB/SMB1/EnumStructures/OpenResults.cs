@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public struct OpenResults // 2 bytes
 {
-    public struct OpenResults // 2 bytes
+    public const int Length = 2;
+
+    public OpenResult OpenResult;
+    public bool OpLockGranted;
+
+    public OpenResults(byte[] buffer, int offset)
     {
-        public const int Length = 2;
+        OpenResult = (OpenResult)(buffer[offset + 0] & 0x3);
+        OpLockGranted = (buffer[offset + 1] & 0x80) > 0;
+    }
 
-        public OpenResult OpenResult;
-        public bool OpLockGranted;
-
-        public OpenResults(byte[] buffer, int offset)
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        buffer[offset + 0] = (byte)OpenResult;
+        if (OpLockGranted)
         {
-            OpenResult = (OpenResult)(buffer[offset + 0] & 0x3);
-            OpLockGranted = (buffer[offset + 1] & 0x80) > 0;
+            buffer[offset + 1] = 0x80;
         }
-
-        public void WriteBytes(byte[] buffer, int offset)
+        else
         {
-            buffer[offset + 0] = (byte)OpenResult;
-            if (OpLockGranted)
-            {
-                buffer[offset + 1] = 0x80;
-            }
-            else
-            {
-                buffer[offset + 1] = 0x00;
-            }
+            buffer[offset + 1] = 0x00;
         }
+    }
 
-        public void WriteBytes(byte[] buffer, ref int offset)
-        {
-            WriteBytes(buffer, offset);
-            offset += Length;
-        }
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        WriteBytes(buffer, offset);
+        offset += Length;
+    }
 
-        public static OpenResults Read(byte[] buffer, ref int offset)
-        {
-            offset += Length;
-            return new OpenResults(buffer, offset - Length);
-        }
+    public static OpenResults Read(byte[] buffer, ref int offset)
+    {
+        offset += Length;
+        return new OpenResults(buffer, offset - Length);
     }
 }

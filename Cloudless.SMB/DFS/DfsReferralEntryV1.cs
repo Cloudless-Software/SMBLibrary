@@ -8,61 +8,60 @@
  */
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.DFS
+namespace Cloudless.SMB.DFS;
+
+/// <summary>
+/// [MS-DFSC] 2.2.5.1 DFS_REFERRAL_V1
+/// </summary>
+public class DfsReferralEntryV1 : DfsReferralEntry
 {
-    /// <summary>
-    /// [MS-DFSC] 2.2.5.1 DFS_REFERRAL_V1
-    /// </summary>
-    public class DfsReferralEntryV1 : DfsReferralEntry
+    public const int FixedLength = 8;
+
+    public ushort VersionNumber;
+    public ushort Size;
+    public DfsServerType ServerType;
+    public DfsReferralEntryFlags ReferralEntryFlags;
+    public string ShareName;
+
+    public DfsReferralEntryV1()
     {
-        public const int FixedLength = 8;
+        VersionNumber = 1;
+    }
 
-        public ushort VersionNumber;
-        public ushort Size;
-        public DfsServerType ServerType;
-        public DfsReferralEntryFlags ReferralEntryFlags;
-        public string ShareName;
+    public DfsReferralEntryV1(byte[] buffer, ref int offset)
+    {
+        VersionNumber = LittleEndianConverter.ToUInt16(buffer, offset + 0);
+        Size = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        ServerType = (DfsServerType)LittleEndianConverter.ToUInt16(buffer, offset + 4);
+        ReferralEntryFlags = (DfsReferralEntryFlags)LittleEndianConverter.ToUInt16(buffer, offset + 6);
+        ShareName = ByteReader.ReadNullTerminatedUTF16String(buffer, offset + 8);
 
-        public DfsReferralEntryV1()
+        offset += Size;
+    }
+
+    public override byte[] WriteBytes(byte[] buffer, int offset, int stringsOffset)
+    {
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, VersionNumber);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, (ushort)this.Length);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 4, (ushort)ServerType);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 6, (ushort)ReferralEntryFlags);
+        ByteWriter.WriteNullTerminatedUTF16String(buffer, offset + 8, ShareName);
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            VersionNumber = 1;
+            return FixedLength + (ShareName.Length + 1) * 2;
         }
+    }
 
-        public DfsReferralEntryV1(byte[] buffer, ref int offset)
+    public override int StringsLength
+    {
+        get
         {
-            VersionNumber = LittleEndianConverter.ToUInt16(buffer, offset + 0);
-            Size = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            ServerType = (DfsServerType)LittleEndianConverter.ToUInt16(buffer, offset + 4);
-            ReferralEntryFlags = (DfsReferralEntryFlags)LittleEndianConverter.ToUInt16(buffer, offset + 6);
-            ShareName = ByteReader.ReadNullTerminatedUTF16String(buffer, offset + 8);
-
-            offset += Size;
-        }
-
-        public override byte[] WriteBytes(byte[] buffer, int offset, int stringsOffset)
-        {
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, VersionNumber);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, (ushort)this.Length);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 4, (ushort)ServerType);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 6, (ushort)ReferralEntryFlags);
-            ByteWriter.WriteNullTerminatedUTF16String(buffer, offset + 8, ShareName);
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + (ShareName.Length + 1) * 2;
-            }
-        }
-
-        public override int StringsLength
-        {
-            get
-            {
-                return 0;
-            }
+            return 0;
         }
     }
 }

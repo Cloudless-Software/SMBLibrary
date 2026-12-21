@@ -4,17 +4,15 @@
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
  */
-using System.Collections.Generic;
 using Cloudless.SMB.SMB2;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+/// <summary>
+/// SMB2 request chains of a single tree connect, waiting to be processed in the order they were received.
+/// </summary>
+internal class TreeRequestQueue
 {
-    /// <summary>
-    /// SMB2 request chains of a single tree connect, waiting to be processed in the order they were received.
-    /// </summary>
-    internal class TreeRequestQueue
-    {
-        public Queue<List<SMB2Command>> Requests = new Queue<List<SMB2Command>>();
-        public bool IsProcessing;
-    }
+    public Queue<List<SMB2Command>> Requests = new Queue<List<SMB2Command>>();
+    public bool IsProcessing;
 }

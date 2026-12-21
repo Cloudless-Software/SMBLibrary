@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// SMB2 LOGOFF Request
+/// </summary>
+public class LogoffRequest : SMB2Command
 {
-    /// <summary>
-    /// SMB2 LOGOFF Request
-    /// </summary>
-    public class LogoffRequest : SMB2Command
+    public const int DeclaredSize = 4;
+
+    private ushort StructureSize;
+    public ushort Reserved;
+
+    public LogoffRequest() : base(SMB2CommandName.Logoff)
     {
-        public const int DeclaredSize = 4;
+        StructureSize = DeclaredSize;
+    }
 
-        private ushort StructureSize;
-        public ushort Reserved;
+    public LogoffRequest(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
+        Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
+    }
 
-        public LogoffRequest() : base(SMB2CommandName.Logoff)
+    public override void WriteCommandBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved);
+    }
+
+    public override int CommandLength
+    {
+        get
         {
-            StructureSize = DeclaredSize;
-        }
-
-        public LogoffRequest(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
-            Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
-        }
-
-        public override void WriteCommandBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved);
-        }
-
-        public override int CommandLength
-        {
-            get
-            {
-                return DeclaredSize;
-            }
+            return DeclaredSize;
         }
     }
 }

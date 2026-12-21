@@ -6,46 +6,43 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// NetrShareEnum Response (opnum 15)
+/// </summary>
+public class NetrShareEnumResponse
 {
-    /// <summary>
-    /// NetrShareEnum Response (opnum 15)
-    /// </summary>
-    public class NetrShareEnumResponse
+    public ShareEnum InfoStruct;
+    public uint TotalEntries; // The total number of entries that could have been enumerated if the buffer had been big enough to hold all the entries
+    public uint ResumeHandle;
+    public Win32Error Result;
+
+    public NetrShareEnumResponse()
     {
-        public ShareEnum InfoStruct;
-        public uint TotalEntries; // The total number of entries that could have been enumerated if the buffer had been big enough to hold all the entries
-        public uint ResumeHandle;
-        public Win32Error Result;
+    }
 
-        public NetrShareEnumResponse()
-        {
-        }
+    public NetrShareEnumResponse(byte[] buffer)
+    {
+        NDRParser parser = new NDRParser(buffer);
+        InfoStruct = new ShareEnum(parser);
+        TotalEntries = parser.ReadUInt32();
+        ResumeHandle = parser.ReadUInt32();
+        Result = (Win32Error)parser.ReadUInt32();
+    }
 
-        public NetrShareEnumResponse(byte[] buffer)
-        {
-            NDRParser parser = new NDRParser(buffer);
-            InfoStruct = new ShareEnum(parser);
-            TotalEntries = parser.ReadUInt32();
-            ResumeHandle = parser.ReadUInt32();
-            Result = (Win32Error)parser.ReadUInt32();
-        }
+    public byte[] GetBytes()
+    {
+        NDRWriter writer = new NDRWriter();
+        writer.WriteStructure(InfoStruct);
+        writer.WriteUInt32(TotalEntries);
+        writer.WriteUInt32(ResumeHandle);
+        writer.WriteUInt32((uint)Result);
 
-        public byte[] GetBytes()
-        {
-            NDRWriter writer = new NDRWriter();
-            writer.WriteStructure(InfoStruct);
-            writer.WriteUInt32(TotalEntries);
-            writer.WriteUInt32(ResumeHandle);
-            writer.WriteUInt32((uint)Result);
-
-            return writer.GetBytes();
-        }
+        return writer.GetBytes();
     }
 }

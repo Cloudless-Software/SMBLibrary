@@ -6,34 +6,32 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public enum Severity
 {
-    public enum Severity
-    {
-        Critical = 1,
-        Error = 2,
-        Warning = 3,
-        Information = 4,
-        Verbose = 5,
-        Debug = 6,
-        Trace = 7,
-    }
+    Critical = 1,
+    Error = 2,
+    Warning = 3,
+    Information = 4,
+    Verbose = 5,
+    Debug = 6,
+    Trace = 7,
+}
 
-    public class LogEntry : EventArgs
-    {
-        public DateTime Time;
-        public Severity Severity;
-        public string Source;
-        public string Message;
+public class LogEntry : EventArgs
+{
+    public DateTime Time;
+    public Severity Severity;
+    public string Source;
+    public string Message;
 
-        public LogEntry(DateTime time, Severity severity, string source, string message)
-        {
-            Time = time;
-            Severity = severity;
-            Source = source;
-            Message = message;
-        }
+    public LogEntry(DateTime time, Severity severity, string source, string message)
+    {
+        Time = time;
+        Severity = severity;
+        Source = source;
+        Message = message;
     }
 }

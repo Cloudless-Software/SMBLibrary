@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.1.3.1 - FILE_OBJECTID_BUFFER Type 1
+/// </summary>
+public class ObjectIDBufferType1
 {
-    /// <summary>
-    /// [MS-FSCC] 2.1.3.1 - FILE_OBJECTID_BUFFER Type 1
-    /// </summary>
-    public class ObjectIDBufferType1
+    public const int Length = 64;
+
+    public Guid ObjectId;
+    public Guid BirthVolumeId;
+    public Guid BirthObjectId;
+    public Guid DomainId;
+
+    public ObjectIDBufferType1()
     {
-        public const int Length = 64;
+    }
 
-        public Guid ObjectId;
-        public Guid BirthVolumeId;
-        public Guid BirthObjectId;
-        public Guid DomainId;
+    public ObjectIDBufferType1(byte[] buffer)
+    {
+        ObjectId = LittleEndianConverter.ToGuid(buffer, 0);
+        BirthVolumeId = LittleEndianConverter.ToGuid(buffer, 16);
+        BirthObjectId = LittleEndianConverter.ToGuid(buffer, 32);
+        DomainId = LittleEndianConverter.ToGuid(buffer, 48);
+    }
 
-        public ObjectIDBufferType1()
-        {
-        }
-
-        public ObjectIDBufferType1(byte[] buffer)
-        {
-            ObjectId = LittleEndianConverter.ToGuid(buffer, 0);
-            BirthVolumeId = LittleEndianConverter.ToGuid(buffer, 16);
-            BirthObjectId = LittleEndianConverter.ToGuid(buffer, 32);
-            DomainId = LittleEndianConverter.ToGuid(buffer, 48);
-        }
-
-        public byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            LittleEndianWriter.WriteGuid(buffer, 0, ObjectId);
-            LittleEndianWriter.WriteGuid(buffer, 16, BirthVolumeId);
-            LittleEndianWriter.WriteGuid(buffer, 32, BirthObjectId);
-            LittleEndianWriter.WriteGuid(buffer, 48, DomainId);
-            return buffer;
-        }
+    public byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        LittleEndianWriter.WriteGuid(buffer, 0, ObjectId);
+        LittleEndianWriter.WriteGuid(buffer, 16, BirthVolumeId);
+        LittleEndianWriter.WriteGuid(buffer, 32, BirthObjectId);
+        LittleEndianWriter.WriteGuid(buffer, 48, DomainId);
+        return buffer;
     }
 }

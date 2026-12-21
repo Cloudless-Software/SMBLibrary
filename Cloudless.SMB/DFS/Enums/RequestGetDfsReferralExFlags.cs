@@ -1,10 +1,8 @@
-using System;
 
-namespace Cloudless.SMB.DFS
+namespace Cloudless.SMB.DFS;
+
+[Flags]
+public enum RequestGetDfsReferralExFlags : ushort
 {
-    [Flags]
-    public enum RequestGetDfsReferralExFlags : ushort
-    {
-        SiteName = 0x0001,
-    }
+    SiteName = 0x0001,
 }

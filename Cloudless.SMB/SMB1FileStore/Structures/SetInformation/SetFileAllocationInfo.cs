@@ -6,48 +6,45 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_SET_FILE_ALLOCATION_INFO
+/// </summary>
+public class SetFileAllocationInfo : SetInformation
 {
-    /// <summary>
-    /// SMB_SET_FILE_ALLOCATION_INFO
-    /// </summary>
-    public class SetFileAllocationInfo : SetInformation
+    public const int Length = 8;
+
+    public long AllocationSize;
+
+    public SetFileAllocationInfo()
     {
-        public const int Length = 8;
+    }
 
-        public long AllocationSize;
+    public SetFileAllocationInfo(byte[] buffer) : this(buffer, 0)
+    {
+    }
 
-        public SetFileAllocationInfo()
+    public SetFileAllocationInfo(byte[] buffer, int offset)
+    {
+        AllocationSize = LittleEndianConverter.ToInt64(buffer, offset);
+    }
+
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        LittleEndianWriter.WriteInt64(buffer, 0, AllocationSize);
+        return buffer;
+    }
+
+    public override SetInformationLevel InformationLevel
+    {
+        get
         {
-        }
-
-        public SetFileAllocationInfo(byte[] buffer) : this(buffer, 0)
-        {
-        }
-
-        public SetFileAllocationInfo(byte[] buffer, int offset)
-        {
-            AllocationSize = LittleEndianConverter.ToInt64(buffer, offset);
-        }
-
-        public override byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            LittleEndianWriter.WriteInt64(buffer, 0, AllocationSize);
-            return buffer;
-        }
-
-        public override SetInformationLevel InformationLevel
-        {
-            get
-            {
-                return SetInformationLevel.SMB_SET_FILE_ALLOCATION_INFO;
-            }
+            return SetInformationLevel.SMB_SET_FILE_ALLOCATION_INFO;
         }
     }
 }

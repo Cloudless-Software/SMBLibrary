@@ -6,29 +6,28 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_QUERY_INFORMATION_DISK Request.
+/// This command is deprecated.
+/// This command is used by Windows 98 SE.
+/// </summary>
+public class QueryInformationDiskRequest : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_QUERY_INFORMATION_DISK Request.
-    /// This command is deprecated.
-    /// This command is used by Windows 98 SE.
-    /// </summary>
-    public class QueryInformationDiskRequest : SMB1Command
+    public QueryInformationDiskRequest()
     {
-        public QueryInformationDiskRequest()
-        {
-        }
+    }
 
-        public QueryInformationDiskRequest(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public QueryInformationDiskRequest(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_QUERY_INFORMATION_DISK;
-            }
+            return CommandName.SMB_COM_QUERY_INFORMATION_DISK;
         }
     }
 }

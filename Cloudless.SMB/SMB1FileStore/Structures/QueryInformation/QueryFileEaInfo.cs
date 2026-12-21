@@ -6,39 +6,36 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FILE_EA_INFO
+/// </summary>
+public class QueryFileEaInfo : QueryInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FILE_EA_INFO
-    /// </summary>
-    public class QueryFileEaInfo : QueryInformation
+    public uint EaSize;
+
+    public QueryFileEaInfo()
     {
-        public uint EaSize;
+    }
 
-        public QueryFileEaInfo()
-        {
-        }
+    public QueryFileEaInfo(byte[] buffer, int offset)
+    {
+        EaSize = LittleEndianConverter.ToUInt32(buffer, offset);
+    }
 
-        public QueryFileEaInfo(byte[] buffer, int offset)
-        {
-            EaSize = LittleEndianConverter.ToUInt32(buffer, offset);
-        }
+    public override byte[] GetBytes()
+    {
+        return LittleEndianConverter.GetBytes(EaSize);
+    }
 
-        public override byte[] GetBytes()
+    public override QueryInformationLevel InformationLevel
+    {
+        get
         {
-            return LittleEndianConverter.GetBytes(EaSize);
-        }
-
-        public override QueryInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryInformationLevel.SMB_QUERY_FILE_EA_INFO;
-            }
+            return QueryInformationLevel.SMB_QUERY_FILE_EA_INFO;
         }
     }
 }

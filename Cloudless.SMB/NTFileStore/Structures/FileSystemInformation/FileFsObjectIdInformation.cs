@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.5.6 - FileFsObjectIdInformation
+/// </summary>
+public class FileFsObjectIdInformation : FileSystemInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.5.6 - FileFsObjectIdInformation
-    /// </summary>
-    public class FileFsObjectIdInformation : FileSystemInformation
+    public const int FixedLength = 64;
+
+    public Guid ObjectID;
+    public byte[] ExtendedInfo; //48 bytes
+
+    public FileFsObjectIdInformation()
     {
-        public const int FixedLength = 64;
+        ExtendedInfo = new byte[48];
+    }
 
-        public Guid ObjectID;
-        public byte[] ExtendedInfo; //48 bytes
+    public FileFsObjectIdInformation(byte[] buffer, int offset)
+    {
+        LittleEndianConverter.ToGuid(buffer, offset + 0);
+        ExtendedInfo = ByteReader.ReadBytes(buffer, offset + 16, 48);
+    }
 
-        public FileFsObjectIdInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteGuid(buffer, offset + 0, ObjectID);
+        ByteWriter.WriteBytes(buffer, offset + 16, ExtendedInfo);
+    }
+
+    public override FileSystemInformationClass FileSystemInformationClass
+    {
+        get
         {
-            ExtendedInfo = new byte[48];
+            return FileSystemInformationClass.FileFsObjectIdInformation;
         }
+    }
 
-        public FileFsObjectIdInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            LittleEndianConverter.ToGuid(buffer, offset + 0);
-            ExtendedInfo = ByteReader.ReadBytes(buffer, offset + 16, 48);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteGuid(buffer, offset + 0, ObjectID);
-            ByteWriter.WriteBytes(buffer, offset + 16, ExtendedInfo);
-        }
-
-        public override FileSystemInformationClass FileSystemInformationClass
-        {
-            get
-            {
-                return FileSystemInformationClass.FileFsObjectIdInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

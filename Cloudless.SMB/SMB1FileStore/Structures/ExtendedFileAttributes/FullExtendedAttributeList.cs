@@ -6,81 +6,78 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// [MS-CIFS] 2.2.1.2.2.1 - SMB_FEA_LIST
+/// </summary>
+public class FullExtendedAttributeList : List<FullExtendedAttribute>
 {
-    /// <summary>
-    /// [MS-CIFS] 2.2.1.2.2.1 - SMB_FEA_LIST
-    /// </summary>
-    public class FullExtendedAttributeList : List<FullExtendedAttribute>
+    public FullExtendedAttributeList()
     {
-        public FullExtendedAttributeList()
-        {
-        }
+    }
 
-        public FullExtendedAttributeList(byte[] buffer) : this(buffer, 0)
-        {
-        }
+    public FullExtendedAttributeList(byte[] buffer) : this(buffer, 0)
+    {
+    }
 
-        public FullExtendedAttributeList(byte[] buffer, ref int offset) : this(buffer, offset)
-        {
-            // [MS-CIFS] length MUST contain the total size of the FEAList field, plus the size of the SizeOfListInBytes field
-            int length = (int)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-            offset += length;
-        }
+    public FullExtendedAttributeList(byte[] buffer, ref int offset) : this(buffer, offset)
+    {
+        // [MS-CIFS] length MUST contain the total size of the FEAList field, plus the size of the SizeOfListInBytes field
+        int length = (int)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+        offset += length;
+    }
 
-        public FullExtendedAttributeList(byte[] buffer, int offset)
+    public FullExtendedAttributeList(byte[] buffer, int offset)
+    {
+        // [MS-CIFS] length MUST contain the total size of the FEAList field, plus the size of the SizeOfListInBytes field
+        int length = (int)LittleEndianConverter.ToUInt32(buffer, offset);
+        int position = offset + 4;
+        int eof = offset + length;
+        while (position < eof)
         {
-            // [MS-CIFS] length MUST contain the total size of the FEAList field, plus the size of the SizeOfListInBytes field
-            int length = (int)LittleEndianConverter.ToUInt32(buffer, offset);
-            int position = offset + 4;
-            int eof = offset + length;
-            while (position < eof)
-            {
-                FullExtendedAttribute attribute = new FullExtendedAttribute(buffer, position);
-                this.Add(attribute);
-                position += attribute.Length;
-            }
+            FullExtendedAttribute attribute = new FullExtendedAttribute(buffer, position);
+            this.Add(attribute);
+            position += attribute.Length;
         }
+    }
 
-        public byte[] GetBytes()
+    public byte[] GetBytes()
+    {
+        byte[] buffer = new byte[this.Length];
+        WriteBytes(buffer, 0);
+        return buffer;
+    }
+
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        WriteBytes(buffer, offset);
+        offset += this.Length;
+    }
+
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Length);
+        foreach (FullExtendedAttribute entry in this)
         {
-            byte[] buffer = new byte[this.Length];
-            WriteBytes(buffer, 0);
-            return buffer;
+            entry.WriteBytes(buffer, offset);
+            offset += entry.Length;
         }
+    }
 
-        public void WriteBytes(byte[] buffer, ref int offset)
+    public int Length
+    {
+        get
         {
-            WriteBytes(buffer, offset);
-            offset += this.Length;
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Length);
+            int length = 4;
             foreach (FullExtendedAttribute entry in this)
             {
-                entry.WriteBytes(buffer, offset);
-                offset += entry.Length;
+                length += entry.Length;
             }
-        }
-
-        public int Length
-        {
-            get
-            {
-                int length = 4;
-                foreach (FullExtendedAttribute entry in this)
-                {
-                    length += entry.Length;
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

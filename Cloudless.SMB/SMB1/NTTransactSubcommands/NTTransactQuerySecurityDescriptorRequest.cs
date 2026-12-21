@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// NT_TRANSACT_QUERY_SECURITY_DESC Request
+/// </summary>
+public class NTTransactQuerySecurityDescriptorRequest : NTTransactSubcommand
 {
-    /// <summary>
-    /// NT_TRANSACT_QUERY_SECURITY_DESC Request
-    /// </summary>
-    public class NTTransactQuerySecurityDescriptorRequest : NTTransactSubcommand
+    public const int ParametersLength = 8;
+    // Parameters:
+    public ushort FID;
+    public ushort Reserved;
+    public SecurityInformation SecurityInfoFields;
+
+    public NTTransactQuerySecurityDescriptorRequest()
     {
-        public const int ParametersLength = 8;
-        // Parameters:
-        public ushort FID;
-        public ushort Reserved;
-        public SecurityInformation SecurityInfoFields;
+    }
 
-        public NTTransactQuerySecurityDescriptorRequest()
-        {
-        }
+    public NTTransactQuerySecurityDescriptorRequest(byte[] parameters)
+    {
+        FID = LittleEndianConverter.ToUInt16(parameters, 0);
+        Reserved = LittleEndianConverter.ToUInt16(parameters, 2);
+        SecurityInfoFields = (SecurityInformation)LittleEndianConverter.ToUInt32(parameters, 4);
+    }
 
-        public NTTransactQuerySecurityDescriptorRequest(byte[] parameters)
-        {
-            FID = LittleEndianConverter.ToUInt16(parameters, 0);
-            Reserved = LittleEndianConverter.ToUInt16(parameters, 2);
-            SecurityInfoFields = (SecurityInformation)LittleEndianConverter.ToUInt32(parameters, 4);
-        }
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        byte[] parameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(parameters, 0, FID);
+        LittleEndianWriter.WriteUInt16(parameters, 2, Reserved);
+        LittleEndianWriter.WriteUInt32(parameters, 4, (uint)SecurityInfoFields);
+        return parameters;
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
+    public override NTTransactSubcommandName SubcommandName
+    {
+        get
         {
-            byte[] parameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(parameters, 0, FID);
-            LittleEndianWriter.WriteUInt16(parameters, 2, Reserved);
-            LittleEndianWriter.WriteUInt32(parameters, 4, (uint)SecurityInfoFields);
-            return parameters;
-        }
-
-        public override NTTransactSubcommandName SubcommandName
-        {
-            get
-            {
-                return NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC;
-            }
+            return NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC;
         }
     }
 }

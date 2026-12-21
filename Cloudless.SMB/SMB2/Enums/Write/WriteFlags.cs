@@ -1,10 +1,8 @@
-using System;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+public enum WriteFlags : uint
 {
-    public enum WriteFlags : uint
-    {
-        WriteThrough = 0x00000001, // SMB2_WRITEFLAG_WRITE_THROUGH
-        Unbuffered = 0x00000002,   // SMB2_WRITEFLAG_WRITE_UNBUFFERED
-    }
+    WriteThrough = 0x00000001, // SMB2_WRITEFLAG_WRITE_THROUGH
+    Unbuffered = 0x00000002,   // SMB2_WRITEFLAG_WRITE_UNBUFFERED
 }

@@ -1,9 +1,8 @@
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public enum SMBTransportType
 {
-    public enum SMBTransportType
-    {
-        NetBiosOverTCP,  // Port 139
-        DirectTCPTransport, // Port 445
-    }
+    NetBiosOverTCP,  // Port 139
+    DirectTCPTransport, // Port 445
 }

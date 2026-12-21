@@ -1,9 +1,8 @@
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+public enum NameRecordType : ushort
 {
-    public enum NameRecordType : ushort
-    {
-        NB = 0x0020,
-        NBStat = 0x0021,
-    }
+    NB = 0x0020,
+    NBStat = 0x0021,
 }

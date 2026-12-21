@@ -6,73 +6,71 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using Cloudless.SMB.RPC;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-SRVS] 2.2.2.4 Share Types
+/// </summary>
+public enum ShareType : uint
 {
-    /// <summary>
-    /// [MS-SRVS] 2.2.2.4 Share Types
-    /// </summary>
-    public enum ShareType : uint
+    DiskDrive = 0x00000000, // STYPE_DISKTREE
+    PrintQueue = 0x00000001, // STYPE_PRINTQ
+    CommunicationDevice = 0x00000002, // STYPE_DEVICE
+    IPC = 0x00000003, // STYPE_IPC
+    ClusterShare = 0x02000000, // STYPE_CLUSTER_FS
+    ScaleOutClusterShare = 0x04000000, // STYPE_CLUSTER_SOFS
+    DfsShareInCluster = 0x08000000, // STYPE_CLUSTER_DFS
+}
+
+public struct ShareTypeExtended // uint
+{
+    public ShareType ShareType;
+    public bool IsSpecial;
+    public bool IsTemporary;
+
+    public ShareTypeExtended(ShareType shareType)
     {
-        DiskDrive = 0x00000000, // STYPE_DISKTREE
-        PrintQueue = 0x00000001, // STYPE_PRINTQ
-        CommunicationDevice = 0x00000002, // STYPE_DEVICE
-        IPC = 0x00000003, // STYPE_IPC
-        ClusterShare = 0x02000000, // STYPE_CLUSTER_FS
-        ScaleOutClusterShare = 0x04000000, // STYPE_CLUSTER_SOFS
-        DfsShareInCluster = 0x08000000, // STYPE_CLUSTER_DFS
+        ShareType = shareType;
+        IsSpecial = false;
+        IsTemporary = false;
     }
 
-    public struct ShareTypeExtended // uint
+    public ShareTypeExtended(ShareType shareType, bool isSpecial, bool isTemporary)
     {
-        public ShareType ShareType;
-        public bool IsSpecial;
-        public bool IsTemporary;
+        ShareType = shareType;
+        IsSpecial = isSpecial;
+        IsTemporary = isTemporary;
+    }
 
-        public ShareTypeExtended(ShareType shareType)
-        {
-            ShareType = shareType;
-            IsSpecial = false;
-            IsTemporary = false;
-        }
+    public ShareTypeExtended(NDRParser parser) : this(parser.ReadUInt32())
+    {
+    }
 
-        public ShareTypeExtended(ShareType shareType, bool isSpecial, bool isTemporary)
-        {
-            ShareType = shareType;
-            IsSpecial = isSpecial;
-            IsTemporary = isTemporary;
-        }
+    public ShareTypeExtended(uint shareTypeExtended)
+    {
+        ShareType = (ShareType)(shareTypeExtended & 0x0FFFFFFF);
+        IsSpecial = (shareTypeExtended & 0x80000000) > 0;
+        IsTemporary = (shareTypeExtended & 0x40000000) > 0;
+    }
 
-        public ShareTypeExtended(NDRParser parser) : this(parser.ReadUInt32())
-        {
-        }
+    public void Write(NDRWriter writer)
+    {
+        writer.WriteUInt32(ToUInt32());
+    }
 
-        public ShareTypeExtended(uint shareTypeExtended)
+    public uint ToUInt32()
+    {
+        uint shareTypeExtended = (uint)ShareType;
+        if (IsSpecial)
         {
-            ShareType = (ShareType)(shareTypeExtended & 0x0FFFFFFF);
-            IsSpecial = (shareTypeExtended & 0x80000000) > 0;
-            IsTemporary = (shareTypeExtended & 0x40000000) > 0;
+            shareTypeExtended |= 0x80000000;
         }
-
-        public void Write(NDRWriter writer)
+        if (IsTemporary)
         {
-            writer.WriteUInt32(ToUInt32());
+            shareTypeExtended |= 0x40000000;
         }
-
-        public uint ToUInt32()
-        {
-            uint shareTypeExtended = (uint)ShareType;
-            if (IsSpecial)
-            {
-                shareTypeExtended |= 0x80000000;
-            }
-            if (IsTemporary)
-            {
-                shareTypeExtended |= 0x40000000;
-            }
-            return shareTypeExtended;
-        }
+        return shareTypeExtended;
     }
 }

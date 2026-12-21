@@ -6,15 +6,12 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public class UnsupportedOpNumException : Exception
 {
-    public class UnsupportedOpNumException : Exception
+    public UnsupportedOpNumException() : base()
     {
-        public UnsupportedOpNumException() : base()
-        {
-        }
     }
 }

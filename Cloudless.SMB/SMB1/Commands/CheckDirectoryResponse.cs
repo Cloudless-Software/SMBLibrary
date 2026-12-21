@@ -6,37 +6,34 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_CHECK_DIRECTORY Response
+/// </summary>
+public class CheckDirectoryResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_CHECK_DIRECTORY Response
-    /// </summary>
-    public class CheckDirectoryResponse : SMB1Command
+    public CheckDirectoryResponse() : base()
     {
-        public CheckDirectoryResponse() : base()
-        {
-        }
+    }
 
-        public CheckDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public CheckDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        return base.GetBytes(isUnicode);
+    }
+    
+    public override CommandName CommandName
+    {
+        get
         {
-            return base.GetBytes(isUnicode);
-        }
-        
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_CHECK_DIRECTORY;
-            }
+            return CommandName.SMB_COM_CHECK_DIRECTORY;
         }
     }
 }

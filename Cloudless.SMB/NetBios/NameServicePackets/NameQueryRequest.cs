@@ -6,43 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.12. NAME QUERY REQUEST
+/// </summary>
+public class NameQueryRequest
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.12. NAME QUERY REQUEST
-    /// </summary>
-    public class NameQueryRequest
+    public NameServicePacketHeader Header;
+    public QuestionSection Question;
+
+    public NameQueryRequest()
     {
-        public NameServicePacketHeader Header;
-        public QuestionSection Question;
+        Header = new NameServicePacketHeader();
+        Header.OpCode = NameServiceOperation.QueryRequest;
+        Header.Flags = OperationFlags.RecursionDesired;
+        Question = new QuestionSection();
+        Question.Type = NameRecordType.NB;
+    }
 
-        public NameQueryRequest()
-        {
-            Header = new NameServicePacketHeader();
-            Header.OpCode = NameServiceOperation.QueryRequest;
-            Header.Flags = OperationFlags.RecursionDesired;
-            Question = new QuestionSection();
-            Question.Type = NameRecordType.NB;
-        }
+    public NameQueryRequest(byte[] buffer, int offset)
+    {
+        Header = new NameServicePacketHeader(buffer, ref offset);
+        Question = new QuestionSection(buffer, ref offset);
+    }
 
-        public NameQueryRequest(byte[] buffer, int offset)
-        {
-            Header = new NameServicePacketHeader(buffer, ref offset);
-            Question = new QuestionSection(buffer, ref offset);
-        }
-
-        public byte[] GetBytes()
-        {
-            MemoryStream stream = new MemoryStream();
-            Header.WriteBytes(stream);
-            Question.WriteBytes(stream);
-            return stream.ToArray();
-        }
+    public byte[] GetBytes()
+    {
+        MemoryStream stream = new MemoryStream();
+        Header.WriteBytes(stream);
+        Question.WriteBytes(stream);
+        return stream.ToArray();
     }
 }

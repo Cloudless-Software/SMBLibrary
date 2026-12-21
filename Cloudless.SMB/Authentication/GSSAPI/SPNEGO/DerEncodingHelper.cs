@@ -6,93 +6,90 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Authentication.GSSAPI
+namespace Cloudless.SMB.Authentication.GSSAPI;
+
+public enum DerEncodingTag : byte
 {
-    public enum DerEncodingTag : byte
+    ByteArray = 0x04,        // Octet String
+    ObjectIdentifier = 0x06,
+    Enum = 0x0A,
+    GeneralString = 0x1B,
+    Sequence = 0x30,
+}
+
+public class DerEncodingHelper
+{
+    public static int ReadLength(byte[] buffer, ref int offset)
     {
-        ByteArray = 0x04,        // Octet String
-        ObjectIdentifier = 0x06,
-        Enum = 0x0A,
-        GeneralString = 0x1B,
-        Sequence = 0x30,
+        int length = ByteReader.ReadByte(buffer, ref offset);
+        if (length >= 0x80)
+        {
+            int lengthFieldSize = (length & 0x7F);
+            byte[] lengthField = ByteReader.ReadBytes(buffer, ref offset, lengthFieldSize);
+            length = 0;
+            foreach (byte value in lengthField)
+            {
+                length *= 256;
+                length += value;
+            }
+        }
+        return length;
     }
 
-    public class DerEncodingHelper
+    public static void WriteLength(byte[] buffer, ref int offset, int length)
     {
-        public static int ReadLength(byte[] buffer, ref int offset)
+        if (length >= 0x80)
         {
-            int length = ByteReader.ReadByte(buffer, ref offset);
-            if (length >= 0x80)
+            List<byte> values = new List<byte>();
+            do
             {
-                int lengthFieldSize = (length & 0x7F);
-                byte[] lengthField = ByteReader.ReadBytes(buffer, ref offset, lengthFieldSize);
-                length = 0;
-                foreach (byte value in lengthField)
-                {
-                    length *= 256;
-                    length += value;
-                }
+                byte value = (byte)(length % 256);
+                values.Add(value);
+                length = length / 256;
             }
-            return length;
+            while (length > 0);
+            values.Reverse();
+            byte[] lengthField = values.ToArray();
+            ByteWriter.WriteByte(buffer, ref offset, (byte)(0x80 | lengthField.Length));
+            ByteWriter.WriteBytes(buffer, ref offset, lengthField);
         }
+        else
+        {
+            ByteWriter.WriteByte(buffer, ref offset, (byte)length);
+        }
+    }
 
-        public static void WriteLength(byte[] buffer, ref int offset, int length)
+    public static int GetLengthFieldSize(int length)
+    {
+        if (length >= 0x80)
         {
-            if (length >= 0x80)
+            int result = 1;
+            do
             {
-                List<byte> values = new List<byte>();
-                do
-                {
-                    byte value = (byte)(length % 256);
-                    values.Add(value);
-                    length = length / 256;
-                }
-                while (length > 0);
-                values.Reverse();
-                byte[] lengthField = values.ToArray();
-                ByteWriter.WriteByte(buffer, ref offset, (byte)(0x80 | lengthField.Length));
-                ByteWriter.WriteBytes(buffer, ref offset, lengthField);
+                length = length / 256;
+                result++;
             }
-            else
-            {
-                ByteWriter.WriteByte(buffer, ref offset, (byte)length);
-            }
+            while(length > 0);
+            return result;
         }
+        else
+        {
+            return 1;
+        }
+    }
 
-        public static int GetLengthFieldSize(int length)
-        {
-            if (length >= 0x80)
-            {
-                int result = 1;
-                do
-                {
-                    length = length / 256;
-                    result++;
-                }
-                while(length > 0);
-                return result;
-            }
-            else
-            {
-                return 1;
-            }
-        }
+    public static byte[] EncodeGeneralString(string value)
+    {
+        // We do not support character-set designation escape sequences
+        return ASCIIEncoding.ASCII.GetBytes(value);
+    }
 
-        public static byte[] EncodeGeneralString(string value)
-        {
-            // We do not support character-set designation escape sequences
-            return ASCIIEncoding.ASCII.GetBytes(value);
-        }
-
-        public static string DecodeGeneralString(byte[] bytes)
-        {
-            // We do not support character-set designation escape sequences
-            return ASCIIEncoding.ASCII.GetString(bytes);
-        }
+    public static string DecodeGeneralString(byte[] bytes)
+    {
+        // We do not support character-set designation escape sequences
+        return ASCIIEncoding.ASCII.GetString(bytes);
     }
 }

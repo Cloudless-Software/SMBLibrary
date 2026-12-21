@@ -25,6 +25,8 @@ changed as follows:
   `AuthenticationMethod` has only `NTLMv2`. Removed with it: the `ENABLE_NTLMV1` define, the v1 functions in
   `NTLMCryptography` (including the weak-DES reflection workaround) and 8 tests of v1 hashes, responses and MICs.
   Windows logon through Cloudless.SMB.Win32 still follows Windows' own NTLM settings.
+- Modern C# style: `.editorconfig` added; all source files use file-scoped namespaces (except the generated
+  `ServerUI.Designer.cs`); implicit usings are on, and `using` lines they cover were removed.
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is

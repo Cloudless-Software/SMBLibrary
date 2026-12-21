@@ -6,21 +6,18 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server
-{
-    internal class OpenSearch
-    {
-        public List<QueryDirectoryFileInformation> Entries;
-        public int EnumerationLocation;
+namespace Cloudless.SMB.Server;
 
-        public OpenSearch(List<QueryDirectoryFileInformation> entries, int enumerationLocation)
-        {
-            Entries = entries;
-            EnumerationLocation = enumerationLocation;
-        }
+internal class OpenSearch
+{
+    public List<QueryDirectoryFileInformation> Entries;
+    public int EnumerationLocation;
+
+    public OpenSearch(List<QueryDirectoryFileInformation> entries, int enumerationLocation)
+    {
+        Entries = entries;
+        EnumerationLocation = enumerationLocation;
     }
 }

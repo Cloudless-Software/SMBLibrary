@@ -8,37 +8,36 @@
  */
 using Cloudless.SMB.DFS;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_GET_DFS_REFERRAL Response
+/// </summary>
+public class Transaction2GetDfsReferralResponse : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_GET_DFS_REFERRAL Response
-    /// </summary>
-    public class Transaction2GetDfsReferralResponse : Transaction2Subcommand
+    public const int ParametersLength = 0;
+    // Data:
+    public ResponseGetDfsReferral ReferralResponse; 
+
+    public Transaction2GetDfsReferralResponse() : base()
     {
-        public const int ParametersLength = 0;
-        // Data:
-        public ResponseGetDfsReferral ReferralResponse; 
+    }
 
-        public Transaction2GetDfsReferralResponse() : base()
-        {
-        }
+    public Transaction2GetDfsReferralResponse(byte[] parameters, byte[] data) : base()
+    {
+        ReferralResponse = new ResponseGetDfsReferral(data);
+    }
 
-        public Transaction2GetDfsReferralResponse(byte[] parameters, byte[] data) : base()
-        {
-            ReferralResponse = new ResponseGetDfsReferral(data);
-        }
+    public override byte[] GetData(bool isUnicode)
+    {
+        return ReferralResponse.GetBytes();
+    }
 
-        public override byte[] GetData(bool isUnicode)
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            return ReferralResponse.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_GET_DFS_REFERRAL;
-            }
+            return Transaction2SubcommandName.TRANS2_GET_DFS_REFERRAL;
         }
     }
 }

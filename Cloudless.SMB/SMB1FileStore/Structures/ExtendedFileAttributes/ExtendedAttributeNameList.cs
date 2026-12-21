@@ -6,64 +6,61 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// [MS-CIFS] 2.2.1.2.1.1 - SMB_GEA_LIST
+/// </summary>
+public class ExtendedAttributeNameList : List<ExtendedAttributeName>
 {
-    /// <summary>
-    /// [MS-CIFS] 2.2.1.2.1.1 - SMB_GEA_LIST
-    /// </summary>
-    public class ExtendedAttributeNameList : List<ExtendedAttributeName>
+    public ExtendedAttributeNameList()
     {
-        public ExtendedAttributeNameList()
-        {
-        }
+    }
 
-        public ExtendedAttributeNameList(byte[] buffer, int offset)
+    public ExtendedAttributeNameList(byte[] buffer, int offset)
+    {
+        // [MS-CIFS] length MUST contain the total size of the GEAList field, plus the size of the SizeOfListInBytes field
+        int length = (int)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+        int position = offset + 4;
+        int eof = offset + length;
+        while (position < eof)
         {
-            // [MS-CIFS] length MUST contain the total size of the GEAList field, plus the size of the SizeOfListInBytes field
-            int length = (int)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-            int position = offset + 4;
-            int eof = offset + length;
-            while (position < eof)
-            {
-                ExtendedAttributeName attribute = new ExtendedAttributeName(buffer, position);
-                this.Add(attribute);
-                position += attribute.Length;
-            }
+            ExtendedAttributeName attribute = new ExtendedAttributeName(buffer, position);
+            this.Add(attribute);
+            position += attribute.Length;
         }
+    }
 
-        public byte[] GetBytes()
+    public byte[] GetBytes()
+    {
+        byte[] buffer = new byte[this.Length];
+        WriteBytes(buffer, 0);
+        return buffer;
+    }
+
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Length);
+        foreach (ExtendedAttributeName entry in this)
         {
-            byte[] buffer = new byte[this.Length];
-            WriteBytes(buffer, 0);
-            return buffer;
+            entry.WriteBytes(buffer, offset);
+            offset += entry.Length;
         }
+    }
 
-        public void WriteBytes(byte[] buffer, int offset)
+    public int Length
+    {
+        get
         {
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Length);
+            int length = 4;
             foreach (ExtendedAttributeName entry in this)
             {
-                entry.WriteBytes(buffer, offset);
-                offset += entry.Length;
+                length += entry.Length;
             }
-        }
-
-        public int Length
-        {
-            get
-            {
-                int length = 4;
-                foreach (ExtendedAttributeName entry in this)
-                {
-                    length += entry.Length;
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

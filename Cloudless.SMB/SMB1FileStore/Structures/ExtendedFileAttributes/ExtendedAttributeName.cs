@@ -6,44 +6,41 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// [MS-CIFS] 2.2.1.2.1 - SMB_GEA
+/// </summary>
+public class ExtendedAttributeName
 {
-    /// <summary>
-    /// [MS-CIFS] 2.2.1.2.1 - SMB_GEA
-    /// </summary>
-    public class ExtendedAttributeName
+    private byte AttributeNameLengthInBytes;
+    public string AttributeName; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
+
+    public ExtendedAttributeName()
     {
-        private byte AttributeNameLengthInBytes;
-        public string AttributeName; // ANSI, AttributeNameLengthInBytes + 1 byte null termination
+    }
 
-        public ExtendedAttributeName()
-        {
-        }
+    public ExtendedAttributeName(byte[] buffer, int offset)
+    {
+        AttributeNameLengthInBytes = ByteReader.ReadByte(buffer, offset + 0);
+        AttributeName = ByteReader.ReadAnsiString(buffer, offset + 1, AttributeNameLengthInBytes);
+    }
 
-        public ExtendedAttributeName(byte[] buffer, int offset)
-        {
-            AttributeNameLengthInBytes = ByteReader.ReadByte(buffer, offset + 0);
-            AttributeName = ByteReader.ReadAnsiString(buffer, offset + 1, AttributeNameLengthInBytes);
-        }
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        AttributeNameLengthInBytes = (byte)AttributeName.Length;
+        ByteWriter.WriteByte(buffer, offset + 0, AttributeNameLengthInBytes);
+        ByteWriter.WriteAnsiString(buffer, offset + 1, AttributeName, AttributeName.Length);
+    }
 
-        public void WriteBytes(byte[] buffer, int offset)
+    public int Length
+    {
+        get
         {
-            AttributeNameLengthInBytes = (byte)AttributeName.Length;
-            ByteWriter.WriteByte(buffer, offset + 0, AttributeNameLengthInBytes);
-            ByteWriter.WriteAnsiString(buffer, offset + 1, AttributeName, AttributeName.Length);
-        }
-
-        public int Length
-        {
-            get
-            {
-                return 1 + AttributeName.Length + 1;
-            }
+            return 1 + AttributeName.Length + 1;
         }
     }
 }

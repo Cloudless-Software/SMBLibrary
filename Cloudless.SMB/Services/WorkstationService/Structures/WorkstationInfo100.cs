@@ -6,66 +6,63 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-WKST] WKSTA_INFO_100
+/// </summary>
+public class WorkstationInfo100 : WorkstationInfoLevel
 {
-    /// <summary>
-    /// [MS-WKST] WKSTA_INFO_100
-    /// </summary>
-    public class WorkstationInfo100 : WorkstationInfoLevel
+    public uint PlatformID;
+    public NDRUnicodeString ComputerName;
+    public NDRUnicodeString LanGroup;
+    public uint VerMajor;
+    public uint VerMinor;
+
+    public WorkstationInfo100()
     {
-        public uint PlatformID;
-        public NDRUnicodeString ComputerName;
-        public NDRUnicodeString LanGroup;
-        public uint VerMajor;
-        public uint VerMinor;
+        ComputerName = new NDRUnicodeString();
+        LanGroup = new NDRUnicodeString();
+    }
 
-        public WorkstationInfo100()
-        {
-            ComputerName = new NDRUnicodeString();
-            LanGroup = new NDRUnicodeString();
-        }
+    public WorkstationInfo100(NDRParser parser)
+    {
+        Read(parser);
+    }
 
-        public WorkstationInfo100(NDRParser parser)
-        {
-            Read(parser);
-        }
+    public override void Read(NDRParser parser)
+    {
+        // If an array, structure, or union embeds a pointer, the representation of the referent of the
+        // pointer is deferred to a position in the octet stream that follows the representation of the
+        // embedding construction
+        parser.BeginStructure();
+        PlatformID = parser.ReadUInt32();
+        parser.ReadEmbeddedStructureFullPointer(ref ComputerName);
+        parser.ReadEmbeddedStructureFullPointer(ref LanGroup);
+        VerMajor = parser.ReadUInt32();
+        VerMinor = parser.ReadUInt32();
+        parser.EndStructure();
+    }
 
-        public override void Read(NDRParser parser)
-        {
-            // If an array, structure, or union embeds a pointer, the representation of the referent of the
-            // pointer is deferred to a position in the octet stream that follows the representation of the
-            // embedding construction
-            parser.BeginStructure();
-            PlatformID = parser.ReadUInt32();
-            parser.ReadEmbeddedStructureFullPointer(ref ComputerName);
-            parser.ReadEmbeddedStructureFullPointer(ref LanGroup);
-            VerMajor = parser.ReadUInt32();
-            VerMinor = parser.ReadUInt32();
-            parser.EndStructure();
-        }
+    public override void Write(NDRWriter writer)
+    {
+        writer.BeginStructure();
+        writer.WriteUInt32(PlatformID);
+        writer.WriteEmbeddedStructureFullPointer(ComputerName);
+        writer.WriteEmbeddedStructureFullPointer(LanGroup);
+        writer.WriteUInt32(VerMajor);
+        writer.WriteUInt32(VerMinor);
+        writer.EndStructure();
+    }
 
-        public override void Write(NDRWriter writer)
+    public override uint Level
+    {
+        get
         {
-            writer.BeginStructure();
-            writer.WriteUInt32(PlatformID);
-            writer.WriteEmbeddedStructureFullPointer(ComputerName);
-            writer.WriteEmbeddedStructureFullPointer(LanGroup);
-            writer.WriteUInt32(VerMajor);
-            writer.WriteUInt32(VerMinor);
-            writer.EndStructure();
-        }
-
-        public override uint Level
-        {
-            get
-            {
-                return 100;
-            }
+            return 100;
         }
     }
 }

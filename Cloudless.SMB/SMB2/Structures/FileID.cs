@@ -6,31 +6,29 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// [MS-SMB2] 2.2.14.1 - SMB2_FILEID
+/// </summary>
+public struct FileID
 {
-    /// <summary>
-    /// [MS-SMB2] 2.2.14.1 - SMB2_FILEID
-    /// </summary>
-    public struct FileID
+    public const int Length = 16;
+
+    public ulong Persistent;
+    public ulong Volatile;
+
+    public FileID(byte[] buffer, int offset)
     {
-        public const int Length = 16;
+        Persistent = LittleEndianConverter.ToUInt64(buffer, offset + 0);
+        Volatile = LittleEndianConverter.ToUInt64(buffer, offset + 8);
+    }
 
-        public ulong Persistent;
-        public ulong Volatile;
-
-        public FileID(byte[] buffer, int offset)
-        {
-            Persistent = LittleEndianConverter.ToUInt64(buffer, offset + 0);
-            Volatile = LittleEndianConverter.ToUInt64(buffer, offset + 8);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt64(buffer, offset + 0, Persistent);
-            LittleEndianWriter.WriteUInt64(buffer, offset + 8, Volatile);
-        }
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt64(buffer, offset + 0, Persistent);
+        LittleEndianWriter.WriteUInt64(buffer, offset + 8, Volatile);
     }
 }

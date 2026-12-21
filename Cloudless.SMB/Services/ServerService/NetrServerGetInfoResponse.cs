@@ -6,41 +6,38 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// NetrServerGetInfo Response (opnum 21)
+/// </summary>
+public class NetrServerGetInfoResponse
 {
-    /// <summary>
-    /// NetrServerGetInfo Response (opnum 21)
-    /// </summary>
-    public class NetrServerGetInfoResponse
+    public ServerInfo InfoStruct;
+    public Win32Error Result;
+
+    public NetrServerGetInfoResponse()
     {
-        public ServerInfo InfoStruct;
-        public Win32Error Result;
+    }
 
-        public NetrServerGetInfoResponse()
-        {
-        }
+    public NetrServerGetInfoResponse(byte[] buffer)
+    {
+        NDRParser parser = new NDRParser(buffer);
+        InfoStruct = new ServerInfo(parser);
+        // 14.4 - If an operation returns a result, the representation of the result appears after all parameters in
+        Result = (Win32Error)parser.ReadUInt32();
+    }
 
-        public NetrServerGetInfoResponse(byte[] buffer)
-        {
-            NDRParser parser = new NDRParser(buffer);
-            InfoStruct = new ServerInfo(parser);
-            // 14.4 - If an operation returns a result, the representation of the result appears after all parameters in
-            Result = (Win32Error)parser.ReadUInt32();
-        }
+    public byte[] GetBytes()
+    {
+        NDRWriter writer = new NDRWriter();
+        writer.WriteStructure(InfoStruct);
+        writer.WriteUInt32((uint)Result);
 
-        public byte[] GetBytes()
-        {
-            NDRWriter writer = new NDRWriter();
-            writer.WriteStructure(InfoStruct);
-            writer.WriteUInt32((uint)Result);
-
-            return writer.GetBytes();
-        }
+        return writer.GetBytes();
     }
 }

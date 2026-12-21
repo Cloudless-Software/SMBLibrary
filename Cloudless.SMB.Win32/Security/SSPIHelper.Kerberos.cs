@@ -6,52 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Runtime.InteropServices;
 
-namespace Cloudless.SMB.Win32.Security
+namespace Cloudless.SMB.Win32.Security;
+
+public partial class SSPIHelper
 {
-    public partial class SSPIHelper
+    public static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName)
     {
-        public static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName)
+        return AcquireKerberosCredentialsHandle(serverPrincipalName, null);
+    }
+
+    public static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName, string domainName, string userName, string password)
+    {
+        SEC_WINNT_AUTH_IDENTITY auth = GetWinNTAuthIdentity(domainName, userName, password);
+        return AcquireKerberosCredentialsHandle(serverPrincipalName, auth);
+    }
+
+    private static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName, SEC_WINNT_AUTH_IDENTITY? auth)
+    {
+        SecHandle credential;
+        SECURITY_INTEGER expiry;
+
+        IntPtr pAuthData;
+        if (auth.HasValue)
         {
-            return AcquireKerberosCredentialsHandle(serverPrincipalName, null);
+            pAuthData = Marshal.AllocHGlobal(Marshal.SizeOf(auth.Value));
+            Marshal.StructureToPtr(auth.Value, pAuthData, false);
+        }
+        else
+        {
+            pAuthData = IntPtr.Zero;
         }
 
-        public static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName, string domainName, string userName, string password)
+        uint result = AcquireCredentialsHandle(serverPrincipalName, "Kerberos", SECPKG_CRED_BOTH, IntPtr.Zero, pAuthData, IntPtr.Zero, IntPtr.Zero, out credential, out expiry);
+        if (pAuthData != IntPtr.Zero)
         {
-            SEC_WINNT_AUTH_IDENTITY auth = GetWinNTAuthIdentity(domainName, userName, password);
-            return AcquireKerberosCredentialsHandle(serverPrincipalName, auth);
+            Marshal.FreeHGlobal(pAuthData);
         }
 
-        private static SecHandle AcquireKerberosCredentialsHandle(string serverPrincipalName, SEC_WINNT_AUTH_IDENTITY? auth)
+        if (result != SEC_E_OK)
         {
-            SecHandle credential;
-            SECURITY_INTEGER expiry;
-
-            IntPtr pAuthData;
-            if (auth.HasValue)
-            {
-                pAuthData = Marshal.AllocHGlobal(Marshal.SizeOf(auth.Value));
-                Marshal.StructureToPtr(auth.Value, pAuthData, false);
-            }
-            else
-            {
-                pAuthData = IntPtr.Zero;
-            }
-
-            uint result = AcquireCredentialsHandle(serverPrincipalName, "Kerberos", SECPKG_CRED_BOTH, IntPtr.Zero, pAuthData, IntPtr.Zero, IntPtr.Zero, out credential, out expiry);
-            if (pAuthData != IntPtr.Zero)
-            {
-                Marshal.FreeHGlobal(pAuthData);
-            }
-
-            if (result != SEC_E_OK)
-            {
-                throw new Exception("AcquireCredentialsHandle failed, Error code 0x" + result.ToString("X8"));
-            }
-
-            return credential;
+            throw new Exception("AcquireCredentialsHandle failed, Error code 0x" + result.ToString("X8"));
         }
+
+        return credential;
     }
 }

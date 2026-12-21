@@ -8,54 +8,53 @@
  */
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_QUERY_INFORMATION_DISK Response.
+/// This command is deprecated.
+/// This command is used by Windows 98 SE.
+/// </summary>
+public class QueryInformationDiskResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_QUERY_INFORMATION_DISK Response.
-    /// This command is deprecated.
-    /// This command is used by Windows 98 SE.
-    /// </summary>
-    public class QueryInformationDiskResponse : SMB1Command
+    public const int ParameterLength = 10;
+    // Parameters:
+    public ushort TotalUnits;
+    public ushort BlocksPerUnit;
+    public ushort BlockSize;
+    public ushort FreeUnits;
+    public ushort Reserved;
+
+    public QueryInformationDiskResponse()
     {
-        public const int ParameterLength = 10;
-        // Parameters:
-        public ushort TotalUnits;
-        public ushort BlocksPerUnit;
-        public ushort BlockSize;
-        public ushort FreeUnits;
-        public ushort Reserved;
+    }
 
-        public QueryInformationDiskResponse()
+    public QueryInformationDiskResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+        TotalUnits = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+        BlocksPerUnit = LittleEndianConverter.ToUInt16(this.SMBParameters, 2);
+        BlockSize = LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
+        FreeUnits = LittleEndianConverter.ToUInt16(this.SMBParameters, 6);
+        Reserved = LittleEndianConverter.ToUInt16(this.SMBParameters, 8);
+    }
+
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParameterLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, TotalUnits);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 2, BlocksPerUnit);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, BlockSize);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 6, FreeUnits);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 8, Reserved);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-        }
-
-        public QueryInformationDiskResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-            TotalUnits = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
-            BlocksPerUnit = LittleEndianConverter.ToUInt16(this.SMBParameters, 2);
-            BlockSize = LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
-            FreeUnits = LittleEndianConverter.ToUInt16(this.SMBParameters, 6);
-            Reserved = LittleEndianConverter.ToUInt16(this.SMBParameters, 8);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParameterLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, TotalUnits);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 2, BlocksPerUnit);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, BlockSize);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 6, FreeUnits);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 8, Reserved);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_QUERY_INFORMATION_DISK;
-            }
+            return CommandName.SMB_COM_QUERY_INFORMATION_DISK;
         }
     }
 }

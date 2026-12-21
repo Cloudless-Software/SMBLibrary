@@ -6,31 +6,28 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.5 - FileAlternateNameInformation
+/// </summary>
+public class FileAlternateNameInformation : FileNameInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.5 - FileAlternateNameInformation
-    /// </summary>
-    public class FileAlternateNameInformation : FileNameInformation
+    public FileAlternateNameInformation() : base()
     {
-        public FileAlternateNameInformation() : base()
-        {
-        }
+    }
 
-        public FileAlternateNameInformation(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+    public FileAlternateNameInformation(byte[] buffer, int offset) : base(buffer, offset)
+    {
+    }
 
-        public override FileInformationClass FileInformationClass
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
-            get
-            {
-                return FileInformationClass.FileAlternateNameInformation;
-            }
+            return FileInformationClass.FileAlternateNameInformation;
         }
     }
 }

@@ -1,7 +1,6 @@
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+public enum HashAlgorithm : ushort
 {
-    public enum HashAlgorithm : ushort
-    {
-        SHA512 = 1
-    }
+    SHA512 = 1
 }

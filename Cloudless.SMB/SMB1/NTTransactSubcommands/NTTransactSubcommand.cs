@@ -6,55 +6,51 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public abstract class NTTransactSubcommand
 {
-    public abstract class NTTransactSubcommand
+    public NTTransactSubcommand()
     {
-        public NTTransactSubcommand()
-        {
-        }
+    }
 
-        public virtual byte[] GetSetup()
-        {
-            return new byte[0];
-        }
+    public virtual byte[] GetSetup()
+    {
+        return new byte[0];
+    }
 
-        public virtual byte[] GetParameters(bool isUnicode)
-        {
-            return new byte[0];
-        }
+    public virtual byte[] GetParameters(bool isUnicode)
+    {
+        return new byte[0];
+    }
 
-        public virtual byte[] GetData()
-        {
-            return new byte[0];
-        }
+    public virtual byte[] GetData()
+    {
+        return new byte[0];
+    }
 
-        public abstract NTTransactSubcommandName SubcommandName
-        {
-            get;
-        }
+    public abstract NTTransactSubcommandName SubcommandName
+    {
+        get;
+    }
 
-        public static NTTransactSubcommand GetSubcommandRequest(NTTransactSubcommandName subcommandName, byte[] setup, byte[] parameters, byte[] data, bool isUnicode)
+    public static NTTransactSubcommand GetSubcommandRequest(NTTransactSubcommandName subcommandName, byte[] setup, byte[] parameters, byte[] data, bool isUnicode)
+    {
+        switch (subcommandName)
         {
-            switch (subcommandName)
-            {
-                case NTTransactSubcommandName.NT_TRANSACT_CREATE:
-                    return new NTTransactCreateRequest(parameters, data, isUnicode);
-                case NTTransactSubcommandName.NT_TRANSACT_IOCTL:
-                    return new NTTransactIOCTLRequest(setup, data);
-                case NTTransactSubcommandName.NT_TRANSACT_SET_SECURITY_DESC:
-                    return new NTTransactSetSecurityDescriptorRequest(parameters, data);
-                case NTTransactSubcommandName.NT_TRANSACT_NOTIFY_CHANGE:
-                    return new NTTransactNotifyChangeRequest(setup);
-                case NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC:
-                    return new NTTransactQuerySecurityDescriptorRequest(parameters);
-            }
-            throw new InvalidDataException();
+            case NTTransactSubcommandName.NT_TRANSACT_CREATE:
+                return new NTTransactCreateRequest(parameters, data, isUnicode);
+            case NTTransactSubcommandName.NT_TRANSACT_IOCTL:
+                return new NTTransactIOCTLRequest(setup, data);
+            case NTTransactSubcommandName.NT_TRANSACT_SET_SECURITY_DESC:
+                return new NTTransactSetSecurityDescriptorRequest(parameters, data);
+            case NTTransactSubcommandName.NT_TRANSACT_NOTIFY_CHANGE:
+                return new NTTransactNotifyChangeRequest(setup);
+            case NTTransactSubcommandName.NT_TRANSACT_QUERY_SECURITY_DESC:
+                return new NTTransactQuerySecurityDescriptorRequest(parameters);
         }
+        throw new InvalidDataException();
     }
 }

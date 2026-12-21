@@ -6,73 +6,70 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// p_cont_list_t
+/// Presentation Context List
+/// </summary>
+public class ContextList : List<ContextElement>
 {
-    /// <summary>
-    /// p_cont_list_t
-    /// Presentation Context List
-    /// </summary>
-    public class ContextList : List<ContextElement>
+    //byte NumberOfContextElements;
+    public byte Reserved1;
+    public ushort Reserved2;
+
+    public ContextList() : base()
     {
-        //byte NumberOfContextElements;
-        public byte Reserved1;
-        public ushort Reserved2;
+    }
 
-        public ContextList() : base()
+    public ContextList(byte[] buffer, int offset) : base()
+    {
+        byte numberOfContextElements = ByteReader.ReadByte(buffer, offset + 0);
+        Reserved1 = ByteReader.ReadByte(buffer, offset + 1);
+        Reserved2 = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        offset += 4;
+        for (int index = 0; index < numberOfContextElements; index++)
         {
+            ContextElement element = new ContextElement(buffer, offset);
+            this.Add(element);
+            offset += element.Length;
         }
+    }
 
-        public ContextList(byte[] buffer, int offset) : base()
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        byte numberOfContextElements = (byte)this.Count;
+
+        ByteWriter.WriteByte(buffer, offset + 0, numberOfContextElements);
+        ByteWriter.WriteByte(buffer, offset + 1, Reserved1);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved2);
+        offset += 4;
+        for (int index = 0; index < numberOfContextElements; index++)
         {
-            byte numberOfContextElements = ByteReader.ReadByte(buffer, offset + 0);
-            Reserved1 = ByteReader.ReadByte(buffer, offset + 1);
-            Reserved2 = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            offset += 4;
-            for (int index = 0; index < numberOfContextElements; index++)
+            this[index].WriteBytes(buffer, offset);
+            offset += this[index].Length;
+        }
+    }
+
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        WriteBytes(buffer, offset);
+        offset += this.Length;
+    }
+
+    public int Length
+    {
+        get
+        {
+            int length = 4;
+            for (int index = 0; index < this.Count; index++)
             {
-                ContextElement element = new ContextElement(buffer, offset);
-                this.Add(element);
-                offset += element.Length;
+                length += this[index].Length;
             }
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            byte numberOfContextElements = (byte)this.Count;
-
-            ByteWriter.WriteByte(buffer, offset + 0, numberOfContextElements);
-            ByteWriter.WriteByte(buffer, offset + 1, Reserved1);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved2);
-            offset += 4;
-            for (int index = 0; index < numberOfContextElements; index++)
-            {
-                this[index].WriteBytes(buffer, offset);
-                offset += this[index].Length;
-            }
-        }
-
-        public void WriteBytes(byte[] buffer, ref int offset)
-        {
-            WriteBytes(buffer, offset);
-            offset += this.Length;
-        }
-
-        public int Length
-        {
-            get
-            {
-                int length = 4;
-                for (int index = 0; index < this.Count; index++)
-                {
-                    length += this[index].Length;
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

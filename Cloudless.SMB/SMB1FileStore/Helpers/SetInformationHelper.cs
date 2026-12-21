@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public class SetInformationHelper
 {
-    public class SetInformationHelper
+    public static FileInformation ToFileInformation(SetInformation information)
     {
-        public static FileInformation ToFileInformation(SetInformation information)
+        if (information is SetFileBasicInfo)
         {
-            if (information is SetFileBasicInfo)
-            {
-                SetFileBasicInfo basicInfo = (SetFileBasicInfo)information;
-                FileBasicInformation fileBasicInfo = new FileBasicInformation();
-                fileBasicInfo.CreationTime = basicInfo.CreationTime;
-                fileBasicInfo.LastAccessTime = basicInfo.LastAccessTime;
-                fileBasicInfo.LastWriteTime = basicInfo.LastWriteTime;
-                fileBasicInfo.ChangeTime = basicInfo.LastChangeTime;
-                fileBasicInfo.FileAttributes = (FileAttributes)basicInfo.ExtFileAttributes;
-                fileBasicInfo.Reserved = basicInfo.Reserved;
-                return fileBasicInfo;
-            }
-            else if (information is SetFileDispositionInfo)
-            {
-                FileDispositionInformation fileDispositionInfo = new FileDispositionInformation();
-                fileDispositionInfo.DeletePending = ((SetFileDispositionInfo)information).DeletePending;
-                return fileDispositionInfo;
-            }
-            else if (information is SetFileAllocationInfo)
-            {
-                // This information level is used to set the file length in bytes.
-                // Note: the input will NOT be a multiple of the cluster size / bytes per sector.
-                FileAllocationInformation fileAllocationInfo = new FileAllocationInformation();
-                fileAllocationInfo.AllocationSize = ((SetFileAllocationInfo)information).AllocationSize;
-                return fileAllocationInfo;
-            }
-            else if (information is SetFileEndOfFileInfo)
-            {
-                FileEndOfFileInformation fileEndOfFileInfo = new FileEndOfFileInformation();
-                fileEndOfFileInfo.EndOfFile = ((SetFileEndOfFileInfo)information).EndOfFile;
-                return fileEndOfFileInfo;
-            }
-            else
-            {
-                throw new NotImplementedException();
-            }
+            SetFileBasicInfo basicInfo = (SetFileBasicInfo)information;
+            FileBasicInformation fileBasicInfo = new FileBasicInformation();
+            fileBasicInfo.CreationTime = basicInfo.CreationTime;
+            fileBasicInfo.LastAccessTime = basicInfo.LastAccessTime;
+            fileBasicInfo.LastWriteTime = basicInfo.LastWriteTime;
+            fileBasicInfo.ChangeTime = basicInfo.LastChangeTime;
+            fileBasicInfo.FileAttributes = (FileAttributes)basicInfo.ExtFileAttributes;
+            fileBasicInfo.Reserved = basicInfo.Reserved;
+            return fileBasicInfo;
+        }
+        else if (information is SetFileDispositionInfo)
+        {
+            FileDispositionInformation fileDispositionInfo = new FileDispositionInformation();
+            fileDispositionInfo.DeletePending = ((SetFileDispositionInfo)information).DeletePending;
+            return fileDispositionInfo;
+        }
+        else if (information is SetFileAllocationInfo)
+        {
+            // This information level is used to set the file length in bytes.
+            // Note: the input will NOT be a multiple of the cluster size / bytes per sector.
+            FileAllocationInformation fileAllocationInfo = new FileAllocationInformation();
+            fileAllocationInfo.AllocationSize = ((SetFileAllocationInfo)information).AllocationSize;
+            return fileAllocationInfo;
+        }
+        else if (information is SetFileEndOfFileInfo)
+        {
+            FileEndOfFileInformation fileEndOfFileInfo = new FileEndOfFileInformation();
+            fileEndOfFileInfo.EndOfFile = ((SetFileEndOfFileInfo)information).EndOfFile;
+            return fileEndOfFileInfo;
+        }
+        else
+        {
+            throw new NotImplementedException();
         }
     }
 }

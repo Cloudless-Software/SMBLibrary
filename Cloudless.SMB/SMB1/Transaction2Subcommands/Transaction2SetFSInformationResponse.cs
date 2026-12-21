@@ -6,29 +6,26 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_SET_FS_INFORMATION Response
+/// </summary>
+public class Transaction2SetFSInformationResponse : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_SET_FS_INFORMATION Response
-    /// </summary>
-    public class Transaction2SetFSInformationResponse : Transaction2Subcommand
+    public const int ParametersLength = 0;
+
+    public Transaction2SetFSInformationResponse() : base()
     {
-        public const int ParametersLength = 0;
+    }
 
-        public Transaction2SetFSInformationResponse() : base()
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_SET_FS_INFORMATION;
-            }
+            return Transaction2SubcommandName.TRANS2_SET_FS_INFORMATION;
         }
     }
 }

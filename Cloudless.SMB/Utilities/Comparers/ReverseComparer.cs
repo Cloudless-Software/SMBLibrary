@@ -6,23 +6,20 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public class ReverseComparer<T> : IComparer<T>
 {
-    public class ReverseComparer<T> : IComparer<T>
+    private IComparer<T> m_comparer;
+
+    public ReverseComparer(IComparer<T> comparer)
     {
-        private IComparer<T> m_comparer;
+        m_comparer = comparer;
+    }
 
-        public ReverseComparer(IComparer<T> comparer)
-        {
-            m_comparer = comparer;
-        }
-
-        public int Compare(T x, T y)
-        {
-            return m_comparer.Compare(y, x);
-        }
+    public int Compare(T x, T y)
+    {
+        return m_comparer.Compare(y, x);
     }
 }

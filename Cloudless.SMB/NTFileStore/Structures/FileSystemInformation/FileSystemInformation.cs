@@ -6,56 +6,53 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public abstract class FileSystemInformation
 {
-    public abstract class FileSystemInformation
+    public abstract void WriteBytes(byte[] buffer, int offset);
+
+    public byte[] GetBytes()
     {
-        public abstract void WriteBytes(byte[] buffer, int offset);
+        byte[] buffer = new byte[this.Length];
+        WriteBytes(buffer, 0);
+        return buffer;
+    }
 
-        public byte[] GetBytes()
-        {
-            byte[] buffer = new byte[this.Length];
-            WriteBytes(buffer, 0);
-            return buffer;
-        }
+    public abstract FileSystemInformationClass FileSystemInformationClass
+    {
+        get;
+    }
 
-        public abstract FileSystemInformationClass FileSystemInformationClass
-        {
-            get;
-        }
+    public abstract int Length
+    {
+        get;
+    }
 
-        public abstract int Length
+    public static FileSystemInformation GetFileSystemInformation(byte[] buffer, int offset, FileSystemInformationClass informationClass)
+    {
+        switch (informationClass)
         {
-            get;
-        }
-
-        public static FileSystemInformation GetFileSystemInformation(byte[] buffer, int offset, FileSystemInformationClass informationClass)
-        {
-            switch (informationClass)
-            {
-                case FileSystemInformationClass.FileFsVolumeInformation:
-                    return new FileFsVolumeInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsSizeInformation:
-                    return new FileFsSizeInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsDeviceInformation:
-                    return new FileFsDeviceInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsAttributeInformation:
-                    return new FileFsAttributeInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsControlInformation:
-                    return new FileFsControlInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsFullSizeInformation:
-                    return new FileFsFullSizeInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsObjectIdInformation:
-                    return new FileFsObjectIdInformation(buffer, offset);
-                case FileSystemInformationClass.FileFsSectorSizeInformation:
-                    return new FileFsSectorSizeInformation(buffer, offset);
-                default:
-                    throw new UnsupportedInformationLevelException();
-            }
+            case FileSystemInformationClass.FileFsVolumeInformation:
+                return new FileFsVolumeInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsSizeInformation:
+                return new FileFsSizeInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsDeviceInformation:
+                return new FileFsDeviceInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsAttributeInformation:
+                return new FileFsAttributeInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsControlInformation:
+                return new FileFsControlInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsFullSizeInformation:
+                return new FileFsFullSizeInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsObjectIdInformation:
+                return new FileFsObjectIdInformation(buffer, offset);
+            case FileSystemInformationClass.FileFsSectorSizeInformation:
+                return new FileFsSectorSizeInformation(buffer, offset);
+            default:
+                throw new UnsupportedInformationLevelException();
         }
     }
 }

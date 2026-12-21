@@ -6,38 +6,35 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_TRANSACTION Interim Response
+/// </summary>
+public class TransactionInterimResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_TRANSACTION Interim Response
-    /// </summary>
-    public class TransactionInterimResponse : SMB1Command
+    public const int ParametersLength = 0;
+
+    public TransactionInterimResponse() : base()
     {
-        public const int ParametersLength = 0;
+    }
 
-        public TransactionInterimResponse() : base()
-        {
-        }
+    public TransactionInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public TransactionInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        return base.GetBytes(isUnicode);
+    }
 
-        public override byte[] GetBytes(bool isUnicode)
+    public override CommandName CommandName
+    {
+        get
         {
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_TRANSACTION;
-            }
+            return CommandName.SMB_COM_TRANSACTION;
         }
     }
 }

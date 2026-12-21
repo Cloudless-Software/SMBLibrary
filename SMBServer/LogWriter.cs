@@ -6,114 +6,110 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Reflection;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace SMBServer
+namespace SMBServer;
+
+public class LogWriter
 {
-    public class LogWriter
+    private string m_logsDirectoryPath;
+    private object m_syncLock = new object();
+    private FileStream m_logFile;
+    private DateTime? m_logFileDate;
+
+    public LogWriter()
     {
-        private string m_logsDirectoryPath;
-        private object m_syncLock = new object();
-        private FileStream m_logFile;
-        private DateTime? m_logFileDate;
+        string assemblyDirectory = GetAssemblyDirectory();
+        m_logsDirectoryPath = assemblyDirectory + @"Logs\";
+    }
 
-        public LogWriter()
+    public LogWriter(string logsDirectoryPath)
+    {
+        m_logsDirectoryPath = logsDirectoryPath;
+    }
+
+    /// <exception cref="System.IO.IOException"></exception>
+    /// <exception cref="System.UnauthorizedAccessException"></exception>
+    private void OpenLogFile()
+    {
+        if (m_logFileDate.HasValue && m_logFileDate.Value != DateTime.Today && m_logFile != null)
         {
-            string assemblyDirectory = GetAssemblyDirectory();
-            m_logsDirectoryPath = assemblyDirectory + @"Logs\";
+            m_logFile.Close();
+            m_logFile = null;
+            m_logFileDate = null;
         }
 
-        public LogWriter(string logsDirectoryPath)
+        if (m_logFileDate == null)
         {
-            m_logsDirectoryPath = logsDirectoryPath;
-        }
-
-        /// <exception cref="System.IO.IOException"></exception>
-        /// <exception cref="System.UnauthorizedAccessException"></exception>
-        private void OpenLogFile()
-        {
-            if (m_logFileDate.HasValue && m_logFileDate.Value != DateTime.Today && m_logFile != null)
+            m_logFileDate = DateTime.Today;
+            string logFilePath = String.Format("{0}{1}-{2}-{3}.log", m_logsDirectoryPath, DateTime.Now.Year, DateTime.Now.Month.ToString("00"), DateTime.Now.Day.ToString("00"));
+            try
             {
-                m_logFile.Close();
-                m_logFile = null;
-                m_logFileDate = null;
+                if (!Directory.Exists(m_logsDirectoryPath))
+                {
+                    Directory.CreateDirectory(m_logsDirectoryPath);
+                }
+                m_logFile = new FileStream(logFilePath, FileMode.Append, FileAccess.Write, FileShare.Read, 0x1000, FileOptions.WriteThrough);
             }
-
-            if (m_logFileDate == null)
+            catch
             {
-                m_logFileDate = DateTime.Today;
-                string logFilePath = String.Format("{0}{1}-{2}-{3}.log", m_logsDirectoryPath, DateTime.Now.Year, DateTime.Now.Month.ToString("00"), DateTime.Now.Day.ToString("00"));
-                try
-                {
-                    if (!Directory.Exists(m_logsDirectoryPath))
-                    {
-                        Directory.CreateDirectory(m_logsDirectoryPath);
-                    }
-                    m_logFile = new FileStream(logFilePath, FileMode.Append, FileAccess.Write, FileShare.Read, 0x1000, FileOptions.WriteThrough);
-                }
-                catch
-                {
-                }
             }
         }
+    }
 
-        public void CloseLogFile()
-        {
-            if (m_logFile != null)
-            {
-                lock (m_syncLock)
-                {
-                    m_logFile.Close();
-                    m_logFile = null;
-                }
-            }
-        }
-
-        public void WriteLine(string value, params object[] args)
-        {
-            WriteLine(String.Format(value, args));
-        }
-
-        public void WriteLine(string value)
+    public void CloseLogFile()
+    {
+        if (m_logFile != null)
         {
             lock (m_syncLock)
             {
-                OpenLogFile();
-                if (m_logFile != null)
-                {
-                    StreamWriter writer = new StreamWriter(m_logFile);
-                    writer.WriteLine(value);
-                    writer.Flush();
-                }
+                m_logFile.Close();
+                m_logFile = null;
             }
         }
+    }
 
-        public void OnLogEntryAdded(object sender, LogEntry entry)
-        {
-            if (entry.Severity != Severity.Trace)
-            {
-                string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                WriteLine("{0} {1} [{2}] {3}", entry.Severity.ToString().PadRight(12), timestamp, entry.Source, entry.Message);
-            }
-        }
+    public void WriteLine(string value, params object[] args)
+    {
+        WriteLine(String.Format(value, args));
+    }
 
-        public static string GetAssemblyDirectory()
+    public void WriteLine(string value)
+    {
+        lock (m_syncLock)
         {
-            Assembly assembly = Assembly.GetEntryAssembly();
-            if (assembly == null)
+            OpenLogFile();
+            if (m_logFile != null)
             {
-                assembly = Assembly.GetExecutingAssembly();
+                StreamWriter writer = new StreamWriter(m_logFile);
+                writer.WriteLine(value);
+                writer.Flush();
             }
-            string assemblyDirectory = Path.GetDirectoryName(assembly.Location);
-            if (!assemblyDirectory.EndsWith(@"\"))
-            {
-                assemblyDirectory += @"\";
-            }
-            return assemblyDirectory;
         }
+    }
+
+    public void OnLogEntryAdded(object sender, LogEntry entry)
+    {
+        if (entry.Severity != Severity.Trace)
+        {
+            string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            WriteLine("{0} {1} [{2}] {3}", entry.Severity.ToString().PadRight(12), timestamp, entry.Source, entry.Message);
+        }
+    }
+
+    public static string GetAssemblyDirectory()
+    {
+        Assembly assembly = Assembly.GetEntryAssembly();
+        if (assembly == null)
+        {
+            assembly = Assembly.GetExecutingAssembly();
+        }
+        string assemblyDirectory = Path.GetDirectoryName(assembly.Location);
+        if (!assemblyDirectory.EndsWith(@"\"))
+        {
+            assemblyDirectory += @"\";
+        }
+        return assemblyDirectory;
     }
 }

@@ -6,52 +6,49 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Net;
 using Cloudless.SMB.Authentication.GSSAPI;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+public class SecurityContext
 {
-    public class SecurityContext
+    private string m_userName;
+    private string m_machineName;
+    private IPEndPoint m_clientEndPoint;
+    public GSSContext AuthenticationContext;
+    public object AccessToken;
+
+    public SecurityContext(string userName, string machineName, IPEndPoint clientEndPoint, GSSContext authenticationContext, object accessToken)
     {
-        private string m_userName;
-        private string m_machineName;
-        private IPEndPoint m_clientEndPoint;
-        public GSSContext AuthenticationContext;
-        public object AccessToken;
+        m_userName = userName;
+        m_machineName = machineName;
+        m_clientEndPoint = clientEndPoint;
+        AuthenticationContext = authenticationContext;
+        AccessToken = accessToken;
+    }
 
-        public SecurityContext(string userName, string machineName, IPEndPoint clientEndPoint, GSSContext authenticationContext, object accessToken)
+    public string UserName
+    {
+        get
         {
-            m_userName = userName;
-            m_machineName = machineName;
-            m_clientEndPoint = clientEndPoint;
-            AuthenticationContext = authenticationContext;
-            AccessToken = accessToken;
+            return m_userName;
         }
+    }
 
-        public string UserName
+    public string MachineName
+    {
+        get
         {
-            get
-            {
-                return m_userName;
-            }
+            return m_machineName;
         }
+    }
 
-        public string MachineName
+    public IPEndPoint ClientEndPoint
+    {
+        get
         {
-            get
-            {
-                return m_machineName;
-            }
-        }
-
-        public IPEndPoint ClientEndPoint
-        {
-            get
-            {
-                return m_clientEndPoint;
-            }
+            return m_clientEndPoint;
         }
     }
 }

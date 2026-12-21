@@ -6,50 +6,48 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// [MS-SMB2] 2.2.3.1.2 SMB2_ENCRYPTION_CAPABILITIES
+/// </summary>
+public class EncryptionCapabilities : NegotiateContext
 {
-    /// <summary>
-    /// [MS-SMB2] 2.2.3.1.2 SMB2_ENCRYPTION_CAPABILITIES
-    /// </summary>
-    public class EncryptionCapabilities : NegotiateContext
+    // ushort CipherCount;
+    public List<CipherAlgorithm> Ciphers = new List<CipherAlgorithm>();
+
+    public EncryptionCapabilities()
     {
-        // ushort CipherCount;
-        public List<CipherAlgorithm> Ciphers = new List<CipherAlgorithm>();
-
-        public EncryptionCapabilities()
-        {
-        }
-
-        public EncryptionCapabilities(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            ushort cipherCount = LittleEndianConverter.ToUInt16(Data, 0);
-            for (int index = 0; index < cipherCount; index++)
-            {
-                Ciphers.Add((CipherAlgorithm)LittleEndianConverter.ToUInt16(Data, index * 2));
-            }
-        }
-
-        public override void WriteData()
-        {
-            Data = new byte[DataLength];
-            LittleEndianWriter.WriteUInt16(Data, 0, (ushort)Ciphers.Count);
-            for (int index = 0; index < Ciphers.Count; index++)
-            {
-                LittleEndianWriter.WriteUInt16(Data, 2 + index * 2, (ushort)Ciphers[index]);
-            }
-        }
-
-        public override int DataLength
-        {
-            get
-            {
-                return 2 + Ciphers.Count * 2;
-            }
-        }
-
-        public override NegotiateContextType ContextType => NegotiateContextType.SMB2_ENCRYPTION_CAPABILITIES;
     }
+
+    public EncryptionCapabilities(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        ushort cipherCount = LittleEndianConverter.ToUInt16(Data, 0);
+        for (int index = 0; index < cipherCount; index++)
+        {
+            Ciphers.Add((CipherAlgorithm)LittleEndianConverter.ToUInt16(Data, index * 2));
+        }
+    }
+
+    public override void WriteData()
+    {
+        Data = new byte[DataLength];
+        LittleEndianWriter.WriteUInt16(Data, 0, (ushort)Ciphers.Count);
+        for (int index = 0; index < Ciphers.Count; index++)
+        {
+            LittleEndianWriter.WriteUInt16(Data, 2 + index * 2, (ushort)Ciphers[index]);
+        }
+    }
+
+    public override int DataLength
+    {
+        get
+        {
+            return 2 + Ciphers.Count * 2;
+        }
+    }
+
+    public override NegotiateContextType ContextType => NegotiateContextType.SMB2_ENCRYPTION_CAPABILITIES;
 }

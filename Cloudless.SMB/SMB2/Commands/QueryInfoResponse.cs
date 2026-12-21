@@ -6,89 +6,86 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// SMB2 QUERY_INFO Response
+/// </summary>
+public class QueryInfoResponse : SMB2Command
 {
-    /// <summary>
-    /// SMB2 QUERY_INFO Response
-    /// </summary>
-    public class QueryInfoResponse : SMB2Command
+    public const int FixedSize = 8;
+    public const int DeclaredSize = 9;
+
+    private ushort StructureSize;
+    private ushort OutputBufferOffset;
+    private uint OutputBufferLength;
+    public byte[] OutputBuffer = new byte[0];
+
+    public QueryInfoResponse() : base(SMB2CommandName.QueryInfo)
     {
-        public const int FixedSize = 8;
-        public const int DeclaredSize = 9;
+        Header.IsResponse = true;
+        StructureSize = DeclaredSize;
+    }
 
-        private ushort StructureSize;
-        private ushort OutputBufferOffset;
-        private uint OutputBufferLength;
-        public byte[] OutputBuffer = new byte[0];
+    public QueryInfoResponse(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
+        OutputBufferOffset = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
+        OutputBufferLength = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 4);
+        OutputBuffer = ByteReader.ReadBytes(buffer, offset + OutputBufferOffset, (int)OutputBufferLength);
+    }
 
-        public QueryInfoResponse() : base(SMB2CommandName.QueryInfo)
+    public override void WriteCommandBytes(byte[] buffer, int offset)
+    {
+        OutputBufferOffset = 0;
+        OutputBufferLength = (uint)OutputBuffer.Length;
+        if (OutputBuffer.Length > 0)
         {
-            Header.IsResponse = true;
-            StructureSize = DeclaredSize;
+            OutputBufferOffset = SMB2Header.Length + FixedSize;
         }
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, OutputBufferOffset);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 4, OutputBufferLength);
+        ByteWriter.WriteBytes(buffer, offset + FixedSize, OutputBuffer);
+    }
 
-        public QueryInfoResponse(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
-            OutputBufferOffset = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
-            OutputBufferLength = LittleEndianConverter.ToUInt32(buffer, offset + SMB2Header.Length + 4);
-            OutputBuffer = ByteReader.ReadBytes(buffer, offset + OutputBufferOffset, (int)OutputBufferLength);
-        }
+    public FileInformation GetFileInformation(FileInformationClass informationClass)
+    {
+        return FileInformation.GetFileInformation(OutputBuffer, 0, informationClass);
+    }
 
-        public override void WriteCommandBytes(byte[] buffer, int offset)
-        {
-            OutputBufferOffset = 0;
-            OutputBufferLength = (uint)OutputBuffer.Length;
-            if (OutputBuffer.Length > 0)
-            {
-                OutputBufferOffset = SMB2Header.Length + FixedSize;
-            }
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, OutputBufferOffset);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 4, OutputBufferLength);
-            ByteWriter.WriteBytes(buffer, offset + FixedSize, OutputBuffer);
-        }
+    public FileSystemInformation GetFileSystemInformation(FileSystemInformationClass informationClass)
+    {
+        return FileSystemInformation.GetFileSystemInformation(OutputBuffer, 0, informationClass);
+    }
 
-        public FileInformation GetFileInformation(FileInformationClass informationClass)
-        {
-            return FileInformation.GetFileInformation(OutputBuffer, 0, informationClass);
-        }
+    public SecurityDescriptor GetSecurityInformation()
+    {
+        return new SecurityDescriptor(OutputBuffer, 0);
+    }
 
-        public FileSystemInformation GetFileSystemInformation(FileSystemInformationClass informationClass)
-        {
-            return FileSystemInformation.GetFileSystemInformation(OutputBuffer, 0, informationClass);
-        }
+    public void SetFileInformation(FileInformation fileInformation)
+    {
+        OutputBuffer = fileInformation.GetBytes();
+    }
 
-        public SecurityDescriptor GetSecurityInformation()
-        {
-            return new SecurityDescriptor(OutputBuffer, 0);
-        }
+    public void SetFileSystemInformation(FileSystemInformation fileSystemInformation)
+    {
+        OutputBuffer = fileSystemInformation.GetBytes();
+    }
 
-        public void SetFileInformation(FileInformation fileInformation)
-        {
-            OutputBuffer = fileInformation.GetBytes();
-        }
+    public void SetSecurityInformation(SecurityDescriptor securityDescriptor)
+    {
+        OutputBuffer = securityDescriptor.GetBytes();
+    }
 
-        public void SetFileSystemInformation(FileSystemInformation fileSystemInformation)
+    public override int CommandLength
+    {
+        get
         {
-            OutputBuffer = fileSystemInformation.GetBytes();
-        }
-
-        public void SetSecurityInformation(SecurityDescriptor securityDescriptor)
-        {
-            OutputBuffer = securityDescriptor.GetBytes();
-        }
-
-        public override int CommandLength
-        {
-            get
-            {
-                return FixedSize + OutputBuffer.Length;
-            }
+            return FixedSize + OutputBuffer.Length;
         }
     }
 }

@@ -1,11 +1,10 @@
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+public enum RejectionReason : ushort
 {
-    public enum RejectionReason : ushort
-    {
-        NotSpecified,
-        AbstractSyntaxNotSupported,
-        ProposedTransferSyntaxesNotSupported,
-        LocalLimitExceeded,
-    }
+    NotSpecified,
+    AbstractSyntaxNotSupported,
+    ProposedTransferSyntaxesNotSupported,
+    LocalLimitExceeded,
 }

@@ -6,67 +6,64 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_QUERY_FS_INFORMATION Response
+/// </summary>
+public class Transaction2QueryFSInformationResponse : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_QUERY_FS_INFORMATION Response
-    /// </summary>
-    public class Transaction2QueryFSInformationResponse : Transaction2Subcommand
+    public const int ParametersLength = 0;
+    // Data:
+    public byte[] InformationBytes;
+
+    public Transaction2QueryFSInformationResponse() : base()
     {
-        public const int ParametersLength = 0;
-        // Data:
-        public byte[] InformationBytes;
+    }
 
-        public Transaction2QueryFSInformationResponse() : base()
-        {
-        }
+    public Transaction2QueryFSInformationResponse(byte[] parameters, byte[] data, bool isUnicode) : base()
+    {
+        InformationBytes = data;
+    }
 
-        public Transaction2QueryFSInformationResponse(byte[] parameters, byte[] data, bool isUnicode) : base()
-        {
-            InformationBytes = data;
-        }
+    public override byte[] GetData(bool isUnicode)
+    {
+        return InformationBytes;
+    }
 
-        public override byte[] GetData(bool isUnicode)
-        {
-            return InformationBytes;
-        }
+    public QueryFSInformation GetQueryFSInformation(QueryFSInformationLevel informationLevel, bool isUnicode)
+    {
+        return QueryFSInformation.GetQueryFSInformation(InformationBytes, informationLevel, isUnicode);
+    }
 
-        public QueryFSInformation GetQueryFSInformation(QueryFSInformationLevel informationLevel, bool isUnicode)
-        {
-            return QueryFSInformation.GetQueryFSInformation(InformationBytes, informationLevel, isUnicode);
-        }
+    public void SetQueryFSInformation(QueryFSInformation queryFSInformation, bool isUnicode)
+    {
+        InformationBytes = queryFSInformation.GetBytes(isUnicode);
+    }
 
-        public void SetQueryFSInformation(QueryFSInformation queryFSInformation, bool isUnicode)
-        {
-            InformationBytes = queryFSInformation.GetBytes(isUnicode);
-        }
+    /// <remarks>
+    /// Support for pass-through Information Levels must be enabled.
+    /// </remarks>
+    public FileSystemInformation GetFileSystemInformation(FileSystemInformationClass informationClass)
+    {
+        return FileSystemInformation.GetFileSystemInformation(InformationBytes, 0, informationClass);
+    }
 
-        /// <remarks>
-        /// Support for pass-through Information Levels must be enabled.
-        /// </remarks>
-        public FileSystemInformation GetFileSystemInformation(FileSystemInformationClass informationClass)
-        {
-            return FileSystemInformation.GetFileSystemInformation(InformationBytes, 0, informationClass);
-        }
+    /// <remarks>
+    /// Support for pass-through Information Levels must be enabled.
+    /// </remarks>
+    public void SetFileSystemInformation(FileSystemInformation information)
+    {
+        InformationBytes = information.GetBytes();
+    }
 
-        /// <remarks>
-        /// Support for pass-through Information Levels must be enabled.
-        /// </remarks>
-        public void SetFileSystemInformation(FileSystemInformation information)
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            InformationBytes = information.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_QUERY_FS_INFORMATION;
-            }
+            return Transaction2SubcommandName.TRANS2_QUERY_FS_INFORMATION;
         }
     }
 }

@@ -6,20 +6,17 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace SMBServer
+namespace SMBServer;
+
+public class User
 {
-    public class User
-    {
-        public string AccountName;
-        public string Password;
+    public string AccountName;
+    public string Password;
 
-        public User(string accountName, string password)
-        {
-            AccountName = accountName;
-            Password = password;
-        }
+    public User(string accountName, string password)
+    {
+        AccountName = accountName;
+        Password = password;
     }
 }

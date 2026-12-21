@@ -6,36 +6,33 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// p_result_t
+/// </summary>
+public struct ResultElement
 {
-    /// <summary>
-    /// p_result_t
-    /// </summary>
-    public struct ResultElement
+    public const int Length = 24;
+
+    public NegotiationResult Result;
+    public RejectionReason Reason;
+    public SyntaxID TransferSyntax;
+
+    public ResultElement(byte[] buffer, int offset)
     {
-        public const int Length = 24;
+        Result = (NegotiationResult)LittleEndianConverter.ToUInt16(buffer, offset + 0);
+        Reason = (RejectionReason)LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        TransferSyntax = new SyntaxID(buffer, offset + 4);
+    }
 
-        public NegotiationResult Result;
-        public RejectionReason Reason;
-        public SyntaxID TransferSyntax;
-
-        public ResultElement(byte[] buffer, int offset)
-        {
-            Result = (NegotiationResult)LittleEndianConverter.ToUInt16(buffer, offset + 0);
-            Reason = (RejectionReason)LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            TransferSyntax = new SyntaxID(buffer, offset + 4);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, (ushort)Result);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, (ushort)Reason);
-            TransferSyntax.WriteBytes(buffer, offset + 4);
-        }
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, (ushort)Result);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, (ushort)Reason);
+        TransferSyntax.WriteBytes(buffer, offset + 4);
     }
 }

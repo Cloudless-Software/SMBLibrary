@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_SET_FILE_DISPOSITION_INFO
+/// </summary>
+public class SetFileDispositionInfo : SetInformation
 {
+    public const int Length = 1;
     /// <summary>
-    /// SMB_SET_FILE_DISPOSITION_INFO
+    /// Indicate that a file SHOULD be deleted when it is closed.
     /// </summary>
-    public class SetFileDispositionInfo : SetInformation
+    public bool DeletePending;
+
+    public SetFileDispositionInfo()
     {
-        public const int Length = 1;
-        /// <summary>
-        /// Indicate that a file SHOULD be deleted when it is closed.
-        /// </summary>
-        public bool DeletePending;
+    }
 
-        public SetFileDispositionInfo()
-        {
-        }
+    public SetFileDispositionInfo(byte[] buffer) : this(buffer, 0)
+    {
+    }
 
-        public SetFileDispositionInfo(byte[] buffer) : this(buffer, 0)
-        {
-        }
+    public SetFileDispositionInfo(byte[] buffer, int offset)
+    {
+        DeletePending = (ByteReader.ReadByte(buffer, ref offset) > 0);
+    }
 
-        public SetFileDispositionInfo(byte[] buffer, int offset)
-        {
-            DeletePending = (ByteReader.ReadByte(buffer, ref offset) > 0);
-        }
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        ByteWriter.WriteByte(buffer, 0, Convert.ToByte(DeletePending));
+        return buffer;
+    }
 
-        public override byte[] GetBytes()
+    public override SetInformationLevel InformationLevel
+    {
+        get
         {
-            byte[] buffer = new byte[Length];
-            ByteWriter.WriteByte(buffer, 0, Convert.ToByte(DeletePending));
-            return buffer;
-        }
-
-        public override SetInformationLevel InformationLevel
-        {
-            get
-            {
-                return SetInformationLevel.SMB_SET_FILE_DISPOSITION_INFO;
-            }
+            return SetInformationLevel.SMB_SET_FILE_DISPOSITION_INFO;
         }
     }
 }

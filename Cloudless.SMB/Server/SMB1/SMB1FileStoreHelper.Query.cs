@@ -6,68 +6,65 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server.SMB1
+namespace Cloudless.SMB.Server.SMB1;
+
+internal partial class SMB1FileStoreHelper
 {
-    internal partial class SMB1FileStoreHelper
+    public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, string path, QueryInformationLevel informationLevel, SecurityContext securityContext)
     {
-        public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, string path, QueryInformationLevel informationLevel, SecurityContext securityContext)
-        {
-            object handle;
-            FileStatus fileStatus;
-            NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
-            if (openStatus != NTStatus.STATUS_SUCCESS)
-            {
-                result = null;
-                return openStatus;
-            }
-            NTStatus returnStatus = GetFileInformation(out result, fileStore, handle, informationLevel);
-            fileStore.CloseFile(handle);
-            return returnStatus;
-        }
-
-        public static NTStatus GetFileInformation(out FileInformation result, INTFileStore fileStore, string path, FileInformationClass informationClass, SecurityContext securityContext)
-        {
-            object handle;
-            FileStatus fileStatus;
-            NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
-            if (openStatus != NTStatus.STATUS_SUCCESS)
-            {
-                result = null;
-                return openStatus;
-            }
-            NTStatus returnStatus = fileStore.GetFileInformation(out result, handle, informationClass);
-            fileStore.CloseFile(handle);
-            return returnStatus;
-        }
-
-        public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, object handle, QueryInformationLevel informationLevel)
+        object handle;
+        FileStatus fileStatus;
+        NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
+        if (openStatus != NTStatus.STATUS_SUCCESS)
         {
             result = null;
-            FileInformationClass informationClass;
-            try
-            {
-                informationClass = QueryInformationHelper.ToFileInformationClass(informationLevel);
-            }
-            catch (UnsupportedInformationLevelException)
-            {
-                return NTStatus.STATUS_OS2_INVALID_LEVEL;
-            }
-
-            FileInformation fileInformation;
-            NTStatus status = fileStore.GetFileInformation(out fileInformation, handle, informationClass);
-            if (status != NTStatus.STATUS_SUCCESS)
-            {
-                return status;
-            }
-
-            result = QueryInformationHelper.FromFileInformation(fileInformation);
-            return NTStatus.STATUS_SUCCESS;
+            return openStatus;
         }
+        NTStatus returnStatus = GetFileInformation(out result, fileStore, handle, informationLevel);
+        fileStore.CloseFile(handle);
+        return returnStatus;
+    }
+
+    public static NTStatus GetFileInformation(out FileInformation result, INTFileStore fileStore, string path, FileInformationClass informationClass, SecurityContext securityContext)
+    {
+        object handle;
+        FileStatus fileStatus;
+        NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
+        if (openStatus != NTStatus.STATUS_SUCCESS)
+        {
+            result = null;
+            return openStatus;
+        }
+        NTStatus returnStatus = fileStore.GetFileInformation(out result, handle, informationClass);
+        fileStore.CloseFile(handle);
+        return returnStatus;
+    }
+
+    public static NTStatus GetFileInformation(out QueryInformation result, INTFileStore fileStore, object handle, QueryInformationLevel informationLevel)
+    {
+        result = null;
+        FileInformationClass informationClass;
+        try
+        {
+            informationClass = QueryInformationHelper.ToFileInformationClass(informationLevel);
+        }
+        catch (UnsupportedInformationLevelException)
+        {
+            return NTStatus.STATUS_OS2_INVALID_LEVEL;
+        }
+
+        FileInformation fileInformation;
+        NTStatus status = fileStore.GetFileInformation(out fileInformation, handle, informationClass);
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return status;
+        }
+
+        result = QueryInformationHelper.FromFileInformation(fileInformation);
+        return NTStatus.STATUS_SUCCESS;
     }
 }

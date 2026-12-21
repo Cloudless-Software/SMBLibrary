@@ -6,46 +6,43 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FILE_ALT_NAME_INFO
+/// </summary>
+public class QueryFileAltNameInfo : QueryInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FILE_ALT_NAME_INFO
-    /// </summary>
-    public class QueryFileAltNameInfo : QueryInformation
+    //uint FileNameLength; // In bytes
+    public string FileName; // Unicode, 8.3 name of the file
+
+    public QueryFileAltNameInfo()
     {
-        //uint FileNameLength; // In bytes
-        public string FileName; // Unicode, 8.3 name of the file
+    }
 
-        public QueryFileAltNameInfo()
-        {
-        }
+    public QueryFileAltNameInfo(byte[] buffer, int offset)
+    {
+        uint fileNameLength = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        FileName = ByteReader.ReadUTF16String(buffer, ref offset, (int)(fileNameLength / 2));
+    }
 
-        public QueryFileAltNameInfo(byte[] buffer, int offset)
-        {
-            uint fileNameLength = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            FileName = ByteReader.ReadUTF16String(buffer, ref offset, (int)(fileNameLength / 2));
-        }
+    public override byte[] GetBytes()
+    {
+        uint fileNameLength = (uint)(FileName.Length * 2);
+        byte[] buffer = new byte[4 + fileNameLength];
+        LittleEndianWriter.WriteUInt32(buffer, 0, fileNameLength);
+        ByteWriter.WriteUTF16String(buffer, 4, FileName);
+        return buffer;
+    }
 
-        public override byte[] GetBytes()
+    public override QueryInformationLevel InformationLevel
+    {
+        get
         {
-            uint fileNameLength = (uint)(FileName.Length * 2);
-            byte[] buffer = new byte[4 + fileNameLength];
-            LittleEndianWriter.WriteUInt32(buffer, 0, fileNameLength);
-            ByteWriter.WriteUTF16String(buffer, 4, FileName);
-            return buffer;
-        }
-
-        public override QueryInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryInformationLevel.SMB_QUERY_FILE_ALT_NAME_INFO;
-            }
+            return QueryInformationLevel.SMB_QUERY_FILE_ALT_NAME_INFO;
         }
     }
 }

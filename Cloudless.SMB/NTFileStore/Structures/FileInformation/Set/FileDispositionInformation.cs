@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.11 - FileDispositionInformation
+/// </summary>
+public class FileDispositionInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.11 - FileDispositionInformation
-    /// </summary>
-    public class FileDispositionInformation : FileInformation
+    public const int FixedLength = 1;
+
+    public bool DeletePending;
+
+    public FileDispositionInformation()
     {
-        public const int FixedLength = 1;
+    }
 
-        public bool DeletePending;
+    public FileDispositionInformation(byte[] buffer, int offset)
+    {
+        DeletePending = Convert.ToBoolean(ByteReader.ReadByte(buffer, offset + 0));
+    }
 
-        public FileDispositionInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        ByteWriter.WriteByte(buffer, offset + 0, Convert.ToByte(DeletePending));
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileDispositionInformation;
         }
+    }
 
-        public FileDispositionInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            DeletePending = Convert.ToBoolean(ByteReader.ReadByte(buffer, offset + 0));
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            ByteWriter.WriteByte(buffer, offset + 0, Convert.ToByte(DeletePending));
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileDispositionInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

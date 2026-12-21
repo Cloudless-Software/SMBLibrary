@@ -6,31 +6,28 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_RENAME Response
+/// </summary>
+public class RenameResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_RENAME Response
-    /// </summary>
-    public class RenameResponse : SMB1Command
+    public RenameResponse() : base()
     {
-        public RenameResponse() : base()
-        {
-        }
+    }
 
-        public RenameResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public RenameResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_RENAME;
-            }
+            return CommandName.SMB_COM_RENAME;
         }
     }
 }

@@ -6,45 +6,42 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.3.5. SESSION RETARGET RESPONSE PACKET
+/// </summary>
+public class SessionRetargetResponsePacket : SessionPacket
 {
-    /// <summary>
-    /// [RFC 1002] 4.3.5. SESSION RETARGET RESPONSE PACKET
-    /// </summary>
-    public class SessionRetargetResponsePacket : SessionPacket
+    uint IPAddress;
+    ushort Port;
+
+    public SessionRetargetResponsePacket() : base()
     {
-        uint IPAddress;
-        ushort Port;
+        this.Type = SessionPacketTypeName.RetargetSessionResponse;
+    }
 
-        public SessionRetargetResponsePacket() : base()
-        {
-            this.Type = SessionPacketTypeName.RetargetSessionResponse;
-        }
+    public SessionRetargetResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        IPAddress = BigEndianConverter.ToUInt32(this.Trailer, offset + 0);
+        Port = BigEndianConverter.ToUInt16(this.Trailer, offset + 4);
+    }
 
-        public SessionRetargetResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            IPAddress = BigEndianConverter.ToUInt32(this.Trailer, offset + 0);
-            Port = BigEndianConverter.ToUInt16(this.Trailer, offset + 4);
-        }
+    public override byte[] GetBytes()
+    {
+        this.Trailer = new byte[6];
+        BigEndianWriter.WriteUInt32(this.Trailer, 0, IPAddress);
+        BigEndianWriter.WriteUInt16(this.Trailer, 4, Port);
+        return base.GetBytes();
+    }
 
-        public override byte[] GetBytes()
+    public override int Length
+    {
+        get
         {
-            this.Trailer = new byte[6];
-            BigEndianWriter.WriteUInt32(this.Trailer, 0, IPAddress);
-            BigEndianWriter.WriteUInt16(this.Trailer, 4, Port);
-            return base.GetBytes();
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return HeaderLength + 6;
-            }
+            return HeaderLength + 6;
         }
     }
 }

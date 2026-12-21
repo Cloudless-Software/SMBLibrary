@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.1 - FileAccessInformation
+/// </summary>
+public class FileAccessInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.1 - FileAccessInformation
-    /// </summary>
-    public class FileAccessInformation : FileInformation
+    public const int FixedLength = 4;
+
+    public AccessMask AccessFlags;
+
+    public FileAccessInformation()
     {
-        public const int FixedLength = 4;
+    }
 
-        public AccessMask AccessFlags;
+    public FileAccessInformation(byte[] buffer, int offset)
+    {
+        AccessFlags = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 0);
+    }
 
-        public FileAccessInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset + 0, (uint)AccessFlags);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileAccessInformation;
         }
+    }
 
-        public FileAccessInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            AccessFlags = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 0);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, offset + 0, (uint)AccessFlags);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileAccessInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

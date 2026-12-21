@@ -6,72 +6,69 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_TREE_CONNECT_ANDX Response
+/// </summary>
+public class TreeConnectAndXResponse : SMBAndXCommand
 {
-    /// <summary>
-    /// SMB_COM_TREE_CONNECT_ANDX Response
-    /// </summary>
-    public class TreeConnectAndXResponse : SMBAndXCommand
+    public const int ParametersLength = 6;
+    // Parameters:
+    //CommandName AndXCommand;
+    //byte AndXReserved;
+    //ushort AndXOffset;
+    public OptionalSupportFlags OptionalSupport;
+    // Data:
+    public ServiceName Service;     // OEM String
+    public string NativeFileSystem; // SMB_STRING
+
+    public TreeConnectAndXResponse() : base()
     {
-        public const int ParametersLength = 6;
-        // Parameters:
-        //CommandName AndXCommand;
-        //byte AndXReserved;
-        //ushort AndXOffset;
-        public OptionalSupportFlags OptionalSupport;
-        // Data:
-        public ServiceName Service;     // OEM String
-        public string NativeFileSystem; // SMB_STRING
+    }
 
-        public TreeConnectAndXResponse() : base()
+    public TreeConnectAndXResponse(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    {
+        OptionalSupport = (OptionalSupportFlags)LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
+
+        int dataOffset = 0;
+        string serviceString = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, ref dataOffset);
+        NativeFileSystem = SMB1Helper.ReadSMBString(this.SMBData, ref dataOffset, isUnicode);
+
+        Service = ServiceNameHelper.GetServiceName(serviceString);
+    }
+
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, (ushort)OptionalSupport);
+
+        // Should be written as OEM string but it doesn't really matter
+        string serviceString = ServiceNameHelper.GetServiceString(Service);
+        if (isUnicode)
         {
+            this.SMBData = new byte[serviceString.Length + NativeFileSystem.Length * 2 + 3];
+        }
+        else
+        {
+            this.SMBData = new byte[serviceString.Length + NativeFileSystem.Length + 2];
         }
 
-        public TreeConnectAndXResponse(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+        int offset = 0;
+        ByteWriter.WriteNullTerminatedAnsiString(this.SMBData, ref offset, serviceString);
+        SMB1Helper.WriteSMBString(this.SMBData, ref offset, isUnicode, NativeFileSystem);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            OptionalSupport = (OptionalSupportFlags)LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
-
-            int dataOffset = 0;
-            string serviceString = ByteReader.ReadNullTerminatedAnsiString(this.SMBData, ref dataOffset);
-            NativeFileSystem = SMB1Helper.ReadSMBString(this.SMBData, ref dataOffset, isUnicode);
-
-            Service = ServiceNameHelper.GetServiceName(serviceString);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, (ushort)OptionalSupport);
-
-            // Should be written as OEM string but it doesn't really matter
-            string serviceString = ServiceNameHelper.GetServiceString(Service);
-            if (isUnicode)
-            {
-                this.SMBData = new byte[serviceString.Length + NativeFileSystem.Length * 2 + 3];
-            }
-            else
-            {
-                this.SMBData = new byte[serviceString.Length + NativeFileSystem.Length + 2];
-            }
-
-            int offset = 0;
-            ByteWriter.WriteNullTerminatedAnsiString(this.SMBData, ref offset, serviceString);
-            SMB1Helper.WriteSMBString(this.SMBData, ref offset, isUnicode, NativeFileSystem);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_TREE_CONNECT_ANDX;
-            }
+            return CommandName.SMB_COM_TREE_CONNECT_ANDX;
         }
     }
 }

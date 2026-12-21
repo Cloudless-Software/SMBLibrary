@@ -6,104 +6,101 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_QUERY_FILE_INFORMATION Request
+/// </summary>
+public class Transaction2QueryFileInformationRequest : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_QUERY_FILE_INFORMATION Request
-    /// </summary>
-    public class Transaction2QueryFileInformationRequest : Transaction2Subcommand
+    private const ushort SMB_INFO_PASSTHROUGH = 0x03E8;
+    public const int ParametersLength = 4;
+    // Parameters:
+    public ushort FID;
+    public ushort InformationLevel;
+    // Data:
+    public FullExtendedAttributeList GetExtendedAttributeList; // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
+
+    public Transaction2QueryFileInformationRequest() : base()
     {
-        private const ushort SMB_INFO_PASSTHROUGH = 0x03E8;
-        public const int ParametersLength = 4;
-        // Parameters:
-        public ushort FID;
-        public ushort InformationLevel;
-        // Data:
-        public FullExtendedAttributeList GetExtendedAttributeList; // Used with QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST
+        GetExtendedAttributeList = new FullExtendedAttributeList();
+    }
 
-        public Transaction2QueryFileInformationRequest() : base()
+    public Transaction2QueryFileInformationRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
+    {
+        FID = LittleEndianConverter.ToUInt16(parameters, 0);
+        InformationLevel = LittleEndianConverter.ToUInt16(parameters, 2);
+
+        if (!IsPassthroughInformationLevel && QueryInformationLevel == QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST)
         {
-            GetExtendedAttributeList = new FullExtendedAttributeList();
+            GetExtendedAttributeList = new FullExtendedAttributeList(data, 0);
         }
+    }
 
-        public Transaction2QueryFileInformationRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
+
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        byte[] parameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(parameters, 0, FID);
+        LittleEndianWriter.WriteUInt16(parameters, 2, InformationLevel);
+        return parameters;
+    }
+
+    public override byte[] GetData(bool isUnicode)
+    {
+        if (!IsPassthroughInformationLevel && QueryInformationLevel == QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST)
         {
-            FID = LittleEndianConverter.ToUInt16(parameters, 0);
-            InformationLevel = LittleEndianConverter.ToUInt16(parameters, 2);
-
-            if (!IsPassthroughInformationLevel && QueryInformationLevel == QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST)
-            {
-                GetExtendedAttributeList = new FullExtendedAttributeList(data, 0);
-            }
+            return GetExtendedAttributeList.GetBytes();
         }
-
-        public override byte[] GetSetup()
+        else
         {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+            return new byte[0];
         }
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
+    public bool IsPassthroughInformationLevel
+    {
+        get
         {
-            byte[] parameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(parameters, 0, FID);
-            LittleEndianWriter.WriteUInt16(parameters, 2, InformationLevel);
-            return parameters;
+            return (InformationLevel >= SMB_INFO_PASSTHROUGH);
         }
+    }
 
-        public override byte[] GetData(bool isUnicode)
+    public QueryInformationLevel QueryInformationLevel
+    {
+        get
         {
-            if (!IsPassthroughInformationLevel && QueryInformationLevel == QueryInformationLevel.SMB_INFO_QUERY_EAS_FROM_LIST)
-            {
-                return GetExtendedAttributeList.GetBytes();
-            }
-            else
-            {
-                return new byte[0];
-            }
+            return (QueryInformationLevel)InformationLevel;
         }
-
-        public bool IsPassthroughInformationLevel
+        set
         {
-            get
-            {
-                return (InformationLevel >= SMB_INFO_PASSTHROUGH);
-            }
+            InformationLevel = (ushort)value;
         }
+    }
 
-        public QueryInformationLevel QueryInformationLevel
+    public FileInformationClass FileInformationClass
+    {
+        get
         {
-            get
-            {
-                return (QueryInformationLevel)InformationLevel;
-            }
-            set
-            {
-                InformationLevel = (ushort)value;
-            }
+            return (FileInformationClass)(InformationLevel - SMB_INFO_PASSTHROUGH);
         }
-
-        public FileInformationClass FileInformationClass
+        set
         {
-            get
-            {
-                return (FileInformationClass)(InformationLevel - SMB_INFO_PASSTHROUGH);
-            }
-            set
-            {
-                InformationLevel = (ushort)((ushort)value + SMB_INFO_PASSTHROUGH);
-            }
+            InformationLevel = (ushort)((ushort)value + SMB_INFO_PASSTHROUGH);
         }
+    }
 
-        public override Transaction2SubcommandName SubcommandName
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_QUERY_FILE_INFORMATION;
-            }
+            return Transaction2SubcommandName.TRANS2_QUERY_FILE_INFORMATION;
         }
     }
 }

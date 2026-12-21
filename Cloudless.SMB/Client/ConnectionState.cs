@@ -6,37 +6,35 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Net.Sockets;
 using Cloudless.SMB.NetBios;
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public class ConnectionState
 {
-    public class ConnectionState
+    private Socket m_clientSocket;
+    private NBTConnectionReceiveBuffer m_receiveBuffer;
+
+    public ConnectionState(Socket clientSocket)
     {
-        private Socket m_clientSocket;
-        private NBTConnectionReceiveBuffer m_receiveBuffer;
+        m_clientSocket = clientSocket;
+        m_receiveBuffer = new NBTConnectionReceiveBuffer();
+    }
 
-        public ConnectionState(Socket clientSocket)
+    public Socket ClientSocket
+    {
+        get
         {
-            m_clientSocket = clientSocket;
-            m_receiveBuffer = new NBTConnectionReceiveBuffer();
+            return m_clientSocket;
         }
+    }
 
-        public Socket ClientSocket
+    public NBTConnectionReceiveBuffer ReceiveBuffer
+    {
+        get
         {
-            get
-            {
-                return m_clientSocket;
-            }
-        }
-
-        public NBTConnectionReceiveBuffer ReceiveBuffer
-        {
-            get
-            {
-                return m_receiveBuffer;
-            }
+            return m_receiveBuffer;
         }
     }
 }

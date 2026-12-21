@@ -8,45 +8,44 @@
  */
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-DTYP] ACCESS_ALLOWED_ACE
+/// </summary>
+public class AccessAllowedACE : ACE
 {
-    /// <summary>
-    /// [MS-DTYP] ACCESS_ALLOWED_ACE
-    /// </summary>
-    public class AccessAllowedACE : ACE
+    public const int FixedLength = 8;
+
+    public AccessMask Mask;
+    public SID Sid;
+
+    public AccessAllowedACE()
     {
-        public const int FixedLength = 8;
+        Header = new AceHeader();
+        Header.AceType = AceType.ACCESS_ALLOWED_ACE_TYPE;
+    }
 
-        public AccessMask Mask;
-        public SID Sid;
+    public AccessAllowedACE(byte[] buffer, int offset)
+    {
+        Header = new AceHeader(buffer, offset + 0);
+        Mask = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 4);
+        Sid = new SID(buffer, offset + 8);
+    }
 
-        public AccessAllowedACE()
+    public override void WriteBytes(byte[] buffer, ref int offset)
+    {
+        Header.AceSize = (ushort)this.Length;
+        Header.WriteBytes(buffer, ref offset);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Mask);
+        Sid.WriteBytes(buffer, ref offset);
+    }
+
+    public override int Length
+    {
+        get
         {
-            Header = new AceHeader();
-            Header.AceType = AceType.ACCESS_ALLOWED_ACE_TYPE;
-        }
-
-        public AccessAllowedACE(byte[] buffer, int offset)
-        {
-            Header = new AceHeader(buffer, offset + 0);
-            Mask = (AccessMask)LittleEndianConverter.ToUInt32(buffer, offset + 4);
-            Sid = new SID(buffer, offset + 8);
-        }
-
-        public override void WriteBytes(byte[] buffer, ref int offset)
-        {
-            Header.AceSize = (ushort)this.Length;
-            Header.WriteBytes(buffer, ref offset);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Mask);
-            Sid.WriteBytes(buffer, ref offset);
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + Sid.Length;
-            }
+            return FixedLength + Sid.Length;
         }
     }
 }

@@ -6,66 +6,63 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// p_result_list_t
+/// </summary>
+public class ResultList : List<ResultElement>
 {
-    /// <summary>
-    /// p_result_list_t
-    /// </summary>
-    public class ResultList : List<ResultElement>
+    //byte NumberOfResults;
+    public byte Reserved;
+    public ushort Reserved2;
+
+    public ResultList() : base()
+    {}
+
+    public ResultList(byte[] buffer, int offset) : base()
     {
-        //byte NumberOfResults;
-        public byte Reserved;
-        public ushort Reserved2;
-
-        public ResultList() : base()
-        {}
-
-        public ResultList(byte[] buffer, int offset) : base()
+        byte numberOfResults = ByteReader.ReadByte(buffer, offset + 0);
+        Reserved = ByteReader.ReadByte(buffer, offset + 1);
+        Reserved2 = LittleEndianConverter.ToUInt16(buffer, offset + 2);
+        offset += 4;
+        for (int index = 0; index < numberOfResults; index++)
         {
-            byte numberOfResults = ByteReader.ReadByte(buffer, offset + 0);
-            Reserved = ByteReader.ReadByte(buffer, offset + 1);
-            Reserved2 = LittleEndianConverter.ToUInt16(buffer, offset + 2);
-            offset += 4;
-            for (int index = 0; index < numberOfResults; index++)
-            {
-                ResultElement element = new ResultElement(buffer, offset);
-                this.Add(element);
-                offset += ResultElement.Length;
-            }
+            ResultElement element = new ResultElement(buffer, offset);
+            this.Add(element);
+            offset += ResultElement.Length;
         }
+    }
 
-        public void WriteBytes(byte[] buffer, int offset)
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        byte numberOfResults = (byte)this.Count;
+
+        ByteWriter.WriteByte(buffer, offset + 0, numberOfResults);
+        ByteWriter.WriteByte(buffer, offset + 1, Reserved);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved2);
+        offset += 4;
+        for (int index = 0; index < numberOfResults; index++)
         {
-            byte numberOfResults = (byte)this.Count;
-
-            ByteWriter.WriteByte(buffer, offset + 0, numberOfResults);
-            ByteWriter.WriteByte(buffer, offset + 1, Reserved);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved2);
-            offset += 4;
-            for (int index = 0; index < numberOfResults; index++)
-            {
-                this[index].WriteBytes(buffer, offset);
-                offset += ResultElement.Length;
-            }
+            this[index].WriteBytes(buffer, offset);
+            offset += ResultElement.Length;
         }
+    }
 
-        public void WriteBytes(byte[] buffer, ref int offset)
-        {
-            WriteBytes(buffer, offset);
-            offset += this.Length;
-        }
+    public void WriteBytes(byte[] buffer, ref int offset)
+    {
+        WriteBytes(buffer, offset);
+        offset += this.Length;
+    }
 
-        public int Length
+    public int Length
+    {
+        get
         {
-            get
-            {
-                return 4 + ResultElement.Length * this.Count;
-            }
+            return 4 + ResultElement.Length * this.Count;
         }
     }
 }

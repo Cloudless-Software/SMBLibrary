@@ -6,24 +6,21 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.IO;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+public class OpenFileInformation
 {
-    public class OpenFileInformation
-    {
-        public string ShareName;
-        public string Path;
-        public FileAccess FileAccess;
-        public DateTime OpenedDT;
+    public string ShareName;
+    public string Path;
+    public FileAccess FileAccess;
+    public DateTime OpenedDT;
 
-        public OpenFileInformation(string shareName, string path, FileAccess fileAccess, DateTime openedDT)
-        {
-            ShareName = shareName;
-            Path = path;
-            FileAccess = fileAccess;
-            OpenedDT = openedDT;
-        }
+    public OpenFileInformation(string shareName, string path, FileAccess fileAccess, DateTime openedDT)
+    {
+        ShareName = shareName;
+        Path = path;
+        FileAccess = fileAccess;
+        OpenedDT = openedDT;
     }
 }

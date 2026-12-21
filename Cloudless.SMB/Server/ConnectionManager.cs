@@ -6,124 +6,121 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Net;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+internal class ConnectionManager
 {
-    internal class ConnectionManager
+    private List<ConnectionState> m_activeConnections = new List<ConnectionState>();
+
+    public void AddConnection(ConnectionState connection)
     {
-        private List<ConnectionState> m_activeConnections = new List<ConnectionState>();
-
-        public void AddConnection(ConnectionState connection)
+        lock (m_activeConnections)
         {
-            lock (m_activeConnections)
-            {
-                m_activeConnections.Add(connection);
-            }
+            m_activeConnections.Add(connection);
         }
+    }
 
-        public bool RemoveConnection(ConnectionState connection)
+    public bool RemoveConnection(ConnectionState connection)
+    {
+        lock (m_activeConnections)
         {
-            lock (m_activeConnections)
+            int connectionIndex = m_activeConnections.IndexOf(connection);
+            if (connectionIndex >= 0)
             {
-                int connectionIndex = m_activeConnections.IndexOf(connection);
-                if (connectionIndex >= 0)
+                m_activeConnections.RemoveAt(connectionIndex);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public void ReleaseConnection(ConnectionState connection)
+    {
+        connection.SendQueue.Abort();
+        SocketUtils.ReleaseSocket(connection.ClientSocket);
+        connection.CloseSessions();
+        lock (connection.ReceiveBuffer)
+        {
+            connection.ReceiveBuffer.Dispose();
+        }
+        RemoveConnection(connection);
+    }
+
+    public void ReleaseConnection(IPEndPoint clientEndPoint)
+    {
+        ConnectionState connection = FindConnection(clientEndPoint);
+        if (connection != null)
+        {
+            ReleaseConnection(connection);
+        }
+    }
+
+    /// <summary>
+    /// Some broken NATs will reply to TCP KeepAlive even after the client initiating the connection has long gone,
+    /// This methods prevent such connections from hanging around indefinitely by sending an unsolicited ECHO response to make sure the connection is still alive.
+    /// </summary>
+    public void SendSMBKeepAlive(TimeSpan inactivityDuration)
+    {
+        List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
+        foreach (ConnectionState connection in connections)
+        {
+            if (connection.LastReceiveDT.Add(inactivityDuration) < DateTime.UtcNow &&
+                connection.LastSendDT.Add(inactivityDuration) < DateTime.UtcNow)
+            {
+                if (connection is SMB1ConnectionState)
                 {
-                    m_activeConnections.RemoveAt(connectionIndex);
-                    return true;
+                    // [MS-CIFS] Clients SHOULD, at minimum, send an SMB_COM_ECHO to the server every few minutes.
+                    // This means that an unsolicited SMB_COM_ECHO reply is not likely to be sent on a connection that is alive.
+                    Cloudless.SMB.SMB1.SMB1Message echoReply = SMB1.EchoHelper.GetUnsolicitedEchoReply();
+                    SMBServer.EnqueueMessage(connection, echoReply);
                 }
-                return false;
-            }
-        }
-
-        public void ReleaseConnection(ConnectionState connection)
-        {
-            connection.SendQueue.Abort();
-            SocketUtils.ReleaseSocket(connection.ClientSocket);
-            connection.CloseSessions();
-            lock (connection.ReceiveBuffer)
-            {
-                connection.ReceiveBuffer.Dispose();
-            }
-            RemoveConnection(connection);
-        }
-
-        public void ReleaseConnection(IPEndPoint clientEndPoint)
-        {
-            ConnectionState connection = FindConnection(clientEndPoint);
-            if (connection != null)
-            {
-                ReleaseConnection(connection);
-            }
-        }
-
-        /// <summary>
-        /// Some broken NATs will reply to TCP KeepAlive even after the client initiating the connection has long gone,
-        /// This methods prevent such connections from hanging around indefinitely by sending an unsolicited ECHO response to make sure the connection is still alive.
-        /// </summary>
-        public void SendSMBKeepAlive(TimeSpan inactivityDuration)
-        {
-            List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
-            foreach (ConnectionState connection in connections)
-            {
-                if (connection.LastReceiveDT.Add(inactivityDuration) < DateTime.UtcNow &&
-                    connection.LastSendDT.Add(inactivityDuration) < DateTime.UtcNow)
+                else if (connection is SMB2ConnectionState)
                 {
-                    if (connection is SMB1ConnectionState)
-                    {
-                        // [MS-CIFS] Clients SHOULD, at minimum, send an SMB_COM_ECHO to the server every few minutes.
-                        // This means that an unsolicited SMB_COM_ECHO reply is not likely to be sent on a connection that is alive.
-                        Cloudless.SMB.SMB1.SMB1Message echoReply = SMB1.EchoHelper.GetUnsolicitedEchoReply();
-                        SMBServer.EnqueueMessage(connection, echoReply);
-                    }
-                    else if (connection is SMB2ConnectionState)
-                    {
-                        Cloudless.SMB.SMB2.EchoResponse echoResponse = SMB2.EchoHelper.GetUnsolicitedEchoResponse();
-                        SMBServer.EnqueueResponse(connection, echoResponse);
-                    }
+                    Cloudless.SMB.SMB2.EchoResponse echoResponse = SMB2.EchoHelper.GetUnsolicitedEchoResponse();
+                    SMBServer.EnqueueResponse(connection, echoResponse);
                 }
             }
         }
+    }
 
-        public void ReleaseAllConnections()
+    public void ReleaseAllConnections()
+    {
+        List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
+        foreach (ConnectionState connection in connections)
         {
-            List<ConnectionState> connections = new List<ConnectionState>(m_activeConnections);
-            foreach (ConnectionState connection in connections)
-            {
-                ReleaseConnection(connection);
-            }
+            ReleaseConnection(connection);
         }
+    }
 
-        private ConnectionState FindConnection(IPEndPoint clientEndPoint)
+    private ConnectionState FindConnection(IPEndPoint clientEndPoint)
+    {
+        lock (m_activeConnections)
         {
-            lock (m_activeConnections)
+            for (int index = 0; index < m_activeConnections.Count; index++)
             {
-                for (int index = 0; index < m_activeConnections.Count; index++)
+                if (m_activeConnections[index].ClientEndPoint.Equals(clientEndPoint))
                 {
-                    if (m_activeConnections[index].ClientEndPoint.Equals(clientEndPoint))
-                    {
-                        return m_activeConnections[index];
-                    }
+                    return m_activeConnections[index];
                 }
             }
-            return null;
         }
+        return null;
+    }
 
-        public List<SessionInformation> GetSessionsInformation()
+    public List<SessionInformation> GetSessionsInformation()
+    {
+        List<SessionInformation> result = new List<SessionInformation>();
+        lock (m_activeConnections)
         {
-            List<SessionInformation> result = new List<SessionInformation>();
-            lock (m_activeConnections)
+            foreach (ConnectionState connection in m_activeConnections)
             {
-                foreach (ConnectionState connection in m_activeConnections)
-                {
-                    List<SessionInformation> sessions = connection.GetSessionsInformation();
-                    result.AddRange(sessions);
-                }
+                List<SessionInformation> sessions = connection.GetSessionsInformation();
+                result.AddRange(sessions);
             }
-            return result;
         }
+        return result;
     }
 }

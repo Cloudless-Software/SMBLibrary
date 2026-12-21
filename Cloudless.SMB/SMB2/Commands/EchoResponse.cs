@@ -6,46 +6,43 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+/// <summary>
+/// SMB2 ECHO Response
+/// </summary>
+public class EchoResponse : SMB2Command
 {
-    /// <summary>
-    /// SMB2 ECHO Response
-    /// </summary>
-    public class EchoResponse : SMB2Command
+    public const int DeclaredSize = 4;
+
+    private ushort StructureSize;
+    public ushort Reserved;
+
+    public EchoResponse() : base(SMB2CommandName.Echo)
     {
-        public const int DeclaredSize = 4;
+        Header.IsResponse = true;
+        StructureSize = DeclaredSize;
+    }
 
-        private ushort StructureSize;
-        public ushort Reserved;
+    public EchoResponse(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
+        Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
+    }
 
-        public EchoResponse() : base(SMB2CommandName.Echo)
+    public override void WriteCommandBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
+        LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved);
+    }
+
+    public override int CommandLength
+    {
+        get
         {
-            Header.IsResponse = true;
-            StructureSize = DeclaredSize;
-        }
-
-        public EchoResponse(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            StructureSize = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 0);
-            Reserved = LittleEndianConverter.ToUInt16(buffer, offset + SMB2Header.Length + 2);
-        }
-
-        public override void WriteCommandBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt16(buffer, offset + 0, StructureSize);
-            LittleEndianWriter.WriteUInt16(buffer, offset + 2, Reserved);
-        }
-
-        public override int CommandLength
-        {
-            get
-            {
-                return DeclaredSize;
-            }
+            return DeclaredSize;
         }
     }
 }

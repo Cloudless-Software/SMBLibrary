@@ -6,53 +6,50 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.NetBios;
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public class NameServiceClient
 {
-    public class NameServiceClient
+    public static readonly int NetBiosNameServicePort = 137;
+
+    private IPAddress m_serverAddress;
+
+    public NameServiceClient(IPAddress serverAddress)
     {
-        public static readonly int NetBiosNameServicePort = 137;
+        m_serverAddress = serverAddress;
+    }
 
-        private IPAddress m_serverAddress;
-
-        public NameServiceClient(IPAddress serverAddress)
+    public string GetServerName()
+    {
+        NodeStatusRequest request = new NodeStatusRequest();
+        request.Header.QDCount = 1;
+        request.Question.Name = "*".PadRight(16, '\0');
+        NodeStatusResponse response = SendNodeStatusRequest(request);
+        foreach (KeyValuePair<string, NameFlags> entry in response.Names)
         {
-            m_serverAddress = serverAddress;
-        }
-
-        public string GetServerName()
-        {
-            NodeStatusRequest request = new NodeStatusRequest();
-            request.Header.QDCount = 1;
-            request.Question.Name = "*".PadRight(16, '\0');
-            NodeStatusResponse response = SendNodeStatusRequest(request);
-            foreach (KeyValuePair<string, NameFlags> entry in response.Names)
+            NetBiosSuffix suffix = NetBiosUtils.GetSuffixFromMSNetBiosName(entry.Key);
+            if (suffix == NetBiosSuffix.FileServerService)
             {
-                NetBiosSuffix suffix = NetBiosUtils.GetSuffixFromMSNetBiosName(entry.Key);
-                if (suffix == NetBiosSuffix.FileServerService)
-                {
-                    return entry.Key;
-                }
+                return entry.Key;
             }
-
-            return null;
         }
 
-        private NodeStatusResponse SendNodeStatusRequest(NodeStatusRequest request)
-        {
-            UdpClient client = new UdpClient();
-            IPEndPoint serverEndPoint = new IPEndPoint(m_serverAddress, NetBiosNameServicePort);
-            client.Connect(serverEndPoint);
+        return null;
+    }
 
-            byte[] requestBytes = request.GetBytes();
-            client.Send(requestBytes, requestBytes.Length);
-            byte[] responseBytes = client.Receive(ref serverEndPoint);
-            return new NodeStatusResponse(responseBytes, 0);
-        }
+    private NodeStatusResponse SendNodeStatusRequest(NodeStatusRequest request)
+    {
+        UdpClient client = new UdpClient();
+        IPEndPoint serverEndPoint = new IPEndPoint(m_serverAddress, NetBiosNameServicePort);
+        client.Connect(serverEndPoint);
+
+        byte[] requestBytes = request.GetBytes();
+        client.Send(requestBytes, requestBytes.Length);
+        byte[] responseBytes = client.Receive(ref serverEndPoint);
+        return new NodeStatusResponse(responseBytes, 0);
     }
 }

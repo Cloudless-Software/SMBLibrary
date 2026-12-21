@@ -6,44 +6,41 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_WRITE_RAW Interim Response
+/// </summary>
+public class WriteRawInterimResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_WRITE_RAW Interim Response
-    /// </summary>
-    public class WriteRawInterimResponse : SMB1Command
+    public const int ParametersLength = 2;
+    // Parameters;
+    public ushort Available;
+
+    public WriteRawInterimResponse() : base()
+    {}
+
+    public WriteRawInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
     {
-        public const int ParametersLength = 2;
-        // Parameters;
-        public ushort Available;
+        Available = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
+    }
 
-        public WriteRawInterimResponse() : base()
-        {}
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, Available);
 
-        public WriteRawInterimResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get 
         {
-            Available = LittleEndianConverter.ToUInt16(this.SMBParameters, 0);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 0, Available);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get 
-            {
-                return CommandName.SMB_COM_WRITE_RAW;
-            }
+            return CommandName.SMB_COM_WRITE_RAW;
         }
     }
 }

@@ -6,29 +6,26 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// NT_TRANSACT_SET_SECURITY_DESC Response
+/// </summary>
+public class NTTransactSetSecurityDescriptorResponse : NTTransactSubcommand
 {
-    /// <summary>
-    /// NT_TRANSACT_SET_SECURITY_DESC Response
-    /// </summary>
-    public class NTTransactSetSecurityDescriptorResponse : NTTransactSubcommand
+    public const int ParametersLength = 0;
+
+    public NTTransactSetSecurityDescriptorResponse()
     {
-        public const int ParametersLength = 0;
+    }
 
-        public NTTransactSetSecurityDescriptorResponse()
+    public override NTTransactSubcommandName SubcommandName
+    {
+        get
         {
-        }
-
-        public override NTTransactSubcommandName SubcommandName
-        {
-            get
-            {
-                return NTTransactSubcommandName.NT_TRANSACT_SET_SECURITY_DESC;
-            }
+            return NTTransactSubcommandName.NT_TRANSACT_SET_SECURITY_DESC;
         }
     }
 }

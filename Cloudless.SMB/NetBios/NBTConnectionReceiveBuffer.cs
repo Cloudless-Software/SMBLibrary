@@ -6,157 +6,154 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Buffers;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <remarks>
+/// NBTConnectionReceiveBuffer is not thread-safe.
+/// </remarks>
+public class NBTConnectionReceiveBuffer : IDisposable
 {
-    /// <remarks>
-    /// NBTConnectionReceiveBuffer is not thread-safe.
-    /// </remarks>
-    public class NBTConnectionReceiveBuffer : IDisposable
+    private byte[] m_buffer;
+    private int m_readOffset = 0;
+    private int m_bytesInBuffer = 0;
+    private int? m_packetLength;
+
+    public NBTConnectionReceiveBuffer() : this(SessionPacket.MaxSessionPacketLength)
     {
-        private byte[] m_buffer;
-        private int m_readOffset = 0;
-        private int m_bytesInBuffer = 0;
-        private int? m_packetLength;
+    }
 
-        public NBTConnectionReceiveBuffer() : this(SessionPacket.MaxSessionPacketLength)
+    /// <param name="bufferLength">Must be large enough to hold the largest possible NBT packet</param>
+    public NBTConnectionReceiveBuffer(int bufferLength)
+    {
+        if (bufferLength < SessionPacket.MaxSessionPacketLength)
         {
+            throw new ArgumentException("bufferLength must be large enough to hold the largest possible NBT packet");
         }
 
-        /// <param name="bufferLength">Must be large enough to hold the largest possible NBT packet</param>
-        public NBTConnectionReceiveBuffer(int bufferLength)
+        m_buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
+    }
+
+    public void IncreaseBufferSize(int bufferLength)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
+        if (m_bytesInBuffer > 0)
         {
-            if (bufferLength < SessionPacket.MaxSessionPacketLength)
+            Array.Copy(m_buffer, m_readOffset, buffer, 0, m_bytesInBuffer);
+            m_readOffset = 0;
+        }
+
+        ArrayPool<byte>.Shared.Return(m_buffer);
+        m_buffer = buffer;
+    }
+
+    public void SetNumberOfBytesReceived(int numberOfBytesReceived)
+    {
+        m_bytesInBuffer += numberOfBytesReceived;
+    }
+
+    public bool HasCompletePacket()
+    {
+        if (m_bytesInBuffer >= 4)
+        {
+            if (!m_packetLength.HasValue)
             {
-                throw new ArgumentException("bufferLength must be large enough to hold the largest possible NBT packet");
+                m_packetLength = SessionPacket.GetSessionPacketLength(m_buffer, m_readOffset);
             }
-
-            m_buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
+            return m_bytesInBuffer >= m_packetLength.Value;
         }
+        return false;
+    }
 
-        public void IncreaseBufferSize(int bufferLength)
+    /// <summary>
+    /// HasCompletePacket must be called and return true before calling DequeuePacket
+    /// </summary>
+    /// <exception cref="System.IO.InvalidDataException"></exception>
+    public SessionPacket DequeuePacket()
+    {
+        SessionPacket packet;
+        try
         {
-            byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
-            if (m_bytesInBuffer > 0)
+            packet = SessionPacket.GetSessionPacket(m_buffer, m_readOffset);
+        }
+        catch (IndexOutOfRangeException ex)
+        {
+            throw new InvalidDataException("Invalid NetBIOS session packet", ex);
+        }
+        RemovePacketBytes();
+        return packet;
+    }
+
+    /// <summary>
+    /// HasCompletePDU must be called and return true before calling DequeuePDUBytes
+    /// </summary>
+    public byte[] DequeuePacketBytes()
+    {
+        byte[] packetBytes = ByteReader.ReadBytes(m_buffer, m_readOffset, m_packetLength.Value);
+        RemovePacketBytes();
+        return packetBytes;
+    }
+
+    private void RemovePacketBytes()
+    {
+        m_bytesInBuffer -= m_packetLength.Value;
+        if (m_bytesInBuffer == 0)
+        {
+            m_readOffset = 0;
+            m_packetLength = null;
+        }
+        else
+        {
+            m_readOffset += m_packetLength.Value;
+            m_packetLength = null;
+            if (!HasCompletePacket())
             {
-                Array.Copy(m_buffer, m_readOffset, buffer, 0, m_bytesInBuffer);
+                Array.Copy(m_buffer, m_readOffset, m_buffer, 0, m_bytesInBuffer);
                 m_readOffset = 0;
             }
+        }
+    }
 
+    public void Dispose()
+    {
+        if (m_buffer != null)
+        {
             ArrayPool<byte>.Shared.Return(m_buffer);
-            m_buffer = buffer;
+            m_buffer = null;
         }
+    }
 
-        public void SetNumberOfBytesReceived(int numberOfBytesReceived)
+    public byte[] Buffer
+    {
+        get
         {
-            m_bytesInBuffer += numberOfBytesReceived;
+            return m_buffer;
         }
+    }
 
-        public bool HasCompletePacket()
+    public int WriteOffset
+    {
+        get
         {
-            if (m_bytesInBuffer >= 4)
-            {
-                if (!m_packetLength.HasValue)
-                {
-                    m_packetLength = SessionPacket.GetSessionPacketLength(m_buffer, m_readOffset);
-                }
-                return m_bytesInBuffer >= m_packetLength.Value;
-            }
-            return false;
+            return m_readOffset + m_bytesInBuffer;
         }
+    }
 
-        /// <summary>
-        /// HasCompletePacket must be called and return true before calling DequeuePacket
-        /// </summary>
-        /// <exception cref="System.IO.InvalidDataException"></exception>
-        public SessionPacket DequeuePacket()
+    public int BytesInBuffer
+    {
+        get
         {
-            SessionPacket packet;
-            try
-            {
-                packet = SessionPacket.GetSessionPacket(m_buffer, m_readOffset);
-            }
-            catch (IndexOutOfRangeException ex)
-            {
-                throw new InvalidDataException("Invalid NetBIOS session packet", ex);
-            }
-            RemovePacketBytes();
-            return packet;
+            return m_bytesInBuffer;
         }
+    }
 
-        /// <summary>
-        /// HasCompletePDU must be called and return true before calling DequeuePDUBytes
-        /// </summary>
-        public byte[] DequeuePacketBytes()
+    public int AvailableLength
+    {
+        get
         {
-            byte[] packetBytes = ByteReader.ReadBytes(m_buffer, m_readOffset, m_packetLength.Value);
-            RemovePacketBytes();
-            return packetBytes;
-        }
-
-        private void RemovePacketBytes()
-        {
-            m_bytesInBuffer -= m_packetLength.Value;
-            if (m_bytesInBuffer == 0)
-            {
-                m_readOffset = 0;
-                m_packetLength = null;
-            }
-            else
-            {
-                m_readOffset += m_packetLength.Value;
-                m_packetLength = null;
-                if (!HasCompletePacket())
-                {
-                    Array.Copy(m_buffer, m_readOffset, m_buffer, 0, m_bytesInBuffer);
-                    m_readOffset = 0;
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            if (m_buffer != null)
-            {
-                ArrayPool<byte>.Shared.Return(m_buffer);
-                m_buffer = null;
-            }
-        }
-
-        public byte[] Buffer
-        {
-            get
-            {
-                return m_buffer;
-            }
-        }
-
-        public int WriteOffset
-        {
-            get
-            {
-                return m_readOffset + m_bytesInBuffer;
-            }
-        }
-
-        public int BytesInBuffer
-        {
-            get
-            {
-                return m_bytesInBuffer;
-            }
-        }
-
-        public int AvailableLength
-        {
-            get
-            {
-                return m_buffer.Length - (m_readOffset + m_bytesInBuffer);
-            }
+            return m_buffer.Length - (m_readOffset + m_bytesInBuffer);
         }
     }
 }

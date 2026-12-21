@@ -6,20 +6,17 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB
-{
-    public class UnsupportedInformationLevelException : Exception
-    {
-        public UnsupportedInformationLevelException() : base()
-        {
-        }
+namespace Cloudless.SMB;
 
-        public UnsupportedInformationLevelException(string message) : base(message)
-        {
-        }
+public class UnsupportedInformationLevelException : Exception
+{
+    public UnsupportedInformationLevelException() : base()
+    {
+    }
+
+    public UnsupportedInformationLevelException(string message) : base(message)
+    {
     }
 }

@@ -6,34 +6,31 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_CREATE_DIRECTORY Response.
+/// This command is obsolete.
+/// This command is used by Windows NT4 SP6.
+/// </summary>
+public class CreateDirectoryResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_CREATE_DIRECTORY Response.
-    /// This command is obsolete.
-    /// This command is used by Windows NT4 SP6.
-    /// </summary>
-    public class CreateDirectoryResponse : SMB1Command
+    public CreateDirectoryResponse() : base()
     {
-        public CreateDirectoryResponse() : base()
-        {
-        }
+    }
 
-        public CreateDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+    public CreateDirectoryResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_CREATE_DIRECTORY;
-            }
+            return CommandName.SMB_COM_CREATE_DIRECTORY;
         }
     }
 }

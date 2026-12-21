@@ -6,38 +6,35 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.SMB1;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server.SMB1
+namespace Cloudless.SMB.Server.SMB1;
+
+internal partial class SMB1FileStoreHelper
 {
-    internal partial class SMB1FileStoreHelper
+    public static NTStatus GetFileSystemInformation(out QueryFSInformation result, INTFileStore fileStore, QueryFSInformationLevel informationLevel)
     {
-        public static NTStatus GetFileSystemInformation(out QueryFSInformation result, INTFileStore fileStore, QueryFSInformationLevel informationLevel)
+        result = null;
+        FileSystemInformationClass informationClass;
+        try
         {
-            result = null;
-            FileSystemInformationClass informationClass;
-            try
-            {
-                informationClass = QueryFSInformationHelper.ToFileSystemInformationClass(informationLevel);
-            }
-            catch (UnsupportedInformationLevelException)
-            {
-                return NTStatus.STATUS_OS2_INVALID_LEVEL;
-            }
-
-            FileSystemInformation fsInfo;
-            NTStatus status = fileStore.GetFileSystemInformation(out fsInfo, informationClass);
-            if (status != NTStatus.STATUS_SUCCESS)
-            {
-                return status;
-            }
-
-            result = QueryFSInformationHelper.FromFileSystemInformation(fsInfo);
-            return NTStatus.STATUS_SUCCESS;
+            informationClass = QueryFSInformationHelper.ToFileSystemInformationClass(informationLevel);
         }
+        catch (UnsupportedInformationLevelException)
+        {
+            return NTStatus.STATUS_OS2_INVALID_LEVEL;
+        }
+
+        FileSystemInformation fsInfo;
+        NTStatus status = fileStore.GetFileSystemInformation(out fsInfo, informationClass);
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return status;
+        }
+
+        result = QueryFSInformationHelper.FromFileSystemInformation(fsInfo);
+        return NTStatus.STATUS_SUCCESS;
     }
 }

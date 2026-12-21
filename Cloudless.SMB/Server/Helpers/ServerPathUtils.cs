@@ -6,64 +6,61 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server
-{
-    public class ServerPathUtils
-    {
-        /// <param name="path">UNC path, e.g. '\\192.168.1.1\Shared'</param>
-        /// <returns>e.g. \Shared</returns>
-        public static string GetRelativeServerPath(string path)
-        {
-            if (path.StartsWith(@"\\"))
-            {
-                int index = path.IndexOf('\\', 2);
-                if (index > 0)
-                {
-                    return path.Substring(index);
-                }
-                else
-                {
-                    return String.Empty;
-                }
-            }
-            return path;
-        }
+namespace Cloudless.SMB.Server;
 
-        /// <param name="path">UNC path, e.g. '\\192.168.1.1\Shared\*'</param>
-        /// <returns>e.g. \*</returns>
-        public static string GetRelativeSharePath(string path)
+public class ServerPathUtils
+{
+    /// <param name="path">UNC path, e.g. '\\192.168.1.1\Shared'</param>
+    /// <returns>e.g. \Shared</returns>
+    public static string GetRelativeServerPath(string path)
+    {
+        if (path.StartsWith(@"\\"))
         {
-            string relativePath = GetRelativeServerPath(path);
-            int index = relativePath.IndexOf('\\', 1);
+            int index = path.IndexOf('\\', 2);
             if (index > 0)
             {
                 return path.Substring(index);
             }
             else
             {
-                return @"\";
+                return String.Empty;
             }
         }
+        return path;
+    }
 
-        public static string GetShareName(string path)
+    /// <param name="path">UNC path, e.g. '\\192.168.1.1\Shared\*'</param>
+    /// <returns>e.g. \*</returns>
+    public static string GetRelativeSharePath(string path)
+    {
+        string relativePath = GetRelativeServerPath(path);
+        int index = relativePath.IndexOf('\\', 1);
+        if (index > 0)
         {
-            string relativePath = GetRelativeServerPath(path);
-            if (relativePath.StartsWith(@"\"))
-            {
-                relativePath = relativePath.Substring(1);
-            }
-
-            int indexOfSeparator = relativePath.IndexOf(@"\");
-            if (indexOfSeparator >= 0)
-            {
-                relativePath = relativePath.Substring(0, indexOfSeparator);
-            }
-            return relativePath;
+            return path.Substring(index);
         }
+        else
+        {
+            return @"\";
+        }
+    }
+
+    public static string GetShareName(string path)
+    {
+        string relativePath = GetRelativeServerPath(path);
+        if (relativePath.StartsWith(@"\"))
+        {
+            relativePath = relativePath.Substring(1);
+        }
+
+        int indexOfSeparator = relativePath.IndexOf(@"\");
+        if (indexOfSeparator >= 0)
+        {
+            relativePath = relativePath.Substring(0, indexOfSeparator);
+        }
+        return relativePath;
     }
 }

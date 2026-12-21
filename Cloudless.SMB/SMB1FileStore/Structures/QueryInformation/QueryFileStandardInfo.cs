@@ -6,57 +6,54 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_QUERY_FILE_STANDARD_INFO
+/// </summary>
+public class QueryFileStandardInfo : QueryInformation
 {
-    /// <summary>
-    /// SMB_QUERY_FILE_STANDARD_INFO
-    /// </summary>
-    public class QueryFileStandardInfo : QueryInformation
+    public const int Length = 22;
+
+    public long AllocationSize;
+    public long EndOfFile;
+    public uint NumberOfLinks;
+    public bool DeletePending;
+    public bool Directory;
+
+    public QueryFileStandardInfo()
     {
-        public const int Length = 22;
+    }
 
-        public long AllocationSize;
-        public long EndOfFile;
-        public uint NumberOfLinks;
-        public bool DeletePending;
-        public bool Directory;
+    public QueryFileStandardInfo(byte[] buffer, int offset)
+    {
+        AllocationSize = LittleEndianReader.ReadInt64(buffer, ref offset);
+        EndOfFile = LittleEndianReader.ReadInt64(buffer, ref offset);
+        NumberOfLinks = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        DeletePending = (ByteReader.ReadByte(buffer, ref offset) > 0);
+        Directory = (ByteReader.ReadByte(buffer, ref offset) > 0);
+    }
 
-        public QueryFileStandardInfo()
+    public override byte[] GetBytes()
+    {
+        byte[] buffer = new byte[Length];
+        int offset = 0;
+        LittleEndianWriter.WriteInt64(buffer, ref offset, AllocationSize);
+        LittleEndianWriter.WriteInt64(buffer, ref offset, EndOfFile);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, NumberOfLinks);
+        ByteWriter.WriteByte(buffer, ref offset, Convert.ToByte(DeletePending));
+        ByteWriter.WriteByte(buffer, ref offset, Convert.ToByte(Directory));
+        return buffer;
+    }
+
+    public override QueryInformationLevel InformationLevel
+    {
+        get
         {
-        }
-
-        public QueryFileStandardInfo(byte[] buffer, int offset)
-        {
-            AllocationSize = LittleEndianReader.ReadInt64(buffer, ref offset);
-            EndOfFile = LittleEndianReader.ReadInt64(buffer, ref offset);
-            NumberOfLinks = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            DeletePending = (ByteReader.ReadByte(buffer, ref offset) > 0);
-            Directory = (ByteReader.ReadByte(buffer, ref offset) > 0);
-        }
-
-        public override byte[] GetBytes()
-        {
-            byte[] buffer = new byte[Length];
-            int offset = 0;
-            LittleEndianWriter.WriteInt64(buffer, ref offset, AllocationSize);
-            LittleEndianWriter.WriteInt64(buffer, ref offset, EndOfFile);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, NumberOfLinks);
-            ByteWriter.WriteByte(buffer, ref offset, Convert.ToByte(DeletePending));
-            ByteWriter.WriteByte(buffer, ref offset, Convert.ToByte(Directory));
-            return buffer;
-        }
-
-        public override QueryInformationLevel InformationLevel
-        {
-            get
-            {
-                return QueryInformationLevel.SMB_QUERY_FILE_STANDARD_INFO;
-            }
+            return QueryInformationLevel.SMB_QUERY_FILE_STANDARD_INFO;
         }
     }
 }

@@ -6,42 +6,39 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+public class NDRConformantArray<T> : List<T>, INDRStructure where T : INDRStructure, new()
 {
-    public class NDRConformantArray<T> : List<T>, INDRStructure where T : INDRStructure, new()
+    /// <summary>
+    /// See DCE 1.1: Remote Procedure Call - 14.3.3.2 - Uni-dimensional Conformant Arrays
+    /// </summary>
+    /// <param name="parser"></param>
+    public void Read(NDRParser parser)
     {
-        /// <summary>
-        /// See DCE 1.1: Remote Procedure Call - 14.3.3.2 - Uni-dimensional Conformant Arrays
-        /// </summary>
-        /// <param name="parser"></param>
-        public void Read(NDRParser parser)
+        parser.BeginStructure();
+        uint maxCount = parser.ReadUInt32();
+        for (int index = 0; index < maxCount; index++)
         {
-            parser.BeginStructure();
-            uint maxCount = parser.ReadUInt32();
-            for (int index = 0; index < maxCount; index++)
-            {
-                T entry = new T();
-                entry.Read(parser);
-                this.Add(entry);
-            }
-
-            parser.EndStructure();
+            T entry = new T();
+            entry.Read(parser);
+            this.Add(entry);
         }
 
-        public void Write(NDRWriter writer)
+        parser.EndStructure();
+    }
+
+    public void Write(NDRWriter writer)
+    {
+        writer.BeginStructure();
+        uint maxCount = (uint)this.Count;
+        writer.WriteUInt32(maxCount);
+        for (int index = 0; index < this.Count; index++)
         {
-            writer.BeginStructure();
-            uint maxCount = (uint)this.Count;
-            writer.WriteUInt32(maxCount);
-            for (int index = 0; index < this.Count; index++)
-            {
-                this[index].Write(writer);
-            }
-            writer.EndStructure();
+            this[index].Write(writer);
         }
+        writer.EndStructure();
     }
 }

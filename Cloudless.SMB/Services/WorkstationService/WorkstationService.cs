@@ -6,109 +6,106 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+/// <summary>
+/// [MS-WKST]
+/// </summary>
+public class WorkstationService : RemoteService
 {
-    /// <summary>
-    /// [MS-WKST]
-    /// </summary>
-    public class WorkstationService : RemoteService
+    public const string ServicePipeName = @"wkssvc";
+    public static readonly Guid ServiceInterfaceGuid = new Guid("6BFFD098-A112-3610-9833-46C3F87E345A");
+    public const int ServiceVersion = 1;
+
+    private uint m_platformID;
+    private string m_computerName;
+    private string m_lanGroup;
+    private uint m_verMajor;
+    private uint m_verMinor;
+
+    public WorkstationService(string computerName, string lanGroup)
     {
-        public const string ServicePipeName = @"wkssvc";
-        public static readonly Guid ServiceInterfaceGuid = new Guid("6BFFD098-A112-3610-9833-46C3F87E345A");
-        public const int ServiceVersion = 1;
+        m_platformID = (uint)PlatformName.NT;
+        m_computerName = computerName;
+        m_lanGroup = lanGroup;
+        m_verMajor = 5;
+        m_verMinor = 2;
+    }
 
-        private uint m_platformID;
-        private string m_computerName;
-        private string m_lanGroup;
-        private uint m_verMajor;
-        private uint m_verMinor;
-
-        public WorkstationService(string computerName, string lanGroup)
+    public override byte[] GetResponseBytes(ushort opNum, byte[] requestBytes)
+    {
+        switch ((WorkstationServiceOpName)opNum)
         {
-            m_platformID = (uint)PlatformName.NT;
-            m_computerName = computerName;
-            m_lanGroup = lanGroup;
-            m_verMajor = 5;
-            m_verMinor = 2;
+            case WorkstationServiceOpName.NetrWkstaGetInfo:
+                NetrWkstaGetInfoRequest request = new NetrWkstaGetInfoRequest(requestBytes);
+                NetrWkstaGetInfoResponse response = GetNetrWkstaGetInfoResponse(request);
+                return response.GetBytes();
+            default:
+                throw new UnsupportedOpNumException();
         }
+    }
 
-        public override byte[] GetResponseBytes(ushort opNum, byte[] requestBytes)
+    public NetrWkstaGetInfoResponse GetNetrWkstaGetInfoResponse(NetrWkstaGetInfoRequest request)
+    {
+        NetrWkstaGetInfoResponse response = new NetrWkstaGetInfoResponse();
+        switch (request.Level)
         {
-            switch ((WorkstationServiceOpName)opNum)
-            {
-                case WorkstationServiceOpName.NetrWkstaGetInfo:
-                    NetrWkstaGetInfoRequest request = new NetrWkstaGetInfoRequest(requestBytes);
-                    NetrWkstaGetInfoResponse response = GetNetrWkstaGetInfoResponse(request);
-                    return response.GetBytes();
-                default:
-                    throw new UnsupportedOpNumException();
-            }
+            case 100:
+                {
+                    WorkstationInfo100 info = new WorkstationInfo100();
+                    info.PlatformID = m_platformID;
+                    info.ComputerName.Value = m_computerName;
+                    info.LanGroup.Value = m_lanGroup;
+                    info.VerMajor = m_verMajor;
+                    info.VerMinor = m_verMinor;
+                    response.WkstaInfo = new WorkstationInfo(info);
+                    response.Result = Win32Error.ERROR_SUCCESS;
+                    return response;
+                }
+            case 101:
+                {
+                    WorkstationInfo101 info = new WorkstationInfo101();
+                    info.PlatformID = m_platformID;
+                    info.ComputerName.Value = m_computerName;
+                    info.LanGroup.Value = m_lanGroup;
+                    info.VerMajor = m_verMajor;
+                    info.VerMinor = m_verMinor;
+                    info.LanRoot.Value = m_lanGroup;
+                    response.WkstaInfo = new WorkstationInfo(info);
+                    response.Result = Win32Error.ERROR_SUCCESS;
+                    return response;
+                }
+            case 102:
+            case 502:
+                {
+                    response.WkstaInfo = new WorkstationInfo(request.Level);
+                    response.Result = Win32Error.ERROR_NOT_SUPPORTED;
+                    return response;
+                }
+            default:
+                {
+                    response.WkstaInfo = new WorkstationInfo(request.Level);
+                    response.Result = Win32Error.ERROR_INVALID_LEVEL;
+                    return response;
+                }
         }
+    }
 
-        public NetrWkstaGetInfoResponse GetNetrWkstaGetInfoResponse(NetrWkstaGetInfoRequest request)
+    public override Guid InterfaceGuid
+    {
+        get
         {
-            NetrWkstaGetInfoResponse response = new NetrWkstaGetInfoResponse();
-            switch (request.Level)
-            {
-                case 100:
-                    {
-                        WorkstationInfo100 info = new WorkstationInfo100();
-                        info.PlatformID = m_platformID;
-                        info.ComputerName.Value = m_computerName;
-                        info.LanGroup.Value = m_lanGroup;
-                        info.VerMajor = m_verMajor;
-                        info.VerMinor = m_verMinor;
-                        response.WkstaInfo = new WorkstationInfo(info);
-                        response.Result = Win32Error.ERROR_SUCCESS;
-                        return response;
-                    }
-                case 101:
-                    {
-                        WorkstationInfo101 info = new WorkstationInfo101();
-                        info.PlatformID = m_platformID;
-                        info.ComputerName.Value = m_computerName;
-                        info.LanGroup.Value = m_lanGroup;
-                        info.VerMajor = m_verMajor;
-                        info.VerMinor = m_verMinor;
-                        info.LanRoot.Value = m_lanGroup;
-                        response.WkstaInfo = new WorkstationInfo(info);
-                        response.Result = Win32Error.ERROR_SUCCESS;
-                        return response;
-                    }
-                case 102:
-                case 502:
-                    {
-                        response.WkstaInfo = new WorkstationInfo(request.Level);
-                        response.Result = Win32Error.ERROR_NOT_SUPPORTED;
-                        return response;
-                    }
-                default:
-                    {
-                        response.WkstaInfo = new WorkstationInfo(request.Level);
-                        response.Result = Win32Error.ERROR_INVALID_LEVEL;
-                        return response;
-                    }
-            }
+            return ServiceInterfaceGuid;
         }
+    }
 
-        public override Guid InterfaceGuid
+    public override string PipeName
+    {
+        get
         {
-            get
-            {
-                return ServiceInterfaceGuid;
-            }
-        }
-
-        public override string PipeName
-        {
-            get
-            {
-                return ServicePipeName;
-            }
+            return ServicePipeName;
         }
     }
 }

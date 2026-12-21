@@ -6,31 +6,29 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public enum LockStatus : byte
 {
-    public enum LockStatus : byte
+    NoOpLockWasRequestedOrGranted = 0x00,
+    OpLockWasRequestedAndGranted = 0x01,
+}
+
+public struct ActionTaken
+{
+    public OpenResult OpenResult;
+    public LockStatus LockStatus;
+
+    public ActionTaken(byte[] buffer, int offset)
     {
-        NoOpLockWasRequestedOrGranted = 0x00,
-        OpLockWasRequestedAndGranted = 0x01,
+        OpenResult = (OpenResult)(buffer[offset + 0] & 0x03);
+        LockStatus = (LockStatus)(buffer[offset + 1] >> 7);
     }
 
-    public struct ActionTaken
+    public void WriteBytes(byte[] buffer, int offset)
     {
-        public OpenResult OpenResult;
-        public LockStatus LockStatus;
-
-        public ActionTaken(byte[] buffer, int offset)
-        {
-            OpenResult = (OpenResult)(buffer[offset + 0] & 0x03);
-            LockStatus = (LockStatus)(buffer[offset + 1] >> 7);
-        }
-
-        public void WriteBytes(byte[] buffer, int offset)
-        {
-            buffer[offset + 0] = (byte)((byte)OpenResult & 0x03);
-            buffer[offset + 1] = (byte)((byte)LockStatus << 7);
-        }
+        buffer[offset + 0] = (byte)((byte)OpenResult & 0x03);
+        buffer[offset + 1] = (byte)((byte)LockStatus << 7);
     }
 }

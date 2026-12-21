@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.20 - FileInternalInformation
+/// </summary>
+public class FileInternalInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.20 - FileInternalInformation
-    /// </summary>
-    public class FileInternalInformation : FileInformation
+    public const int FixedLength = 8;
+
+    public long IndexNumber;
+
+    public FileInternalInformation()
     {
-        public const int FixedLength = 8;
+    }
 
-        public long IndexNumber;
+    public FileInternalInformation(byte[] buffer, int offset)
+    {
+        IndexNumber = LittleEndianConverter.ToInt64(buffer, offset + 0);
+    }
 
-        public FileInternalInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteInt64(buffer, offset + 0, IndexNumber);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileInternalInformation;
         }
+    }
 
-        public FileInternalInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            IndexNumber = LittleEndianConverter.ToInt64(buffer, offset + 0);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteInt64(buffer, offset + 0, IndexNumber);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileInternalInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

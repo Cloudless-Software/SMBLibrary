@@ -6,19 +6,18 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-namespace Cloudless.SMB.Client.Authentication
+namespace Cloudless.SMB.Client.Authentication;
+
+public interface IAuthenticationClient
 {
-    public interface IAuthenticationClient
-    {
-        /// <returns>Credentials blob or null if security blob is invalid</returns>
-        byte[] InitializeSecurityContext(byte[] securityBlob);
+    /// <returns>Credentials blob or null if security blob is invalid</returns>
+    byte[] InitializeSecurityContext(byte[] securityBlob);
 
-        byte[] GetSessionKey();
+    byte[] GetSessionKey();
 
-        /// <summary>
-        /// Used when the client needs to perform login to an additional SMB server,
-        /// Only used when connecting to a DFS Namespace Server (DFS root).
-        /// </summary>
-        void ResetSecurityContext(string spn);
-    }
+    /// <summary>
+    /// Used when the client needs to perform login to an additional SMB server,
+    /// Only used when connecting to a DFS Namespace Server (DFS root).
+    /// </summary>
+    void ResetSecurityContext(string spn);
 }

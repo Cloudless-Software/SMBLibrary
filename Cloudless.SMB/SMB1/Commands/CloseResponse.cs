@@ -6,30 +6,27 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_CLOSE Response
+/// </summary>
+public class CloseResponse : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_CLOSE Response
-    /// </summary>
-    public class CloseResponse : SMB1Command
+    public CloseResponse() : base()
+    {}
+
+    public CloseResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    { }
+
+    public override CommandName CommandName
     {
-        public CloseResponse() : base()
-        {}
-
-        public CloseResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        { }
-
-        public override CommandName CommandName
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_CLOSE;
-            }
+            return CommandName.SMB_COM_CLOSE;
         }
     }
 }

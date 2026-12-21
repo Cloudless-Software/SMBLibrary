@@ -6,47 +6,44 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
-{
-    public class ServiceNameHelper
-    {
-        public static string GetServiceString(ServiceName serviceName)
-        {
-            switch (serviceName)
-            {
-                case ServiceName.DiskShare:
-                    return "A:";
-                case ServiceName.PrinterShare:
-                    return "LPT1:";
-                case ServiceName.NamedPipe:
-                    return "IPC";
-                case ServiceName.SerialCommunicationsDevice:
-                    return "COMM";
-                default:
-                    return "?????";
-            }
-        }
+namespace Cloudless.SMB.SMB1;
 
-        public static ServiceName GetServiceName(string serviceString)
+public class ServiceNameHelper
+{
+    public static string GetServiceString(ServiceName serviceName)
+    {
+        switch (serviceName)
         {
-            switch (serviceString)
-            {
-                case "A:":
-                    return ServiceName.DiskShare;
-                case "LPT1:":
-                    return ServiceName.PrinterShare;
-                case "IPC":
-                    return ServiceName.NamedPipe;
-                case "COMM":
-                    return ServiceName.SerialCommunicationsDevice;
-                default:
-                    return ServiceName.AnyType;
-            }
+            case ServiceName.DiskShare:
+                return "A:";
+            case ServiceName.PrinterShare:
+                return "LPT1:";
+            case ServiceName.NamedPipe:
+                return "IPC";
+            case ServiceName.SerialCommunicationsDevice:
+                return "COMM";
+            default:
+                return "?????";
+        }
+    }
+
+    public static ServiceName GetServiceName(string serviceString)
+    {
+        switch (serviceString)
+        {
+            case "A:":
+                return ServiceName.DiskShare;
+            case "LPT1:":
+                return ServiceName.PrinterShare;
+            case "IPC":
+                return ServiceName.NamedPipe;
+            case "COMM":
+                return ServiceName.SerialCommunicationsDevice;
+            default:
+                return ServiceName.AnyType;
         }
     }
 }

@@ -6,22 +6,20 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public interface ISMBFileStore : INTFileStore
 {
-    public interface ISMBFileStore : INTFileStore
+    NTStatus Disconnect();
+
+    uint MaxReadSize
     {
-        NTStatus Disconnect();
+        get;
+    }
 
-        uint MaxReadSize
-        {
-            get;
-        }
-
-        uint MaxWriteSize
-        {
-            get;
-        }
+    uint MaxWriteSize
+    {
+        get;
     }
 }

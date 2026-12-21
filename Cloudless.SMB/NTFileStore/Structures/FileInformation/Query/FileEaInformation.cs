@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.12 - FileEaInformation
+/// </summary>
+public class FileEaInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.12 - FileEaInformation
-    /// </summary>
-    public class FileEaInformation : FileInformation
+    public const int FixedLength = 4;
+
+    public uint EaSize;
+
+    public FileEaInformation()
     {
-        public const int FixedLength = 4;
+    }
 
-        public uint EaSize;
+    public FileEaInformation(byte[] buffer, int offset)
+    {
+        EaSize = LittleEndianConverter.ToUInt32(buffer, offset + 0);
+    }
 
-        public FileEaInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteUInt32(buffer, offset + 0, EaSize);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileEaInformation;
         }
+    }
 
-        public FileEaInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            EaSize = LittleEndianConverter.ToUInt32(buffer, offset + 0);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteUInt32(buffer, offset + 0, EaSize);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileEaInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

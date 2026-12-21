@@ -6,28 +6,25 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public class Transaction2InterimResponse : TransactionInterimResponse
 {
-    public class Transaction2InterimResponse : TransactionInterimResponse
+    public Transaction2InterimResponse() : base()
     {
-        public Transaction2InterimResponse() : base()
-        {
-        }
+    }
 
-        public Transaction2InterimResponse(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+    public Transaction2InterimResponse(byte[] buffer, int offset) : base(buffer, offset)
+    {
+    }
 
-        public override CommandName CommandName
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_TRANSACTION2;
-            }
+            return CommandName.SMB_COM_TRANSACTION2;
         }
     }
 }

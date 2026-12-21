@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// NT_TRANSACT_NOTIFY_CHANGE Response
+/// </summary>
+public class NTTransactNotifyChangeResponse : NTTransactSubcommand
 {
-    /// <summary>
-    /// NT_TRANSACT_NOTIFY_CHANGE Response
-    /// </summary>
-    public class NTTransactNotifyChangeResponse : NTTransactSubcommand
+    // Parameters:
+    public byte[] FileNotifyInformationBytes;
+
+    public NTTransactNotifyChangeResponse() : base()
     {
-        // Parameters:
-        public byte[] FileNotifyInformationBytes;
+    }
 
-        public NTTransactNotifyChangeResponse() : base()
-        {
-        }
+    public NTTransactNotifyChangeResponse(byte[] parameters) : base()
+    {
+        FileNotifyInformationBytes = parameters;
+    }
 
-        public NTTransactNotifyChangeResponse(byte[] parameters) : base()
-        {
-            FileNotifyInformationBytes = parameters;
-        }
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        return FileNotifyInformationBytes;
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
-        {
-            return FileNotifyInformationBytes;
-        }
+    public List<FileNotifyInformation> GetFileNotifyInformation()
+    {
+        return FileNotifyInformation.ReadList(FileNotifyInformationBytes, 0);
+    }
 
-        public List<FileNotifyInformation> GetFileNotifyInformation()
-        {
-            return FileNotifyInformation.ReadList(FileNotifyInformationBytes, 0);
-        }
+    public void SetFileNotifyInformation(List<FileNotifyInformation> notifyInformationList)
+    {
+        FileNotifyInformationBytes = FileNotifyInformation.GetBytes(notifyInformationList);
+    }
 
-        public void SetFileNotifyInformation(List<FileNotifyInformation> notifyInformationList)
+    public override NTTransactSubcommandName SubcommandName
+    {
+        get
         {
-            FileNotifyInformationBytes = FileNotifyInformation.GetBytes(notifyInformationList);
-        }
-
-        public override NTTransactSubcommandName SubcommandName
-        {
-            get
-            {
-                return NTTransactSubcommandName.NT_TRANSACT_NOTIFY_CHANGE;
-            }
+            return NTTransactSubcommandName.NT_TRANSACT_NOTIFY_CHANGE;
         }
     }
 }

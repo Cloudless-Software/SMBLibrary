@@ -6,72 +6,69 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// rpcconn_fault_hdr_t
+/// </summary>
+public class FaultPDU : RPCPDU
 {
-    /// <summary>
-    /// rpcconn_fault_hdr_t
-    /// </summary>
-    public class FaultPDU : RPCPDU
+    public const int FaultFieldsLength = 16;
+
+    public uint AllocationHint;
+    public ushort ContextID;
+    public byte CancelCount;
+    public byte Reserved;
+    public FaultStatus Status;
+    public uint Reserved2;
+    public byte[] Data;
+    public byte[] AuthVerifier;
+
+    public FaultPDU() : base()
     {
-        public const int FaultFieldsLength = 16;
+        PacketType = PacketTypeName.Fault;
+        Data = new byte[0];
+        AuthVerifier = new byte[0];
+    }
 
-        public uint AllocationHint;
-        public ushort ContextID;
-        public byte CancelCount;
-        public byte Reserved;
-        public FaultStatus Status;
-        public uint Reserved2;
-        public byte[] Data;
-        public byte[] AuthVerifier;
+    public FaultPDU(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        offset += CommonFieldsLength;
+        AllocationHint = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        ContextID = LittleEndianReader.ReadUInt16(buffer, ref offset);
+        CancelCount = ByteReader.ReadByte(buffer, ref offset);
+        Reserved = ByteReader.ReadByte(buffer, ref offset);
+        Status = (FaultStatus)LittleEndianReader.ReadUInt32(buffer, ref offset);
+        Reserved2 = LittleEndianReader.ReadUInt32(buffer, ref offset);
+        int dataLength = FragmentLength - AuthLength - offset;
+        Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
+        AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
+    }
 
-        public FaultPDU() : base()
+    public override byte[] GetBytes()
+    {
+        AuthLength = (ushort)AuthVerifier.Length;
+        byte[] buffer = new byte[Length];
+        WriteCommonFieldsBytes(buffer);
+        int offset = CommonFieldsLength;
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, AllocationHint);
+        LittleEndianWriter.WriteUInt16(buffer, ref offset, ContextID);
+        ByteWriter.WriteByte(buffer, ref offset, CancelCount);
+        ByteWriter.WriteByte(buffer, ref offset, Reserved);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Status);
+        LittleEndianWriter.WriteUInt32(buffer, ref offset, Reserved2);
+        ByteWriter.WriteBytes(buffer, ref offset, Data);
+        ByteWriter.WriteBytes(buffer, ref offset, AuthVerifier);
+        return buffer;
+    }
+
+    public override int Length
+    {
+        get
         {
-            PacketType = PacketTypeName.Fault;
-            Data = new byte[0];
-            AuthVerifier = new byte[0];
-        }
-
-        public FaultPDU(byte[] buffer, int offset) : base(buffer, offset)
-        {
-            offset += CommonFieldsLength;
-            AllocationHint = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            ContextID = LittleEndianReader.ReadUInt16(buffer, ref offset);
-            CancelCount = ByteReader.ReadByte(buffer, ref offset);
-            Reserved = ByteReader.ReadByte(buffer, ref offset);
-            Status = (FaultStatus)LittleEndianReader.ReadUInt32(buffer, ref offset);
-            Reserved2 = LittleEndianReader.ReadUInt32(buffer, ref offset);
-            int dataLength = FragmentLength - AuthLength - offset;
-            Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
-            AuthVerifier = ByteReader.ReadBytes(buffer, offset, AuthLength);
-        }
-
-        public override byte[] GetBytes()
-        {
-            AuthLength = (ushort)AuthVerifier.Length;
-            byte[] buffer = new byte[Length];
-            WriteCommonFieldsBytes(buffer);
-            int offset = CommonFieldsLength;
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, AllocationHint);
-            LittleEndianWriter.WriteUInt16(buffer, ref offset, ContextID);
-            ByteWriter.WriteByte(buffer, ref offset, CancelCount);
-            ByteWriter.WriteByte(buffer, ref offset, Reserved);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, (uint)Status);
-            LittleEndianWriter.WriteUInt32(buffer, ref offset, Reserved2);
-            ByteWriter.WriteBytes(buffer, ref offset, Data);
-            ByteWriter.WriteBytes(buffer, ref offset, AuthVerifier);
-            return buffer;
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return CommonFieldsLength + FaultFieldsLength + Data.Length + AuthVerifier.Length;
-            }
+            return CommonFieldsLength + FaultFieldsLength + Data.Length + AuthVerifier.Length;
         }
     }
 }

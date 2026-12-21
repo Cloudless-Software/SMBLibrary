@@ -1,10 +1,8 @@
-using System;
 
-namespace Cloudless.SMB.SMB2
+namespace Cloudless.SMB.SMB2;
+
+[Flags]
+public enum CreateResponseFlags : byte
 {
-    [Flags]
-    public enum CreateResponseFlags : byte
-    {
-        ReparsePoint = 0x01, // SMB2_CREATE_FLAG_REPARSEPOINT
-    }
+    ReparsePoint = 0x01, // SMB2_CREATE_FLAG_REPARSEPOINT
 }

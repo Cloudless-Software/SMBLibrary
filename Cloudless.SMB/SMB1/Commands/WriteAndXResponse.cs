@@ -6,60 +6,57 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_WRITE_ANDX Response
+/// SMB 1.0: The 2 reserved bytes at offset 8 become CountHigh (used when the CAP_LARGE_WRITEX capability has been negotiated)
+/// </summary>
+public class WriteAndXResponse : SMBAndXCommand
 {
-    /// <summary>
-    /// SMB_COM_WRITE_ANDX Response
-    /// SMB 1.0: The 2 reserved bytes at offset 8 become CountHigh (used when the CAP_LARGE_WRITEX capability has been negotiated)
-    /// </summary>
-    public class WriteAndXResponse : SMBAndXCommand
+    public const int ParametersLength = 12;
+    // Parameters:
+    //CommandName AndXCommand;
+    //byte AndXReserved;
+    //ushort AndXOffset;
+    public uint Count; // The number of bytes written to the file, 2 bytes + 2 'CountHigh' bytes
+    public ushort Available;
+    public ushort Reserved;
+
+    public WriteAndXResponse() : base()
+    {}
+
+    public WriteAndXResponse(byte[] buffer, int offset): base(buffer, offset, false)
     {
-        public const int ParametersLength = 12;
-        // Parameters:
-        //CommandName AndXCommand;
-        //byte AndXReserved;
-        //ushort AndXOffset;
-        public uint Count; // The number of bytes written to the file, 2 bytes + 2 'CountHigh' bytes
-        public ushort Available;
-        public ushort Reserved;
+        Count = LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
+        Available = LittleEndianConverter.ToUInt16(this.SMBParameters, 6);
+        ushort countHigh = LittleEndianConverter.ToUInt16(this.SMBParameters, 8);
+        Reserved = LittleEndianConverter.ToUInt16(this.SMBParameters, 10);
 
-        public WriteAndXResponse() : base()
-        {}
+        Count |= (uint)(countHigh << 16);
+    }
 
-        public WriteAndXResponse(byte[] buffer, int offset): base(buffer, offset, false)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        this.SMBParameters = new byte[ParametersLength];
+        ushort counthHigh = (ushort)(Count >> 16);
+
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, (ushort)(Count & 0xFFFF));
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 6, Available);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 8, counthHigh);
+        LittleEndianWriter.WriteUInt16(this.SMBParameters, 10, Reserved);
+
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            Count = LittleEndianConverter.ToUInt16(this.SMBParameters, 4);
-            Available = LittleEndianConverter.ToUInt16(this.SMBParameters, 6);
-            ushort countHigh = LittleEndianConverter.ToUInt16(this.SMBParameters, 8);
-            Reserved = LittleEndianConverter.ToUInt16(this.SMBParameters, 10);
-
-            Count |= (uint)(countHigh << 16);
-        }
-
-        public override byte[] GetBytes(bool isUnicode)
-        {
-            this.SMBParameters = new byte[ParametersLength];
-            ushort counthHigh = (ushort)(Count >> 16);
-
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 4, (ushort)(Count & 0xFFFF));
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 6, Available);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 8, counthHigh);
-            LittleEndianWriter.WriteUInt16(this.SMBParameters, 10, Reserved);
-
-            return base.GetBytes(isUnicode);
-        }
-
-        public override CommandName CommandName
-        {
-            get
-            {
-                return CommandName.SMB_COM_WRITE_ANDX;
-            }
+            return CommandName.SMB_COM_WRITE_ANDX;
         }
     }
 }

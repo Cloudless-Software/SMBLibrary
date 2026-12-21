@@ -6,24 +6,21 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
-{
-    /// <summary>
-    /// [RFC 1002] 4.3.6. SESSION MESSAGE PACKET
-    /// </summary>
-    public class SessionMessagePacket : SessionPacket
-    {
-        public SessionMessagePacket() : base()
-        {
-            this.Type = SessionPacketTypeName.SessionMessage;
-        }
+namespace Cloudless.SMB.NetBios;
 
-        public SessionMessagePacket(byte[] buffer, int offset) : base(buffer, offset)
-        {
-        }
+/// <summary>
+/// [RFC 1002] 4.3.6. SESSION MESSAGE PACKET
+/// </summary>
+public class SessionMessagePacket : SessionPacket
+{
+    public SessionMessagePacket() : base()
+    {
+        this.Type = SessionPacketTypeName.SessionMessage;
+    }
+
+    public SessionMessagePacket(byte[] buffer, int offset) : base(buffer, offset)
+    {
     }
 }

@@ -6,77 +6,75 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.14 - FileFullDirectoryInformation
+/// </summary>
+public class FileFullDirectoryInformation : QueryDirectoryFileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.14 - FileFullDirectoryInformation
-    /// </summary>
-    public class FileFullDirectoryInformation : QueryDirectoryFileInformation
+    public const int FixedLength = 68;
+
+    public DateTime CreationTime;
+    public DateTime LastAccessTime;
+    public DateTime LastWriteTime;
+    public DateTime ChangeTime;
+    public long EndOfFile;
+    public long AllocationSize;
+    public FileAttributes FileAttributes;
+    private uint FileNameLength;
+    public uint EaSize;
+    public string FileName = String.Empty;
+
+    public FileFullDirectoryInformation()
     {
-        public const int FixedLength = 68;
+    }
 
-        public DateTime CreationTime;
-        public DateTime LastAccessTime;
-        public DateTime LastWriteTime;
-        public DateTime ChangeTime;
-        public long EndOfFile;
-        public long AllocationSize;
-        public FileAttributes FileAttributes;
-        private uint FileNameLength;
-        public uint EaSize;
-        public string FileName = String.Empty;
+    public FileFullDirectoryInformation(byte[] buffer, int offset) : base(buffer, offset)
+    {
+        CreationTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 8);
+        LastAccessTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 16);
+        LastWriteTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 24);
+        ChangeTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 32);
+        EndOfFile = LittleEndianConverter.ToInt64(buffer, offset + 40);
+        AllocationSize = LittleEndianConverter.ToInt64(buffer, offset + 48);
+        FileAttributes = (FileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 56);
+        FileNameLength = LittleEndianConverter.ToUInt32(buffer, offset + 60);
+        EaSize = LittleEndianConverter.ToUInt32(buffer, offset + 64);
+        FileName = ByteReader.ReadUTF16String(buffer, offset + 68, (int)FileNameLength / 2);
+    }
 
-        public FileFullDirectoryInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        base.WriteBytes(buffer, offset);
+        FileNameLength = (uint)(FileName.Length * 2);
+        LittleEndianWriter.WriteInt64(buffer, offset + 8, CreationTime.ToFileTimeUtc());
+        LittleEndianWriter.WriteInt64(buffer, offset + 16, LastAccessTime.ToFileTimeUtc());
+        LittleEndianWriter.WriteInt64(buffer, offset + 24, LastWriteTime.ToFileTimeUtc());
+        LittleEndianWriter.WriteInt64(buffer, offset + 32, ChangeTime.ToFileTimeUtc());
+        LittleEndianWriter.WriteInt64(buffer, offset + 40, EndOfFile);
+        LittleEndianWriter.WriteInt64(buffer, offset + 48, AllocationSize);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 56, (uint)FileAttributes);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 60, FileNameLength);
+        LittleEndianWriter.WriteUInt32(buffer, offset + 64, EaSize);
+        ByteWriter.WriteUTF16String(buffer, offset + 68, FileName);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileFullDirectoryInformation;
         }
+    }
 
-        public FileFullDirectoryInformation(byte[] buffer, int offset) : base(buffer, offset)
+    public override int Length
+    {
+        get
         {
-            CreationTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 8);
-            LastAccessTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 16);
-            LastWriteTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 24);
-            ChangeTime = FileTimeHelper.ReadFileTimeSafe(buffer, offset + 32);
-            EndOfFile = LittleEndianConverter.ToInt64(buffer, offset + 40);
-            AllocationSize = LittleEndianConverter.ToInt64(buffer, offset + 48);
-            FileAttributes = (FileAttributes)LittleEndianConverter.ToUInt32(buffer, offset + 56);
-            FileNameLength = LittleEndianConverter.ToUInt32(buffer, offset + 60);
-            EaSize = LittleEndianConverter.ToUInt32(buffer, offset + 64);
-            FileName = ByteReader.ReadUTF16String(buffer, offset + 68, (int)FileNameLength / 2);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            base.WriteBytes(buffer, offset);
-            FileNameLength = (uint)(FileName.Length * 2);
-            LittleEndianWriter.WriteInt64(buffer, offset + 8, CreationTime.ToFileTimeUtc());
-            LittleEndianWriter.WriteInt64(buffer, offset + 16, LastAccessTime.ToFileTimeUtc());
-            LittleEndianWriter.WriteInt64(buffer, offset + 24, LastWriteTime.ToFileTimeUtc());
-            LittleEndianWriter.WriteInt64(buffer, offset + 32, ChangeTime.ToFileTimeUtc());
-            LittleEndianWriter.WriteInt64(buffer, offset + 40, EndOfFile);
-            LittleEndianWriter.WriteInt64(buffer, offset + 48, AllocationSize);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 56, (uint)FileAttributes);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 60, FileNameLength);
-            LittleEndianWriter.WriteUInt32(buffer, offset + 64, EaSize);
-            ByteWriter.WriteUTF16String(buffer, offset + 68, FileName);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileFullDirectoryInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength + FileName.Length * 2;
-            }
+            return FixedLength + FileName.Length * 2;
         }
     }
 }

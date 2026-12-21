@@ -1,8 +1,7 @@
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public enum AuthenticationMethod
 {
-    public enum AuthenticationMethod
-    {
-        NTLMv2,
-    }
+    NTLMv2,
 }

@@ -6,50 +6,47 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.13 - FileEndOfFileInformation
+/// </summary>
+public class FileEndOfFileInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.13 - FileEndOfFileInformation
-    /// </summary>
-    public class FileEndOfFileInformation : FileInformation
+    public const int FixedLength = 8;
+
+    public long EndOfFile;
+
+    public FileEndOfFileInformation()
     {
-        public const int FixedLength = 8;
+    }
 
-        public long EndOfFile;
+    public FileEndOfFileInformation(byte[] buffer, int offset)
+    {
+        EndOfFile = LittleEndianConverter.ToInt64(buffer, offset);
+    }
 
-        public FileEndOfFileInformation()
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        LittleEndianWriter.WriteInt64(buffer, offset, EndOfFile);
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
         {
+            return FileInformationClass.FileEndOfFileInformation;
         }
+    }
 
-        public FileEndOfFileInformation(byte[] buffer, int offset)
+    public override int Length
+    {
+        get
         {
-            EndOfFile = LittleEndianConverter.ToInt64(buffer, offset);
-        }
-
-        public override void WriteBytes(byte[] buffer, int offset)
-        {
-            LittleEndianWriter.WriteInt64(buffer, offset, EndOfFile);
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileEndOfFileInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                return FixedLength;
-            }
+            return FixedLength;
         }
     }
 }

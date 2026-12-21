@@ -6,48 +6,45 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 
-namespace SMBServer
+namespace SMBServer;
+
+public class UserCollection : List<User>
 {
-    public class UserCollection : List<User>
+    public void Add(string accountName, string password)
     {
-        public void Add(string accountName, string password)
-        {
-            Add(new User(accountName, password));
-        }
+        Add(new User(accountName, password));
+    }
 
-        public int IndexOf(string accountName)
+    public int IndexOf(string accountName)
+    {
+        for (int index = 0; index < this.Count; index++)
         {
-            for (int index = 0; index < this.Count; index++)
+            if (string.Equals(this[index].AccountName, accountName, StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(this[index].AccountName, accountName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return index;
-                }
+                return index;
             }
-            return -1;
         }
+        return -1;
+    }
 
-        public string GetUserPassword(string accountName)
+    public string GetUserPassword(string accountName)
+    {
+        int index = IndexOf(accountName);
+        if (index >= 0)
         {
-            int index = IndexOf(accountName);
-            if (index >= 0)
-            {
-                return this[index].Password;
-            }
-            return null;
+            return this[index].Password;
         }
+        return null;
+    }
 
-        public List<string> ListUsers()
+    public List<string> ListUsers()
+    {
+        List<string> result = new List<string>();
+        foreach (User user in this)
         {
-            List<string> result = new List<string>();
-            foreach (User user in this)
-            {
-                result.Add(user.AccountName);
-            }
-            return result;
+            result.Add(user.AccountName);
         }
+        return result;
     }
 }

@@ -6,19 +6,16 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.RPC;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Services
+namespace Cloudless.SMB.Services;
+
+public interface IShareInfoEntry : INDRStructure
 {
-    public interface IShareInfoEntry : INDRStructure
+    uint Level
     {
-        uint Level
-        {
-            get;
-        }
+        get;
     }
 }

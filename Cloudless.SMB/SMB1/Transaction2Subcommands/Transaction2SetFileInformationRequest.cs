@@ -6,111 +6,108 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS2_SET_FILE_INFORMATION Request
+/// </summary>
+public class Transaction2SetFileInformationRequest : Transaction2Subcommand
 {
-    /// <summary>
-    /// TRANS2_SET_FILE_INFORMATION Request
-    /// </summary>
-    public class Transaction2SetFileInformationRequest : Transaction2Subcommand
+    private const ushort SMB_INFO_PASSTHROUGH = 0x03E8;
+    public const int ParametersLength = 6;
+    // Parameters:
+    public ushort FID;
+    public ushort InformationLevel;
+    public ushort Reserved;
+    // Data:
+    public byte[] InformationBytes;
+
+    public Transaction2SetFileInformationRequest() : base()
     {
-        private const ushort SMB_INFO_PASSTHROUGH = 0x03E8;
-        public const int ParametersLength = 6;
-        // Parameters:
-        public ushort FID;
-        public ushort InformationLevel;
-        public ushort Reserved;
-        // Data:
-        public byte[] InformationBytes;
+    }
 
-        public Transaction2SetFileInformationRequest() : base()
+    public Transaction2SetFileInformationRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
+    {
+        FID = LittleEndianConverter.ToUInt16(parameters, 0);
+        InformationLevel = LittleEndianConverter.ToUInt16(parameters, 2);
+        Reserved = LittleEndianConverter.ToUInt16(parameters, 4);
+
+        InformationBytes = data;
+    }
+
+    public override byte[] GetSetup()
+    {
+        return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+    }
+
+    public override byte[] GetParameters(bool isUnicode)
+    {
+        byte[] parameters = new byte[ParametersLength];
+        LittleEndianWriter.WriteUInt16(parameters, 0, FID);
+        LittleEndianWriter.WriteUInt16(parameters, 2, InformationLevel);
+        LittleEndianWriter.WriteUInt16(parameters, 4, Reserved);
+        return parameters;
+    }
+
+    public override byte[] GetData(bool isUnicode)
+    {
+        return InformationBytes;
+    }
+
+    public bool IsPassthroughInformationLevel
+    {
+        get
         {
+            return (InformationLevel >= SMB_INFO_PASSTHROUGH);
         }
+    }
 
-        public Transaction2SetFileInformationRequest(byte[] parameters, byte[] data, bool isUnicode) : base()
+    public SetInformationLevel SetInformationLevel
+    {
+        get
         {
-            FID = LittleEndianConverter.ToUInt16(parameters, 0);
-            InformationLevel = LittleEndianConverter.ToUInt16(parameters, 2);
-            Reserved = LittleEndianConverter.ToUInt16(parameters, 4);
-
-            InformationBytes = data;
+            return (SetInformationLevel)InformationLevel;
         }
-
-        public override byte[] GetSetup()
+        set
         {
-            return LittleEndianConverter.GetBytes((ushort)SubcommandName);
+            InformationLevel = (ushort)value;
         }
+    }
 
-        public override byte[] GetParameters(bool isUnicode)
+    public FileInformationClass FileInformationClass
+    {
+        get
         {
-            byte[] parameters = new byte[ParametersLength];
-            LittleEndianWriter.WriteUInt16(parameters, 0, FID);
-            LittleEndianWriter.WriteUInt16(parameters, 2, InformationLevel);
-            LittleEndianWriter.WriteUInt16(parameters, 4, Reserved);
-            return parameters;
+            return (FileInformationClass)(InformationLevel - SMB_INFO_PASSTHROUGH);
         }
-
-        public override byte[] GetData(bool isUnicode)
+        set
         {
-            return InformationBytes;
+            InformationLevel = (ushort)((ushort)value + SMB_INFO_PASSTHROUGH);
         }
+    }
 
-        public bool IsPassthroughInformationLevel
-        {
-            get
-            {
-                return (InformationLevel >= SMB_INFO_PASSTHROUGH);
-            }
-        }
+    public void SetInformation(SetInformation information)
+    {
+        SetInformationLevel = information.InformationLevel;
+        InformationBytes = information.GetBytes();
+    }
 
-        public SetInformationLevel SetInformationLevel
-        {
-            get
-            {
-                return (SetInformationLevel)InformationLevel;
-            }
-            set
-            {
-                InformationLevel = (ushort)value;
-            }
-        }
+    /// <remarks>
+    /// Support for pass-through Information Levels must be enabled.
+    /// </remarks>
+    public void SetInformation(FileInformation information)
+    {
+        FileInformationClass = information.FileInformationClass;
+        InformationBytes = information.GetBytes();
+    }
 
-        public FileInformationClass FileInformationClass
+    public override Transaction2SubcommandName SubcommandName
+    {
+        get
         {
-            get
-            {
-                return (FileInformationClass)(InformationLevel - SMB_INFO_PASSTHROUGH);
-            }
-            set
-            {
-                InformationLevel = (ushort)((ushort)value + SMB_INFO_PASSTHROUGH);
-            }
-        }
-
-        public void SetInformation(SetInformation information)
-        {
-            SetInformationLevel = information.InformationLevel;
-            InformationBytes = information.GetBytes();
-        }
-
-        /// <remarks>
-        /// Support for pass-through Information Levels must be enabled.
-        /// </remarks>
-        public void SetInformation(FileInformation information)
-        {
-            FileInformationClass = information.FileInformationClass;
-            InformationBytes = information.GetBytes();
-        }
-
-        public override Transaction2SubcommandName SubcommandName
-        {
-            get
-            {
-                return Transaction2SubcommandName.TRANS2_SET_FILE_INFORMATION;
-            }
+            return Transaction2SubcommandName.TRANS2_SET_FILE_INFORMATION;
         }
     }
 }

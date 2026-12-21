@@ -6,49 +6,46 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_QUERY_NMPIPE_STATE Response
+/// </summary>
+public class TransactionQueryNamedPipeStateResponse : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_QUERY_NMPIPE_STATE Response
-    /// </summary>
-    public class TransactionQueryNamedPipeStateResponse : TransactionSubcommand
+    public const int ParametersLength = 2;
+    // Parameters;
+    public NamedPipeStatus NMPipeStatus;
+
+    public TransactionQueryNamedPipeStateResponse() : base()
     {
-        public const int ParametersLength = 2;
-        // Parameters;
-        public NamedPipeStatus NMPipeStatus;
+    }
 
-        public TransactionQueryNamedPipeStateResponse() : base()
-        {
-        }
+    public TransactionQueryNamedPipeStateResponse(byte[] parameters) : base()
+    {
+        NMPipeStatus = new NamedPipeStatus(LittleEndianConverter.ToUInt16(parameters, 0));
+    }
 
-        public TransactionQueryNamedPipeStateResponse(byte[] parameters) : base()
-        {
-            NMPipeStatus = new NamedPipeStatus(LittleEndianConverter.ToUInt16(parameters, 0));
-        }
+    public override byte[] GetSetup()
+    {
+        return new byte[0];
+    }
 
-        public override byte[] GetSetup()
-        {
-            return new byte[0];
-        }
+    public override byte[] GetParameters()
+    {
+        byte[] parameters = new byte[2];
+        NMPipeStatus.WriteBytes(parameters, 0);
+        return parameters;
+    }
 
-        public override byte[] GetParameters()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            byte[] parameters = new byte[2];
-            NMPipeStatus.WriteBytes(parameters, 0);
-            return parameters;
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_QUERY_NMPIPE_STATE;
-            }
+            return TransactionSubcommandName.TRANS_QUERY_NMPIPE_STATE;
         }
     }
 }

@@ -6,159 +6,157 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Security.Cryptography;
 using Cloudless.SMB.Authentication.NTLM;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Client
+namespace Cloudless.SMB.Client;
+
+public class NTLMAuthenticationHelper
 {
-    public class NTLMAuthenticationHelper
+    public static byte[] GetNegotiateMessage(string userName, string password, AuthenticationMethod authenticationMethod)
     {
-        public static byte[] GetNegotiateMessage(string userName, string password, AuthenticationMethod authenticationMethod)
+        bool isAnonymous = (userName == String.Empty && password == String.Empty);
+        return GetNegotiateMessage(isAnonymous, authenticationMethod, false);
+    }
+
+    public static byte[] GetNegotiateMessage(bool isAnonymous, AuthenticationMethod authenticationMethod, bool requestSeal)
+    {
+        NegotiateMessage negotiateMessage = new NegotiateMessage();
+        negotiateMessage.NegotiateFlags = NegotiateFlags.UnicodeEncoding |
+                                          NegotiateFlags.OEMEncoding |
+                                          NegotiateFlags.Sign |
+                                          NegotiateFlags.NTLMSessionSecurity |
+                                          NegotiateFlags.TargetNameNegotiated |
+                                          NegotiateFlags.AlwaysSign |
+                                          NegotiateFlags.Version |
+                                          NegotiateFlags.Use128BitEncryption |
+                                          NegotiateFlags.Use56BitEncryption;
+
+        if (requestSeal)
         {
-            bool isAnonymous = (userName == String.Empty && password == String.Empty);
-            return GetNegotiateMessage(isAnonymous, authenticationMethod, false);
+            negotiateMessage.NegotiateFlags |= NegotiateFlags.Seal;
         }
 
-        public static byte[] GetNegotiateMessage(bool isAnonymous, AuthenticationMethod authenticationMethod, bool requestSeal)
+        if (!isAnonymous)
         {
-            NegotiateMessage negotiateMessage = new NegotiateMessage();
-            negotiateMessage.NegotiateFlags = NegotiateFlags.UnicodeEncoding |
-                                              NegotiateFlags.OEMEncoding |
-                                              NegotiateFlags.Sign |
-                                              NegotiateFlags.NTLMSessionSecurity |
-                                              NegotiateFlags.TargetNameNegotiated |
-                                              NegotiateFlags.AlwaysSign |
-                                              NegotiateFlags.Version |
-                                              NegotiateFlags.Use128BitEncryption |
-                                              NegotiateFlags.Use56BitEncryption;
-
-            if (requestSeal)
-            {
-                negotiateMessage.NegotiateFlags |= NegotiateFlags.Seal;
-            }
-
-            if (!isAnonymous)
-            {
-                negotiateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
-            }
-
-            negotiateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
-
-            negotiateMessage.Version = NTLMVersion.Server2003;
-            return negotiateMessage.GetBytes();
+            negotiateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
         }
 
-        public static byte[] GetAuthenticateMessage(byte[] negotiateMessageBytes, byte[] challengeMessageBytes, string domainName, string userName, string password, string spn, AuthenticationMethod authenticationMethod, out byte[] sessionKey)
+        negotiateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
+
+        negotiateMessage.Version = NTLMVersion.Server2003;
+        return negotiateMessage.GetBytes();
+    }
+
+    public static byte[] GetAuthenticateMessage(byte[] negotiateMessageBytes, byte[] challengeMessageBytes, string domainName, string userName, string password, string spn, AuthenticationMethod authenticationMethod, out byte[] sessionKey)
+    {
+        sessionKey = null;
+
+        ChallengeMessage challengeMessage = GetChallengeMessage(challengeMessageBytes);
+        if (challengeMessage == null)
         {
-            sessionKey = null;
-
-            ChallengeMessage challengeMessage = GetChallengeMessage(challengeMessageBytes);
-            if (challengeMessage == null)
-            {
-                return null;
-            }
-
-            DateTime time = DateTime.UtcNow;
-            byte[] clientChallenge = new byte[8];
-            new Random().NextBytes(clientChallenge);
-
-            AuthenticateMessage authenticateMessage = new AuthenticateMessage();
-            // https://msdn.microsoft.com/en-us/library/cc236676.aspx
-            authenticateMessage.NegotiateFlags = NegotiateFlags.Sign |
-                                                 NegotiateFlags.NTLMSessionSecurity |
-                                                 NegotiateFlags.AlwaysSign |
-                                                 NegotiateFlags.Version |
-                                                 NegotiateFlags.Use128BitEncryption |
-                                                 NegotiateFlags.Use56BitEncryption;
-            if ((challengeMessage.NegotiateFlags & NegotiateFlags.UnicodeEncoding) > 0)
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.UnicodeEncoding;
-            }
-            else
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.OEMEncoding;
-            }
-
-            if ((challengeMessage.NegotiateFlags & NegotiateFlags.Seal) > 0)
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.Seal;
-            }
-
-            if ((challengeMessage.NegotiateFlags & NegotiateFlags.KeyExchange) > 0)
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
-            }
-
-            authenticateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
-
-            if (userName == String.Empty && password == String.Empty)
-            {
-                authenticateMessage.NegotiateFlags |= NegotiateFlags.Anonymous;
-            }
-
-            authenticateMessage.UserName = userName;
-            authenticateMessage.DomainName = domainName;
-            authenticateMessage.WorkStation = Environment.MachineName;
-            byte[] sessionBaseKey;
-            byte[] keyExchangeKey;
-            // NTLM v2 (NTLM v1 is not supported)
-            // https://msdn.microsoft.com/en-us/library/cc236700.aspx
-            NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(time, clientChallenge, challengeMessage.TargetInfo, spn);
-            byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
-            byte[] ntProofStr = NTLMCryptography.ComputeNTLMv2Proof(challengeMessage.ServerChallenge, clientChallengeStructurePadded, password, userName, domainName);
-            if (userName == String.Empty && password == String.Empty)
-            {
-                authenticateMessage.LmChallengeResponse = new byte[1];
-                authenticateMessage.NtChallengeResponse = new byte[0];
-            }
-            else
-            {
-                authenticateMessage.LmChallengeResponse = NTLMCryptography.ComputeLMv2Response(challengeMessage.ServerChallenge, clientChallenge, password, userName, challengeMessage.TargetName);
-                authenticateMessage.NtChallengeResponse = ByteUtils.Concatenate(ntProofStr, clientChallengeStructurePadded);
-            }
-            
-            byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, userName, domainName);
-            sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
-            keyExchangeKey = sessionBaseKey;
-
-            authenticateMessage.Version = NTLMVersion.Server2003;
-
-            // https://msdn.microsoft.com/en-us/library/cc236676.aspx
-            if ((challengeMessage.NegotiateFlags & NegotiateFlags.KeyExchange) > 0)
-            {
-                sessionKey = new byte[16];
-                new Random().NextBytes(sessionKey);
-                authenticateMessage.EncryptedRandomSessionKey = RC4.Encrypt(keyExchangeKey, sessionKey);
-            }
-            else
-            {
-                sessionKey = keyExchangeKey;
-            }
-
-            authenticateMessage.CalculateMIC(sessionKey, negotiateMessageBytes, challengeMessageBytes);
-            return authenticateMessage.GetBytes();
-        }
-
-        private static ChallengeMessage GetChallengeMessage(byte[] messageBytes)
-        {
-            if (AuthenticationMessageUtils.IsSignatureValid(messageBytes))
-            {
-                MessageTypeName messageType = AuthenticationMessageUtils.GetMessageType(messageBytes);
-                if (messageType == MessageTypeName.Challenge)
-                {
-                    try
-                    {
-                        return new ChallengeMessage(messageBytes);
-                    }
-                    catch
-                    {
-                        return null;
-                    }
-                }
-            }
             return null;
         }
+
+        DateTime time = DateTime.UtcNow;
+        byte[] clientChallenge = new byte[8];
+        new Random().NextBytes(clientChallenge);
+
+        AuthenticateMessage authenticateMessage = new AuthenticateMessage();
+        // https://msdn.microsoft.com/en-us/library/cc236676.aspx
+        authenticateMessage.NegotiateFlags = NegotiateFlags.Sign |
+                                             NegotiateFlags.NTLMSessionSecurity |
+                                             NegotiateFlags.AlwaysSign |
+                                             NegotiateFlags.Version |
+                                             NegotiateFlags.Use128BitEncryption |
+                                             NegotiateFlags.Use56BitEncryption;
+        if ((challengeMessage.NegotiateFlags & NegotiateFlags.UnicodeEncoding) > 0)
+        {
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.UnicodeEncoding;
+        }
+        else
+        {
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.OEMEncoding;
+        }
+
+        if ((challengeMessage.NegotiateFlags & NegotiateFlags.Seal) > 0)
+        {
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.Seal;
+        }
+
+        if ((challengeMessage.NegotiateFlags & NegotiateFlags.KeyExchange) > 0)
+        {
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.KeyExchange;
+        }
+
+        authenticateMessage.NegotiateFlags |= NegotiateFlags.ExtendedSessionSecurity;
+
+        if (userName == String.Empty && password == String.Empty)
+        {
+            authenticateMessage.NegotiateFlags |= NegotiateFlags.Anonymous;
+        }
+
+        authenticateMessage.UserName = userName;
+        authenticateMessage.DomainName = domainName;
+        authenticateMessage.WorkStation = Environment.MachineName;
+        byte[] sessionBaseKey;
+        byte[] keyExchangeKey;
+        // NTLM v2 (NTLM v1 is not supported)
+        // https://msdn.microsoft.com/en-us/library/cc236700.aspx
+        NTLMv2ClientChallenge clientChallengeStructure = new NTLMv2ClientChallenge(time, clientChallenge, challengeMessage.TargetInfo, spn);
+        byte[] clientChallengeStructurePadded = clientChallengeStructure.GetBytesPadded();
+        byte[] ntProofStr = NTLMCryptography.ComputeNTLMv2Proof(challengeMessage.ServerChallenge, clientChallengeStructurePadded, password, userName, domainName);
+        if (userName == String.Empty && password == String.Empty)
+        {
+            authenticateMessage.LmChallengeResponse = new byte[1];
+            authenticateMessage.NtChallengeResponse = new byte[0];
+        }
+        else
+        {
+            authenticateMessage.LmChallengeResponse = NTLMCryptography.ComputeLMv2Response(challengeMessage.ServerChallenge, clientChallenge, password, userName, challengeMessage.TargetName);
+            authenticateMessage.NtChallengeResponse = ByteUtils.Concatenate(ntProofStr, clientChallengeStructurePadded);
+        }
+        
+        byte[] responseKeyNT = NTLMCryptography.NTOWFv2(password, userName, domainName);
+        sessionBaseKey = new HMACMD5(responseKeyNT).ComputeHash(ntProofStr);
+        keyExchangeKey = sessionBaseKey;
+
+        authenticateMessage.Version = NTLMVersion.Server2003;
+
+        // https://msdn.microsoft.com/en-us/library/cc236676.aspx
+        if ((challengeMessage.NegotiateFlags & NegotiateFlags.KeyExchange) > 0)
+        {
+            sessionKey = new byte[16];
+            new Random().NextBytes(sessionKey);
+            authenticateMessage.EncryptedRandomSessionKey = RC4.Encrypt(keyExchangeKey, sessionKey);
+        }
+        else
+        {
+            sessionKey = keyExchangeKey;
+        }
+
+        authenticateMessage.CalculateMIC(sessionKey, negotiateMessageBytes, challengeMessageBytes);
+        return authenticateMessage.GetBytes();
+    }
+
+    private static ChallengeMessage GetChallengeMessage(byte[] messageBytes)
+    {
+        if (AuthenticationMessageUtils.IsSignatureValid(messageBytes))
+        {
+            MessageTypeName messageType = AuthenticationMessageUtils.GetMessageType(messageBytes);
+            if (messageType == MessageTypeName.Challenge)
+            {
+                try
+                {
+                    return new ChallengeMessage(messageBytes);
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 }

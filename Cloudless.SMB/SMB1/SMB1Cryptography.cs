@@ -9,23 +9,22 @@
 using System.Security.Cryptography;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+internal class SMB1Cryptography
 {
-    internal class SMB1Cryptography
+    public static ulong CalculateSignature(byte[] signingKey, byte[] challengeResponse, byte[] buffer, int offset, int paddedLength)
     {
-        public static ulong CalculateSignature(byte[] signingKey, byte[] challengeResponse, byte[] buffer, int offset, int paddedLength)
+        byte[] temp;
+        if (challengeResponse != null)
         {
-            byte[] temp;
-            if (challengeResponse != null)
-            {
-                temp = ByteUtils.Concatenate(ByteUtils.Concatenate(signingKey, challengeResponse), ByteReader.ReadBytes(buffer, offset, paddedLength));
-            }
-            else
-            {
-                temp = ByteUtils.Concatenate(signingKey, ByteReader.ReadBytes(buffer, offset, paddedLength));
-            }
-            byte[] hash = MD5.Create().ComputeHash(temp);
-            return LittleEndianConverter.ToUInt64(hash, 0);
+            temp = ByteUtils.Concatenate(ByteUtils.Concatenate(signingKey, challengeResponse), ByteReader.ReadBytes(buffer, offset, paddedLength));
         }
+        else
+        {
+            temp = ByteUtils.Concatenate(signingKey, ByteReader.ReadBytes(buffer, offset, paddedLength));
+        }
+        byte[] hash = MD5.Create().ComputeHash(temp);
+        return LittleEndianConverter.ToUInt64(hash, 0);
     }
 }

@@ -6,79 +6,76 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB
+namespace Cloudless.SMB;
+
+/// <summary>
+/// [MS-FSCC] 2.4.40 - FileStreamInformation
+/// </summary>
+public class FileStreamInformation : FileInformation
 {
-    /// <summary>
-    /// [MS-FSCC] 2.4.40 - FileStreamInformation
-    /// </summary>
-    public class FileStreamInformation : FileInformation
+    List<FileStreamEntry> m_entries = new List<FileStreamEntry>();
+
+    public FileStreamInformation()
     {
-        List<FileStreamEntry> m_entries = new List<FileStreamEntry>();
+    }
 
-        public FileStreamInformation()
+    public FileStreamInformation(byte[] buffer, int offset)
+    {
+        if (offset < buffer.Length)
         {
-        }
-
-        public FileStreamInformation(byte[] buffer, int offset)
-        {
-            if (offset < buffer.Length)
+            FileStreamEntry entry;
+            do
             {
-                FileStreamEntry entry;
-                do
-                {
-                    entry = new FileStreamEntry(buffer, offset);
-                    m_entries.Add(entry);
-                    offset += (int)entry.NextEntryOffset;
-                }
-                while (entry.NextEntryOffset != 0);
+                entry = new FileStreamEntry(buffer, offset);
+                m_entries.Add(entry);
+                offset += (int)entry.NextEntryOffset;
             }
+            while (entry.NextEntryOffset != 0);
         }
+    }
 
-        public override void WriteBytes(byte[] buffer, int offset)
+    public override void WriteBytes(byte[] buffer, int offset)
+    {
+        for (int index = 0; index < m_entries.Count; index++)
         {
+            FileStreamEntry entry = m_entries[index];
+            int entryLength = entry.PaddedLength;
+            entry.NextEntryOffset = (index < m_entries.Count - 1) ? (uint)entryLength : 0;
+            entry.WriteBytes(buffer, offset);
+            offset += entryLength;
+        }
+    }
+
+    public List<FileStreamEntry> Entries
+    {
+        get
+        {
+            return m_entries;
+        }
+    }
+
+    public override FileInformationClass FileInformationClass
+    {
+        get
+        {
+            return FileInformationClass.FileStreamInformation;
+        }
+    }
+
+    public override int Length
+    {
+        get
+        {
+            int length = 0;
             for (int index = 0; index < m_entries.Count; index++)
             {
                 FileStreamEntry entry = m_entries[index];
-                int entryLength = entry.PaddedLength;
-                entry.NextEntryOffset = (index < m_entries.Count - 1) ? (uint)entryLength : 0;
-                entry.WriteBytes(buffer, offset);
-                offset += entryLength;
+                int entryLength = (index < m_entries.Count - 1) ? entry.PaddedLength : entry.Length;
+                length += entryLength;
             }
-        }
-
-        public List<FileStreamEntry> Entries
-        {
-            get
-            {
-                return m_entries;
-            }
-        }
-
-        public override FileInformationClass FileInformationClass
-        {
-            get
-            {
-                return FileInformationClass.FileStreamInformation;
-            }
-        }
-
-        public override int Length
-        {
-            get
-            {
-                int length = 0;
-                for (int index = 0; index < m_entries.Count; index++)
-                {
-                    FileStreamEntry entry = m_entries[index];
-                    int entryLength = (index < m_entries.Count - 1) ? entry.PaddedLength : entry.Length;
-                    length += entryLength;
-                }
-                return length;
-            }
+            return length;
         }
     }
 }

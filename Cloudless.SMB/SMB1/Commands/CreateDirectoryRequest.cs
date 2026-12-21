@@ -6,65 +6,61 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// SMB_COM_CREATE_DIRECTORY Request.
+/// This command is obsolete.
+/// This command is used by Windows NT4 SP6.
+/// </summary>
+public class CreateDirectoryRequest : SMB1Command
 {
-    /// <summary>
-    /// SMB_COM_CREATE_DIRECTORY Request.
-    /// This command is obsolete.
-    /// This command is used by Windows NT4 SP6.
-    /// </summary>
-    public class CreateDirectoryRequest : SMB1Command
+    public const byte SupportedBufferFormat = 0x04;
+    // Data:
+    public byte BufferFormat;
+    public string DirectoryName; // SMB_STRING
+
+    public CreateDirectoryRequest() : base()
     {
-        public const byte SupportedBufferFormat = 0x04;
-        // Data:
-        public byte BufferFormat;
-        public string DirectoryName; // SMB_STRING
+        BufferFormat = SupportedBufferFormat;
+        DirectoryName = String.Empty;
+    }
 
-        public CreateDirectoryRequest() : base()
+    public CreateDirectoryRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    {
+        BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
+        if (BufferFormat != SupportedBufferFormat)
         {
-            BufferFormat = SupportedBufferFormat;
-            DirectoryName = String.Empty;
+            throw new InvalidDataException("Unsupported Buffer Format");
         }
+        DirectoryName = SMB1Helper.ReadSMBString(this.SMBData, 1, isUnicode);
+    }
 
-        public CreateDirectoryRequest(byte[] buffer, int offset, bool isUnicode) : base(buffer, offset, isUnicode)
+    public override byte[] GetBytes(bool isUnicode)
+    {
+        int length = 1;
+        if (isUnicode)
         {
-            BufferFormat = ByteReader.ReadByte(this.SMBData, 0);
-            if (BufferFormat != SupportedBufferFormat)
-            {
-                throw new InvalidDataException("Unsupported Buffer Format");
-            }
-            DirectoryName = SMB1Helper.ReadSMBString(this.SMBData, 1, isUnicode);
+            length += DirectoryName.Length * 2 + 2;
         }
-
-        public override byte[] GetBytes(bool isUnicode)
+        else
         {
-            int length = 1;
-            if (isUnicode)
-            {
-                length += DirectoryName.Length * 2 + 2;
-            }
-            else
-            {
-                length += DirectoryName.Length + 1;
-            }
-            this.SMBData = new byte[1 + length];
-            ByteWriter.WriteByte(this.SMBData, 0, BufferFormat);
-            SMB1Helper.WriteSMBString(this.SMBData, 1, isUnicode, DirectoryName);
-
-            return base.GetBytes(isUnicode);
+            length += DirectoryName.Length + 1;
         }
+        this.SMBData = new byte[1 + length];
+        ByteWriter.WriteByte(this.SMBData, 0, BufferFormat);
+        SMB1Helper.WriteSMBString(this.SMBData, 1, isUnicode, DirectoryName);
 
-        public override CommandName CommandName
+        return base.GetBytes(isUnicode);
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_CREATE_DIRECTORY;
-            }
+            return CommandName.SMB_COM_CREATE_DIRECTORY;
         }
     }
 }

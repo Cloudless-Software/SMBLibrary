@@ -6,41 +6,38 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_CALL_NMPIPE Response
+/// </summary>
+public class TransactionCallNamedPipeResponse : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_CALL_NMPIPE Response
-    /// </summary>
-    public class TransactionCallNamedPipeResponse : TransactionSubcommand
+    public const int ParametersLength = 0;
+    // Data:
+    public byte[] ReadData;
+
+    public TransactionCallNamedPipeResponse() : base()
+    {}
+
+    public TransactionCallNamedPipeResponse(byte[] data) : base()
     {
-        public const int ParametersLength = 0;
-        // Data:
-        public byte[] ReadData;
+        ReadData = data;
+    }
 
-        public TransactionCallNamedPipeResponse() : base()
-        {}
+    public override byte[] GetData(bool isUnicode)
+    {
+        return ReadData;
+    }
 
-        public TransactionCallNamedPipeResponse(byte[] data) : base()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            ReadData = data;
-        }
-
-        public override byte[] GetData(bool isUnicode)
-        {
-            return ReadData;
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_CALL_NMPIPE;
-            }
+            return TransactionSubcommandName.TRANS_CALL_NMPIPE;
         }
     }
 }

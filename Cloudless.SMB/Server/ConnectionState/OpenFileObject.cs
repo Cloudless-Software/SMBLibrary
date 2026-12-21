@@ -6,81 +6,77 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+internal class OpenFileObject
 {
-    internal class OpenFileObject
+    private uint m_treeID;
+    private string m_shareName;
+    private string m_path;
+    private object m_handle;
+    private FileAccess m_fileAccess;
+    private DateTime m_openedDT;
+
+    public OpenFileObject(uint treeID, string shareName, string path, object handle, FileAccess fileAccess)
     {
-        private uint m_treeID;
-        private string m_shareName;
-        private string m_path;
-        private object m_handle;
-        private FileAccess m_fileAccess;
-        private DateTime m_openedDT;
+        m_treeID = treeID;
+        m_shareName = shareName;
+        m_path = path;
+        m_handle = handle;
+        m_fileAccess = fileAccess;
+        m_openedDT = DateTime.UtcNow;
+    }
 
-        public OpenFileObject(uint treeID, string shareName, string path, object handle, FileAccess fileAccess)
+    public uint TreeID
+    {
+        get
         {
-            m_treeID = treeID;
-            m_shareName = shareName;
-            m_path = path;
-            m_handle = handle;
-            m_fileAccess = fileAccess;
-            m_openedDT = DateTime.UtcNow;
+            return m_treeID;
         }
+    }
 
-        public uint TreeID
+    public string ShareName
+    {
+        get
         {
-            get
-            {
-                return m_treeID;
-            }
+            return m_shareName;
         }
+    }
 
-        public string ShareName
+    public string Path
+    {
+        get
         {
-            get
-            {
-                return m_shareName;
-            }
+            return m_path;
         }
-
-        public string Path
+        set
         {
-            get
-            {
-                return m_path;
-            }
-            set
-            {
-                m_path = value;
-            }
+            m_path = value;
         }
+    }
 
-        public object Handle
+    public object Handle
+    {
+        get
         {
-            get
-            {
-                return m_handle;
-            }
+            return m_handle;
         }
+    }
 
-        public FileAccess FileAccess
+    public FileAccess FileAccess
+    {
+        get
         {
-            get
-            {
-                return m_fileAccess;
-            }
+            return m_fileAccess;
         }
+    }
 
-        public DateTime OpenedDT
+    public DateTime OpenedDT
+    {
+        get
         {
-            get
-            {
-                return m_openedDT;
-            }
+            return m_openedDT;
         }
     }
 }

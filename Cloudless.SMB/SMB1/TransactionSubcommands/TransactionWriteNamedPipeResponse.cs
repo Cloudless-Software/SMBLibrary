@@ -6,41 +6,38 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_WRITE_NMPIPE Response
+/// </summary>
+public class TransactionWriteNamedPipeResponse : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_WRITE_NMPIPE Response
-    /// </summary>
-    public class TransactionWriteNamedPipeResponse : TransactionSubcommand
+    public const int ParametersLength = 2;
+    // Parameters;
+    public ushort BytesWritten;
+
+    public TransactionWriteNamedPipeResponse() : base()
+    {}
+
+    public TransactionWriteNamedPipeResponse(byte[] parameters) : base()
     {
-        public const int ParametersLength = 2;
-        // Parameters;
-        public ushort BytesWritten;
+        BytesWritten = LittleEndianConverter.ToUInt16(parameters, 0);
+    }
 
-        public TransactionWriteNamedPipeResponse() : base()
-        {}
+    public override byte[] GetParameters()
+    {
+        return LittleEndianConverter.GetBytes(BytesWritten);
+    }
 
-        public TransactionWriteNamedPipeResponse(byte[] parameters) : base()
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            BytesWritten = LittleEndianConverter.ToUInt16(parameters, 0);
-        }
-
-        public override byte[] GetParameters()
-        {
-            return LittleEndianConverter.GetBytes(BytesWritten);
-        }
-
-        public override TransactionSubcommandName SubcommandName
-        {
-            get
-            {
-                return TransactionSubcommandName.TRANS_WRITE_NMPIPE;
-            }
+            return TransactionSubcommandName.TRANS_WRITE_NMPIPE;
         }
     }
 }

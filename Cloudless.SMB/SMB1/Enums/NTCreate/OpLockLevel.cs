@@ -1,11 +1,10 @@
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public enum OpLockLevel : byte
 {
-    public enum OpLockLevel : byte
-    {
-        NoOpLockGranted = 0x00,
-        ExclusiveOpLockGranted = 0x01,
-        BatchOpLockGranted = 0x02,
-        Level2OpLockGranted = 0x03,
-    }
+    NoOpLockGranted = 0x00,
+    ExclusiveOpLockGranted = 0x01,
+    BatchOpLockGranted = 0x02,
+    Level2OpLockGranted = 0x03,
 }

@@ -6,58 +6,55 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.RPC
+namespace Cloudless.SMB.RPC;
+
+/// <summary>
+/// p_rt_versions_supported_t
+/// </summary>
+public class VersionsSupported
 {
-    /// <summary>
-    /// p_rt_versions_supported_t
-    /// </summary>
-    public class VersionsSupported
+    public List<Version> Entries = new List<Version>(); // p_protocols
+
+    public VersionsSupported()
     {
-        public List<Version> Entries = new List<Version>(); // p_protocols
+    }
 
-        public VersionsSupported()
+    public VersionsSupported(byte[] buffer, int offset)
+    {
+        byte protocols = ByteReader.ReadByte(buffer, offset + 0);
+        Entries = new List<Version>();
+        for (int index = 0; index < protocols; index++)
         {
+            Version version = new Version(buffer, offset + 1 + index * Version.Length);
+            Entries.Add(version);
         }
+    }
 
-        public VersionsSupported(byte[] buffer, int offset)
+    public void WriteBytes(byte[] buffer, int offset)
+    {
+        ByteWriter.WriteByte(buffer, offset + 0, (byte)this.Count);
+        for (int index = 0; index < Entries.Count; index++)
         {
-            byte protocols = ByteReader.ReadByte(buffer, offset + 0);
-            Entries = new List<Version>();
-            for (int index = 0; index < protocols; index++)
-            {
-                Version version = new Version(buffer, offset + 1 + index * Version.Length);
-                Entries.Add(version);
-            }
+            Entries[index].WriteBytes(buffer, offset + 1 + index * Version.Length);
         }
+    }
 
-        public void WriteBytes(byte[] buffer, int offset)
+    public int Count
+    {
+        get
         {
-            ByteWriter.WriteByte(buffer, offset + 0, (byte)this.Count);
-            for (int index = 0; index < Entries.Count; index++)
-            {
-                Entries[index].WriteBytes(buffer, offset + 1 + index * Version.Length);
-            }
+            return Entries.Count;
         }
+    }
 
-        public int Count
+    public int Length
+    {
+        get
         {
-            get
-            {
-                return Entries.Count;
-            }
-        }
-
-        public int Length
-        {
-            get
-            {
-                return 1 + Count * Version.Length;
-            }
+            return 1 + Count * Version.Length;
         }
     }
 }

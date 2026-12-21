@@ -1,20 +1,18 @@
-using System;
 
-namespace Cloudless.SMB.Authentication.GSSAPI
+namespace Cloudless.SMB.Authentication.GSSAPI;
+
+public enum GSSAttributeName
 {
-    public enum GSSAttributeName
-    {
-        AccessToken,
-        DomainName,
-        IsAnonymous,
-        
-        /// <summary>
-        /// Permit access to this user via the guest user account if the normal authentication process fails.
-        /// </summary>
-        IsGuest,
-        MachineName,
-        OSVersion,
-        SessionKey,
-        UserName,
-    }
+    AccessToken,
+    DomainName,
+    IsAnonymous,
+    
+    /// <summary>
+    /// Permit access to this user via the guest user account if the normal authentication process fails.
+    /// </summary>
+    IsGuest,
+    MachineName,
+    OSVersion,
+    SessionKey,
+    UserName,
 }

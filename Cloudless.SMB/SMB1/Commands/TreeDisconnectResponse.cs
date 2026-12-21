@@ -6,32 +6,29 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
-{
-    /// <summary>
-    /// SMB_COM_TREE_DISCONNECT Response
-    /// </summary>
-    public class TreeDisconnectResponse : SMB1Command
-    {
-        public TreeDisconnectResponse() : base()
-        {
-        }
-        
-        public TreeDisconnectResponse(byte[] buffer, int offset) : base(buffer, offset, false)
-        {
-        }
+namespace Cloudless.SMB.SMB1;
 
-        public override CommandName CommandName
+/// <summary>
+/// SMB_COM_TREE_DISCONNECT Response
+/// </summary>
+public class TreeDisconnectResponse : SMB1Command
+{
+    public TreeDisconnectResponse() : base()
+    {
+    }
+    
+    public TreeDisconnectResponse(byte[] buffer, int offset) : base(buffer, offset, false)
+    {
+    }
+
+    public override CommandName CommandName
+    {
+        get
         {
-            get
-            {
-                return CommandName.SMB_COM_TREE_DISCONNECT;
-            }
+            return CommandName.SMB_COM_TREE_DISCONNECT;
         }
     }
 }

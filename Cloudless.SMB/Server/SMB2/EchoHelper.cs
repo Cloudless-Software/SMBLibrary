@@ -6,22 +6,19 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.SMB2;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.Server.SMB2
+namespace Cloudless.SMB.Server.SMB2;
+
+internal class EchoHelper
 {
-    internal class EchoHelper
+    internal static EchoResponse GetUnsolicitedEchoResponse()
     {
-        internal static EchoResponse GetUnsolicitedEchoResponse()
-        {
-            // [MS-SMB2] 3.2.5.1.2 - If the MessageId is 0xFFFFFFFFFFFFFFFF, this is not a reply to a previous request, and the client MUST NOT attempt to locate the request, but instead process it as follows:
-            // If the command field in the SMB2 header is SMB2 OPLOCK_BREAK, it MUST be processed as specified in 3.2.5.19. Otherwise, the response MUST be discarded as invalid.
-            EchoResponse response = new EchoResponse();
-            response.Header.MessageID = 0xFFFFFFFFFFFFFFFF;
-            return response;
-        }
+        // [MS-SMB2] 3.2.5.1.2 - If the MessageId is 0xFFFFFFFFFFFFFFFF, this is not a reply to a previous request, and the client MUST NOT attempt to locate the request, but instead process it as follows:
+        // If the command field in the SMB2 header is SMB2 OPLOCK_BREAK, it MUST be processed as specified in 3.2.5.19. Otherwise, the response MUST be discarded as invalid.
+        EchoResponse response = new EchoResponse();
+        response.Header.MessageID = 0xFFFFFFFFFFFFFFFF;
+        return response;
     }
 }

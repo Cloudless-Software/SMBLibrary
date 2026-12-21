@@ -9,21 +9,20 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Cloudless.SMB.Client
-{
-    public class IPAddressHelper
-    {
-        public static IPAddress SelectAddressPreferIPv4(IPAddress[] hostAddresses)
-        {
-            foreach (IPAddress hostAddress in hostAddresses)
-            {
-                if (hostAddress.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    return hostAddress;
-                }
-            }
+namespace Cloudless.SMB.Client;
 
-            return hostAddresses[0];
+public class IPAddressHelper
+{
+    public static IPAddress SelectAddressPreferIPv4(IPAddress[] hostAddresses)
+    {
+        foreach (IPAddress hostAddress in hostAddresses)
+        {
+            if (hostAddress.AddressFamily == AddressFamily.InterNetwork)
+            {
+                return hostAddress;
+            }
         }
+
+        return hostAddresses[0];
     }
 }

@@ -6,19 +6,16 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.SMB2;
 
-namespace Cloudless.SMB.Server
+namespace Cloudless.SMB.Server;
+
+internal class SMB2AsyncContext
 {
-    internal class SMB2AsyncContext
-    {
-        public ulong AsyncID;
-        public FileID FileID;
-        public SMB2ConnectionState Connection;
-        public ulong SessionID;
-        public uint TreeID;
-        public object IORequest;
-    }
+    public ulong AsyncID;
+    public FileID FileID;
+    public SMB2ConnectionState Connection;
+    public ulong SessionID;
+    public uint TreeID;
+    public object IORequest;
 }

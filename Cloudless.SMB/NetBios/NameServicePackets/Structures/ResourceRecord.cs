@@ -6,66 +6,62 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.NetBios
+namespace Cloudless.SMB.NetBios;
+
+/// <summary>
+/// [RFC 1002] 4.2.1.3. RESOURCE RECORD
+/// </summary>
+public class ResourceRecord
 {
-    /// <summary>
-    /// [RFC 1002] 4.2.1.3. RESOURCE RECORD
-    /// </summary>
-    public class ResourceRecord
+    public string Name;
+    public NameRecordType Type;
+    public ResourceRecordClass Class;
+    public uint TTL;
+    // ushort DataLength
+    public byte[] Data;
+
+    public ResourceRecord(NameRecordType type)
     {
-        public string Name;
-        public NameRecordType Type;
-        public ResourceRecordClass Class;
-        public uint TTL;
-        // ushort DataLength
-        public byte[] Data;
+        Name = String.Empty;
+        Type = type;
+        Class = ResourceRecordClass.In;
+        TTL = (uint)new TimeSpan(7, 0, 0, 0).TotalSeconds;
+        Data = new byte[0];
+    }
 
-        public ResourceRecord(NameRecordType type)
-        {
-            Name = String.Empty;
-            Type = type;
-            Class = ResourceRecordClass.In;
-            TTL = (uint)new TimeSpan(7, 0, 0, 0).TotalSeconds;
-            Data = new byte[0];
-        }
+    public ResourceRecord(byte[] buffer, ref int offset)
+    {
+        Name = NetBiosUtils.DecodeName(buffer, ref offset);
+        Type = (NameRecordType)BigEndianReader.ReadUInt16(buffer, ref offset);
+        Class = (ResourceRecordClass)BigEndianReader.ReadUInt16(buffer, ref offset);
+        TTL = BigEndianReader.ReadUInt32(buffer, ref offset);
+        ushort dataLength = BigEndianReader.ReadUInt16(buffer, ref offset);
+        Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
+    }
 
-        public ResourceRecord(byte[] buffer, ref int offset)
-        {
-            Name = NetBiosUtils.DecodeName(buffer, ref offset);
-            Type = (NameRecordType)BigEndianReader.ReadUInt16(buffer, ref offset);
-            Class = (ResourceRecordClass)BigEndianReader.ReadUInt16(buffer, ref offset);
-            TTL = BigEndianReader.ReadUInt32(buffer, ref offset);
-            ushort dataLength = BigEndianReader.ReadUInt16(buffer, ref offset);
-            Data = ByteReader.ReadBytes(buffer, ref offset, dataLength);
-        }
+    public void WriteBytes(Stream stream)
+    {
+        WriteBytes(stream, null);
+    }
 
-        public void WriteBytes(Stream stream)
+    public void WriteBytes(Stream stream, int? nameOffset)
+    {
+        if (nameOffset.HasValue)
         {
-            WriteBytes(stream, null);
+            NetBiosUtils.WriteNamePointer(stream, nameOffset.Value);
         }
-
-        public void WriteBytes(Stream stream, int? nameOffset)
+        else
         {
-            if (nameOffset.HasValue)
-            {
-                NetBiosUtils.WriteNamePointer(stream, nameOffset.Value);
-            }
-            else
-            {
-                byte[] encodedName = NetBiosUtils.EncodeName(Name, String.Empty);
-                ByteWriter.WriteBytes(stream, encodedName);
-            }
-            BigEndianWriter.WriteUInt16(stream, (ushort)Type);
-            BigEndianWriter.WriteUInt16(stream, (ushort)Class);
-            BigEndianWriter.WriteUInt32(stream, TTL);
-            BigEndianWriter.WriteUInt16(stream, (ushort)Data.Length);
-            ByteWriter.WriteBytes(stream, Data);
+            byte[] encodedName = NetBiosUtils.EncodeName(Name, String.Empty);
+            ByteWriter.WriteBytes(stream, encodedName);
         }
+        BigEndianWriter.WriteUInt16(stream, (ushort)Type);
+        BigEndianWriter.WriteUInt16(stream, (ushort)Class);
+        BigEndianWriter.WriteUInt32(stream, TTL);
+        BigEndianWriter.WriteUInt16(stream, (ushort)Data.Length);
+        ByteWriter.WriteBytes(stream, Data);
     }
 }

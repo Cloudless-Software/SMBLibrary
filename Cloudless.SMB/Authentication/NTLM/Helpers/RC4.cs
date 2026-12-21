@@ -6,79 +6,78 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-namespace System.Security.Cryptography
+namespace System.Security.Cryptography;
+
+public class RC4
 {
-    public class RC4
+    public static byte[] Encrypt(byte[] key, byte[] data)
     {
-        public static byte[] Encrypt(byte[] key, byte[] data)
-        {
-            RC4KeyState state = InitializeStateFromKey(key);
-            return Encrypt(state, data);
-        }
-
-        public static byte[] Decrypt(byte[] key, byte[] data)
-        {
-            RC4KeyState state = InitializeStateFromKey(key);
-            return Encrypt(state, data);
-        }
-
-        public static RC4KeyState InitializeStateFromKey(byte[] key)
-        {
-            byte[] s = new byte[256];
-            for (int index = 0; index < 256; index++)
-            {
-                s[index] = (byte)index;
-            }
-
-            for (int i = 0, j = 0; i < 256; i++)
-            {
-                j = (j + key[i % key.Length] + s[i]) & 255;
-
-                Swap(s, i, j);
-            }
-
-            return new RC4KeyState(s);
-        }
-
-        public static byte[] Encrypt(RC4KeyState state, byte[] data)
-        {
-            byte[] s = state.S;
-
-            byte[] output = new byte[data.Length];
-            for (int index = 0; index < data.Length; index++)
-            {
-                state.I = (state.I + 1) & 255;
-                state.J = (state.J + state.S[state.I]) & 255;
-
-                Swap(state.S, state.I, state.J);
-                output[index] = (byte)(data[index] ^ s[(s[state.I] + s[state.J]) & 255]);
-            }
-            return output;
-        }
-
-        public static byte[] Decrypt(RC4KeyState state, byte[] data)
-        {
-            return Encrypt(state, data);
-        }
-
-        private static void Swap(byte[] state, int i, int j)
-        {
-            byte c = state[i];
-
-            state[i] = state[j];
-            state[j] = c;
-        }
+        RC4KeyState state = InitializeStateFromKey(key);
+        return Encrypt(state, data);
     }
 
-    public class RC4KeyState
+    public static byte[] Decrypt(byte[] key, byte[] data)
     {
-        internal byte[] S;
-        internal int I;
-        internal int J;
+        RC4KeyState state = InitializeStateFromKey(key);
+        return Encrypt(state, data);
+    }
 
-        internal RC4KeyState(byte[] s)
+    public static RC4KeyState InitializeStateFromKey(byte[] key)
+    {
+        byte[] s = new byte[256];
+        for (int index = 0; index < 256; index++)
         {
-            S = s;
+            s[index] = (byte)index;
         }
+
+        for (int i = 0, j = 0; i < 256; i++)
+        {
+            j = (j + key[i % key.Length] + s[i]) & 255;
+
+            Swap(s, i, j);
+        }
+
+        return new RC4KeyState(s);
+    }
+
+    public static byte[] Encrypt(RC4KeyState state, byte[] data)
+    {
+        byte[] s = state.S;
+
+        byte[] output = new byte[data.Length];
+        for (int index = 0; index < data.Length; index++)
+        {
+            state.I = (state.I + 1) & 255;
+            state.J = (state.J + state.S[state.I]) & 255;
+
+            Swap(state.S, state.I, state.J);
+            output[index] = (byte)(data[index] ^ s[(s[state.I] + s[state.J]) & 255]);
+        }
+        return output;
+    }
+
+    public static byte[] Decrypt(RC4KeyState state, byte[] data)
+    {
+        return Encrypt(state, data);
+    }
+
+    private static void Swap(byte[] state, int i, int j)
+    {
+        byte c = state[i];
+
+        state[i] = state[j];
+        state[j] = c;
+    }
+}
+
+public class RC4KeyState
+{
+    internal byte[] S;
+    internal int I;
+    internal int J;
+
+    internal RC4KeyState(byte[] s)
+    {
+        S = s;
     }
 }

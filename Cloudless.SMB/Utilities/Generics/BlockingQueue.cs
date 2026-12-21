@@ -6,105 +6,102 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.Collections.Generic;
-using System.Threading;
 
-namespace Cloudless.SMB.Utilities
+namespace Cloudless.SMB.Utilities;
+
+public class BlockingQueue<T>
 {
-    public class BlockingQueue<T>
+    private Queue<T> m_queue = new Queue<T>();
+    private int m_count = 0;
+    private bool m_stopping;
+
+    public void Enqueue(T item)
     {
-        private Queue<T> m_queue = new Queue<T>();
-        private int m_count = 0;
-        private bool m_stopping;
-
-        public void Enqueue(T item)
+        if (m_stopping)
         {
-            if (m_stopping)
-            {
-                return;
-            }
+            return;
+        }
 
-            lock (m_queue)
+        lock (m_queue)
+        {
+            m_queue.Enqueue(item);
+            m_count++;
+            if (m_queue.Count == 1)
+            {
+                Monitor.Pulse(m_queue);
+            }
+        }
+    }
+
+    public void Enqueue(List<T> items)
+    {
+        if (m_stopping || items.Count == 0)
+        {
+            return;
+        }
+
+        lock (m_queue)
+        {
+            foreach (T item in items)
             {
                 m_queue.Enqueue(item);
                 m_count++;
-                if (m_queue.Count == 1)
-                {
-                    Monitor.Pulse(m_queue);
-                }
+            }
+            if (m_queue.Count == items.Count)
+            {
+                Monitor.Pulse(m_queue);
             }
         }
+    }
 
-        public void Enqueue(List<T> items)
+    /// <returns>Will return false if the BlockingQueue is stopped</returns>
+    public bool TryDequeue(out T item)
+    {
+        lock (m_queue)
         {
-            if (m_stopping || items.Count == 0)
+            while (m_queue.Count == 0)
             {
-                return;
-            }
-
-            lock (m_queue)
-            {
-                foreach (T item in items)
+                if (!m_stopping)
                 {
-                    m_queue.Enqueue(item);
-                    m_count++;
-                }
-                if (m_queue.Count == items.Count)
-                {
-                    Monitor.Pulse(m_queue);
-                }
-            }
-        }
-
-        /// <returns>Will return false if the BlockingQueue is stopped</returns>
-        public bool TryDequeue(out T item)
-        {
-            lock (m_queue)
-            {
-                while (m_queue.Count == 0)
-                {
-                    if (!m_stopping)
-                    {
-                        Monitor.Wait(m_queue);
-                    }
-
-                    if (m_stopping && m_queue.Count == 0)
-                    {
-                        item = default(T);
-                        return false;
-                    }
+                    Monitor.Wait(m_queue);
                 }
 
-                item = m_queue.Dequeue();
-                m_count--;
-                return true;
+                if (m_stopping && m_queue.Count == 0)
+                {
+                    item = default(T);
+                    return false;
+                }
             }
-        }
 
-        public void Stop()
-        {
-            lock (m_queue)
-            {
-                m_stopping = true;
-                Monitor.PulseAll(m_queue);
-            }
+            item = m_queue.Dequeue();
+            m_count--;
+            return true;
         }
+    }
 
-        public void Abort()
+    public void Stop()
+    {
+        lock (m_queue)
         {
-            lock (m_queue)
-            {
-                m_queue.Clear();
-                Stop();
-            }
+            m_stopping = true;
+            Monitor.PulseAll(m_queue);
         }
+    }
 
-        public int Count
+    public void Abort()
+    {
+        lock (m_queue)
         {
-            get
-            {
-                return m_count;
-            }
+            m_queue.Clear();
+            Stop();
+        }
+    }
+
+    public int Count
+    {
+        get
+        {
+            return m_count;
         }
     }
 }

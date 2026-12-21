@@ -6,37 +6,34 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+public abstract class SetInformation
 {
-    public abstract class SetInformation
+    public abstract byte[] GetBytes();
+
+    public abstract SetInformationLevel InformationLevel
     {
-        public abstract byte[] GetBytes();
+        get;
+    }
 
-        public abstract SetInformationLevel InformationLevel
+    public static SetInformation GetSetInformation(byte[] buffer, SetInformationLevel informationLevel)
+    {
+        switch (informationLevel)
         {
-            get;
-        }
-
-        public static SetInformation GetSetInformation(byte[] buffer, SetInformationLevel informationLevel)
-        {
-            switch (informationLevel)
-            {
-                case SetInformationLevel.SMB_SET_FILE_BASIC_INFO:
-                    return new SetFileBasicInfo(buffer);
-                case SetInformationLevel.SMB_SET_FILE_DISPOSITION_INFO:
-                    return new SetFileDispositionInfo(buffer);
-                case SetInformationLevel.SMB_SET_FILE_ALLOCATION_INFO:
-                    return new SetFileAllocationInfo(buffer);
-                case SetInformationLevel.SMB_SET_FILE_END_OF_FILE_INFO:
-                    return new SetFileEndOfFileInfo(buffer);
-                default:
-                    throw new UnsupportedInformationLevelException();
-            }
+            case SetInformationLevel.SMB_SET_FILE_BASIC_INFO:
+                return new SetFileBasicInfo(buffer);
+            case SetInformationLevel.SMB_SET_FILE_DISPOSITION_INFO:
+                return new SetFileDispositionInfo(buffer);
+            case SetInformationLevel.SMB_SET_FILE_ALLOCATION_INFO:
+                return new SetFileAllocationInfo(buffer);
+            case SetInformationLevel.SMB_SET_FILE_END_OF_FILE_INFO:
+                return new SetFileEndOfFileInfo(buffer);
+            default:
+                throw new UnsupportedInformationLevelException();
         }
     }
 }

@@ -6,68 +6,65 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.SMB1
+namespace Cloudless.SMB.SMB1;
+
+/// <summary>
+/// TRANS_QUERY_NMPIPE_INFO Response
+/// </summary>
+public class TransactionQueryNamedPipeInfoResponse : TransactionSubcommand
 {
-    /// <summary>
-    /// TRANS_QUERY_NMPIPE_INFO Response
-    /// </summary>
-    public class TransactionQueryNamedPipeInfoResponse : TransactionSubcommand
+    public const int ParametersLength = 0;
+    // Data:
+    public ushort OutputBufferSize;
+    public ushort InputBufferSize;
+    public byte MaximumInstances;
+    public byte CurrentInstances;
+    public byte PipeNameLength;
+    public string PipeName; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)
+
+    public TransactionQueryNamedPipeInfoResponse() : base()
+    {}
+
+    public TransactionQueryNamedPipeInfoResponse(byte[] data, bool isUnicode) : base()
     {
-        public const int ParametersLength = 0;
-        // Data:
-        public ushort OutputBufferSize;
-        public ushort InputBufferSize;
-        public byte MaximumInstances;
-        public byte CurrentInstances;
-        public byte PipeNameLength;
-        public string PipeName; // SMB_STRING (this field WILL be aligned to start on a 2-byte boundary from the start of the SMB header)
+        OutputBufferSize = LittleEndianConverter.ToUInt16(data, 0);
+        InputBufferSize = LittleEndianConverter.ToUInt16(data, 2);
+        MaximumInstances = ByteReader.ReadByte(data, 4);
+        CurrentInstances = ByteReader.ReadByte(data, 5);
+        PipeNameLength = ByteReader.ReadByte(data, 6);
+        // Note: Trans_Parameters is aligned to 4 byte boundary
+        PipeName = SMB1Helper.ReadSMBString(data, 8, isUnicode);
+    }
 
-        public TransactionQueryNamedPipeInfoResponse() : base()
-        {}
-
-        public TransactionQueryNamedPipeInfoResponse(byte[] data, bool isUnicode) : base()
+    public override byte[] GetData(bool isUnicode)
+    {
+        int length = 8;
+        if (isUnicode)
         {
-            OutputBufferSize = LittleEndianConverter.ToUInt16(data, 0);
-            InputBufferSize = LittleEndianConverter.ToUInt16(data, 2);
-            MaximumInstances = ByteReader.ReadByte(data, 4);
-            CurrentInstances = ByteReader.ReadByte(data, 5);
-            PipeNameLength = ByteReader.ReadByte(data, 6);
-            // Note: Trans_Parameters is aligned to 4 byte boundary
-            PipeName = SMB1Helper.ReadSMBString(data, 8, isUnicode);
+            length += PipeName.Length * 2 + 2;
         }
-
-        public override byte[] GetData(bool isUnicode)
+        else
         {
-            int length = 8;
-            if (isUnicode)
-            {
-                length += PipeName.Length * 2 + 2;
-            }
-            else
-            {
-                length += PipeName.Length + 1;
-            }
-            byte[] data = new byte[length];
-            LittleEndianWriter.WriteUInt16(data, 0, OutputBufferSize);
-            LittleEndianWriter.WriteUInt16(data, 2, InputBufferSize);
-            ByteWriter.WriteByte(data, 4, MaximumInstances);
-            ByteWriter.WriteByte(data, 5, CurrentInstances);
-            ByteWriter.WriteByte(data, 6, PipeNameLength);
-            SMB1Helper.WriteSMBString(data, 8, isUnicode, PipeName);
-            return data;
+            length += PipeName.Length + 1;
         }
+        byte[] data = new byte[length];
+        LittleEndianWriter.WriteUInt16(data, 0, OutputBufferSize);
+        LittleEndianWriter.WriteUInt16(data, 2, InputBufferSize);
+        ByteWriter.WriteByte(data, 4, MaximumInstances);
+        ByteWriter.WriteByte(data, 5, CurrentInstances);
+        ByteWriter.WriteByte(data, 6, PipeNameLength);
+        SMB1Helper.WriteSMBString(data, 8, isUnicode, PipeName);
+        return data;
+    }
 
-        public override TransactionSubcommandName SubcommandName
+    public override TransactionSubcommandName SubcommandName
+    {
+        get
         {
-            get
-            {
-                return TransactionSubcommandName.TRANS_QUERY_NMPIPE_INFO;
-            }
+            return TransactionSubcommandName.TRANS_QUERY_NMPIPE_INFO;
         }
     }
 }

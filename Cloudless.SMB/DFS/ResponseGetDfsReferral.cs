@@ -6,94 +6,91 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
-using System.Collections.Generic;
 using Cloudless.SMB.Utilities;
 
-namespace Cloudless.SMB.DFS
+namespace Cloudless.SMB.DFS;
+
+/// <summary>
+/// [MS-DFSC] RESP_GET_DFS_REFERRAL
+/// </summary>
+public class ResponseGetDfsReferral
 {
-    /// <summary>
-    /// [MS-DFSC] RESP_GET_DFS_REFERRAL
-    /// </summary>
-    public class ResponseGetDfsReferral
+    private const int HeaderSize = 8;
+    private const int MinReferralEntryHeaderSize = 16;
+
+    public ushort PathConsumed;
+    // ushort NumberOfReferrals;
+    public DfsReferralHeaderFlags ReferralHeaderFlags;
+    public List<DfsReferralEntry> ReferralEntries;
+    // StringBuffer;
+    // Padding
+
+    public ResponseGetDfsReferral()
     {
-        private const int HeaderSize = 8;
-        private const int MinReferralEntryHeaderSize = 16;
+        ReferralEntries = new List<DfsReferralEntry>();
+    }
 
-        public ushort PathConsumed;
-        // ushort NumberOfReferrals;
-        public DfsReferralHeaderFlags ReferralHeaderFlags;
-        public List<DfsReferralEntry> ReferralEntries;
-        // StringBuffer;
-        // Padding
-
-        public ResponseGetDfsReferral()
+    public ResponseGetDfsReferral(byte[] buffer)
+    {
+        if (buffer.Length < HeaderSize)
         {
-            ReferralEntries = new List<DfsReferralEntry>();
+            throw new ArgumentException("Buffer too small for DFS referral response header", nameof(buffer));
         }
 
-        public ResponseGetDfsReferral(byte[] buffer)
+        PathConsumed = LittleEndianConverter.ToUInt16(buffer, 0);
+        ushort numberOfReferrals = LittleEndianConverter.ToUInt16(buffer, 2);
+        ReferralHeaderFlags = (DfsReferralHeaderFlags)LittleEndianConverter.ToUInt32(buffer, 4);
+
+        if (numberOfReferrals > 0 && buffer.Length == HeaderSize)
         {
-            if (buffer.Length < HeaderSize)
-            {
-                throw new ArgumentException("Buffer too small for DFS referral response header", nameof(buffer));
-            }
-
-            PathConsumed = LittleEndianConverter.ToUInt16(buffer, 0);
-            ushort numberOfReferrals = LittleEndianConverter.ToUInt16(buffer, 2);
-            ReferralHeaderFlags = (DfsReferralHeaderFlags)LittleEndianConverter.ToUInt32(buffer, 4);
-
-            if (numberOfReferrals > 0 && buffer.Length == HeaderSize)
-            {
-                throw new ArgumentException("Buffer too small for DFS referral entries", nameof(buffer));
-            }
-
-            ReferralEntries = new List<DfsReferralEntry>();
-            int entryOffset = HeaderSize;
-            for (int index = 0; index < numberOfReferrals; index++)
-            {
-                if (buffer.Length < entryOffset + MinReferralEntryHeaderSize)
-                {
-                    throw new ArgumentException("Buffer too small for DFS referral entry header", nameof(buffer));
-                }
-
-                DfsReferralEntry entry = DfsReferralEntry.ReadEntry(buffer, ref entryOffset);
-                ReferralEntries.Add(entry);
-
-                if (entryOffset > buffer.Length)
-                {
-                    throw new ArgumentException("Buffer too small for next DFS referral", nameof(buffer));
-                }
-            }
+            throw new ArgumentException("Buffer too small for DFS referral entries", nameof(buffer));
         }
 
-        public byte[] GetBytes()
+        ReferralEntries = new List<DfsReferralEntry>();
+        int entryOffset = HeaderSize;
+        for (int index = 0; index < numberOfReferrals; index++)
         {
-            int length = HeaderSize;
-            foreach (DfsReferralEntry entry in ReferralEntries)
+            if (buffer.Length < entryOffset + MinReferralEntryHeaderSize)
             {
-                length += entry.Length;
+                throw new ArgumentException("Buffer too small for DFS referral entry header", nameof(buffer));
             }
 
-            int stringsOffset = length;
-            foreach (DfsReferralEntry entry in ReferralEntries)
-            {
-                length += entry.StringsLength;
-            }
+            DfsReferralEntry entry = DfsReferralEntry.ReadEntry(buffer, ref entryOffset);
+            ReferralEntries.Add(entry);
 
-            byte[] buffer = new byte[length];
-            LittleEndianWriter.WriteUInt16(buffer, 0, PathConsumed);
-            LittleEndianWriter.WriteUInt16(buffer, 2, (ushort)ReferralEntries.Count);
-            LittleEndianWriter.WriteUInt32(buffer, 4, (uint)ReferralHeaderFlags);
-
-            int offset = HeaderSize;
-            foreach (DfsReferralEntry entry in ReferralEntries)
+            if (entryOffset > buffer.Length)
             {
-                entry.WriteBytes(buffer, offset, stringsOffset);
-                offset += entry.Length;
-                stringsOffset += entry.StringsLength;
+                throw new ArgumentException("Buffer too small for next DFS referral", nameof(buffer));
             }
-            return buffer;
         }
+    }
+
+    public byte[] GetBytes()
+    {
+        int length = HeaderSize;
+        foreach (DfsReferralEntry entry in ReferralEntries)
+        {
+            length += entry.Length;
+        }
+
+        int stringsOffset = length;
+        foreach (DfsReferralEntry entry in ReferralEntries)
+        {
+            length += entry.StringsLength;
+        }
+
+        byte[] buffer = new byte[length];
+        LittleEndianWriter.WriteUInt16(buffer, 0, PathConsumed);
+        LittleEndianWriter.WriteUInt16(buffer, 2, (ushort)ReferralEntries.Count);
+        LittleEndianWriter.WriteUInt32(buffer, 4, (uint)ReferralHeaderFlags);
+
+        int offset = HeaderSize;
+        foreach (DfsReferralEntry entry in ReferralEntries)
+        {
+            entry.WriteBytes(buffer, offset, stringsOffset);
+            offset += entry.Length;
+            stringsOffset += entry.StringsLength;
+        }
+        return buffer;
     }
 }

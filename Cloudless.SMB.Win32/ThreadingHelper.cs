@@ -6,21 +6,18 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System;
 using System.Runtime.InteropServices;
-using System.Threading;
 
-namespace Cloudless.SMB.Win32
+namespace Cloudless.SMB.Win32;
+
+public class ThreadingHelper
 {
-    public class ThreadingHelper
-    {
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern uint GetCurrentThreadId();
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern IntPtr OpenThread(uint desiredAccess, bool inheritHandle, uint threadId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr OpenThread(uint desiredAccess, bool inheritHandle, uint threadId);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool CloseHandle(IntPtr handle);
-    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr handle);
 }
