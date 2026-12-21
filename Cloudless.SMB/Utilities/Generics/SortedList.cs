@@ -39,7 +39,7 @@ namespace Cloudless.SMB.Utilities
         }
 
         /// <summary>
-        /// Searches for the specified object and returns the zero-based index of the first occurrence within the entire SortedList<T>
+        /// Searches for the specified object and returns the zero-based index of the first occurrence within the entire <see cref="SortedList{T}"/>
         /// </summary>
         public int IndexOf(T item)
         {

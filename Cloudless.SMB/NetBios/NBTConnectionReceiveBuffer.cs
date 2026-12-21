@@ -7,9 +7,7 @@
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System;
-#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER
 using System.Buffers;
-#endif
 using System.IO;
 using Cloudless.SMB.Utilities;
 
@@ -37,29 +35,19 @@ namespace Cloudless.SMB.NetBios
                 throw new ArgumentException("bufferLength must be large enough to hold the largest possible NBT packet");
             }
 
-#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER
             m_buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
-#else
-            m_buffer = new byte[bufferLength];
-#endif
         }
 
         public void IncreaseBufferSize(int bufferLength)
         {
-#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER
             byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
-#else
-            byte[] buffer = new byte[bufferLength];
-#endif
             if (m_bytesInBuffer > 0)
             {
                 Array.Copy(m_buffer, m_readOffset, buffer, 0, m_bytesInBuffer);
                 m_readOffset = 0;
             }
 
-#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER
             ArrayPool<byte>.Shared.Return(m_buffer);
-#endif
             m_buffer = buffer;
         }
 
@@ -132,15 +120,11 @@ namespace Cloudless.SMB.NetBios
 
         public void Dispose()
         {
-#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER
             if (m_buffer != null)
             {
                 ArrayPool<byte>.Shared.Return(m_buffer);
                 m_buffer = null;
             }
-#else
-            m_buffer = null;
-#endif
         }
 
         public byte[] Buffer

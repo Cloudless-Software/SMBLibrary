@@ -132,7 +132,7 @@ namespace Cloudless.SMB.RPC
         {
             byte[] buffer = new byte[m_stream.Length];
             m_stream.Seek(0, SeekOrigin.Begin);
-            m_stream.Read(buffer, 0, buffer.Length);
+            m_stream.ReadExactly(buffer, 0, buffer.Length);
             return buffer;
         }
 

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Sample SMB server app (Windows Forms) that shows how to use Cloudless.SMB. Not shipped with products. -->
   <PropertyGroup>
@@ -11,6 +11,7 @@
     <Copyright>Copyright (C) 2014-2026 Tal Aloni. Modifications Copyright (C) 2026 Cloudless Software.</Copyright>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

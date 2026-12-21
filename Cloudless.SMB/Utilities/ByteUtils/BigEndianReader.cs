@@ -69,56 +69,56 @@ namespace Cloudless.SMB.Utilities
         public static short ReadInt16(Stream stream)
         {
             byte[] buffer = new byte[2];
-            stream.Read(buffer, 0, 2);
+            stream.ReadExactly(buffer, 0, 2);
             return BigEndianConverter.ToInt16(buffer, 0);
         }
 
         public static ushort ReadUInt16(Stream stream)
         {
             byte[] buffer = new byte[2];
-            stream.Read(buffer, 0, 2);
+            stream.ReadExactly(buffer, 0, 2);
             return BigEndianConverter.ToUInt16(buffer, 0);
         }
 
         public static uint ReadUInt24(Stream stream)
         {
             byte[] buffer = new byte[4];
-            stream.Read(buffer, 1, 3);
+            stream.ReadExactly(buffer, 1, 3);
             return BigEndianConverter.ToUInt32(buffer, 0);
         }
 
         public static int ReadInt32(Stream stream)
         {
             byte[] buffer = new byte[4];
-            stream.Read(buffer, 0, 4);
+            stream.ReadExactly(buffer, 0, 4);
             return BigEndianConverter.ToInt32(buffer, 0);
         }
 
         public static uint ReadUInt32(Stream stream)
         {
             byte[] buffer = new byte[4];
-            stream.Read(buffer, 0, 4);
+            stream.ReadExactly(buffer, 0, 4);
             return BigEndianConverter.ToUInt32(buffer, 0);
         }
 
         public static long ReadInt64(Stream stream)
         {
             byte[] buffer = new byte[8];
-            stream.Read(buffer, 0, 8);
+            stream.ReadExactly(buffer, 0, 8);
             return BigEndianConverter.ToInt64(buffer, 0);
         }
 
         public static ulong ReadUInt64(Stream stream)
         {
             byte[] buffer = new byte[8];
-            stream.Read(buffer, 0, 8);
+            stream.ReadExactly(buffer, 0, 8);
             return BigEndianConverter.ToUInt64(buffer, 0);
         }
 
         public static Guid ReadGuid(Stream stream)
         {
             byte[] buffer = new byte[16];
-            stream.Read(buffer, 0, 16);
+            stream.ReadExactly(buffer, 0, 16);
             return BigEndianConverter.ToGuid(buffer, 0);
         }
     }

@@ -64,7 +64,7 @@ namespace Cloudless.SMB.Utilities
         {
             using (MemoryStream ms = new MemoryStream())
             {
-                RijndaelManaged aes = new RijndaelManaged();
+                using Aes aes = Aes.Create();
                 aes.Mode = CipherMode.CBC;
                 aes.Padding = PaddingMode.None;
 

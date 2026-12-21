@@ -14,6 +14,14 @@ changed as follows:
   NuGet, commercial licence, contribution and contact sections were removed, since they apply to his project only.
 - Every source file with Tal Aloni's copyright header now also says "Modified by Cloudless Software in 2026 (see
   CHANGES.md)". Project files name both copyright holders.
+- Warnings are now errors in every project. Only 1573/1591 (missing XML doc comments) stay switched off.
+- Stream readers (`BigEndianReader`, `LittleEndianReader`, `NDRWriter`) use `Stream.ReadExactly`, so a short read
+  throws `EndOfStreamException` instead of silently returning a value built from missing bytes.
+- `AesCcm` and `AesCmac` use `Aes.Create()` instead of the obsolete `RijndaelManaged` (same algorithm, AES-128).
+- SMB1 negotiate uses `TimeZoneInfo.Local` instead of the obsolete `TimeZone.CurrentTimeZone`.
+- `SocketUtils.SetKeepAlive` sets the TCP keep-alive options by name and no longer has a .NET Framework branch.
+- Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
+  was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is
   now `Cloudless.SMB.Utilities`. Folders: `SMBLibrary` is now `Cloudless.SMB`, `SMBLibrary.Win32` is now
   `Cloudless.SMB.Win32`, `SMBLibrary.Tests` is now `Cloudless.SMB.Tests`, and the `Utilities` sources moved into
