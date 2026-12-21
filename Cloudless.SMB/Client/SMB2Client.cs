@@ -6,7 +6,6 @@
  *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.Client.Authentication;
@@ -48,8 +47,6 @@ public class SMB2Client : ISMBClient
     // Serializes what each request does in order: taking credits and a message ID, signing, and sending
     private readonly SemaphoreSlim m_sendLock = new SemaphoreSlim(1, 1);
     private TaskCompletionSource<SessionPacket>? m_sessionResponse;
-    // Requests sent by the blocking methods, until they wait for their reply
-    private readonly ConcurrentDictionary<ulong, PendingRequest> m_blockingRequests = new ConcurrentDictionary<ulong, PendingRequest>();
 
     private ulong m_messageID = 0;
     private SMB2Dialect m_dialect;
@@ -67,7 +64,6 @@ public class SMB2Client : ISMBClient
     private byte[]? m_preauthIntegrityHashValue; // SMB 3.1.1
     private bool m_connectionSupportsMultiCredit = false;
     private IAuthenticationClient? m_authenticationClient;
-    private Dictionary<ulong, KeyValuePair<OnNotifyChangeCompleted, object>> m_asyncIDToNotifyChangeHandler = new Dictionary<ulong, KeyValuePair<OnNotifyChangeCompleted, object>>();
 
     public SMB2Client() : this(DefaultResponseTimeoutInMilliseconds)
     {
@@ -101,20 +97,6 @@ public class SMB2Client : ISMBClient
         m_resolveDfsNamespace = resolveDfsNamespace;
     }
 
-    public bool Connect(string serverName, SMBTransportType transport)
-    {
-        return ConnectAsync(serverName, transport, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    public bool Connect(IPAddress serverAddress, SMBTransportType transport)
-    {
-        return ConnectAsync(serverAddress, transport, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    protected internal bool Connect(IPAddress serverAddress, SMBTransportType transport, int port)
-    {
-        return ConnectAsync(serverAddress, transport, port, CancellationToken.None).GetAwaiter().GetResult();
-    }
 
     /// <param name="serverName">
     /// When a Windows Server host is using Failover Cluster and Cluster Shared Volumes, each of those CSV file shares is associated
@@ -333,7 +315,7 @@ public class SMB2Client : ISMBClient
             m_preauthIntegrityHashValue = null;
         }
 
-        SMB2Command reply = await SendRequestAsync(request, false, false, cancellationToken).ConfigureAwait(false);
+        SMB2Command reply = await SendRequestAsync(request, false, false, null, cancellationToken).ConfigureAwait(false);
         if (reply is NegotiateResponse response && response.Header.Status == NTStatus.STATUS_SUCCESS)
         {
             // [MS-SMB2] 3.2.5.2 The server must pick one of the dialects that were offered
@@ -356,20 +338,6 @@ public class SMB2Client : ISMBClient
         return false;
     }
 
-    public NTStatus Login(string domainName, string userName, string password)
-    {
-        return LoginAsync(domainName, userName, password, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    public NTStatus Login(string domainName, string userName, string password, AuthenticationMethod authenticationMethod)
-    {
-        return LoginAsync(domainName, userName, password, authenticationMethod, CancellationToken.None).GetAwaiter().GetResult();
-    }
-
-    public NTStatus Login(IAuthenticationClient authenticationClient)
-    {
-        return LoginAsync(authenticationClient, CancellationToken.None).GetAwaiter().GetResult();
-    }
 
     public Task<NTStatus> LoginAsync(string domainName, string userName, string password, CancellationToken cancellationToken)
     {
@@ -462,10 +430,6 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    public NTStatus Logoff()
-    {
-        return LogoffAsync(CancellationToken.None).GetAwaiter().GetResult();
-    }
 
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public async Task<NTStatus> LogoffAsync(CancellationToken cancellationToken)
@@ -482,15 +446,14 @@ public class SMB2Client : ISMBClient
     }
 
     /// <summary>
-    /// Releases a connection that is being abandoned, without reporting how it went. Neither
-    /// call may throw: connections opened while following DFS referrals are released during a
-    /// tree connect, where an exception would surface on a path that has never thrown.
+    /// Releases a connection that is being abandoned, without reporting how it went. It never throws: connections
+    /// opened while following DFS referrals are released during a tree connect, which reports its own status.
     /// </summary>
-    internal void LogoffAndDisconnect()
+    internal async Task LogoffAndDisconnectAsync()
     {
         try
         {
-            Logoff();
+            await LogoffAsync(CancellationToken.None).ConfigureAwait(false);
         }
         catch
         {
@@ -502,7 +465,9 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    public List<string>? ListShares(out NTStatus status)
+    /// <returns>The names of the disk shares.</returns>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public async Task<NTResult<List<string>>> ListSharesAsync(CancellationToken cancellationToken)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
@@ -510,20 +475,26 @@ public class SMB2Client : ISMBClient
         }
 
         // IPC$ is never a DFS namespace, so there is nothing to resolve.
-        ISMBFileStore? namedPipeShare = TreeConnect("IPC$", false, out status);
-        if (namedPipeShare == null)
+        NTResult<ISMBFileStore> namedPipeShare = await TreeConnectAsync("IPC$", false, cancellationToken).ConfigureAwait(false);
+        if (!namedPipeShare.IsSuccess)
         {
-            return null;
+            return namedPipeShare.Status;
         }
 
-        List<string>? shares = ServerServiceHelper.ListShares(namedPipeShare, ServerName, Cloudless.SMB.Services.ShareType.DiskDrive, out status);
-        namedPipeShare.Disconnect();
-        return shares;
+        try
+        {
+            return await ServerServiceHelper.ListSharesAsync(namedPipeShare.Value!, ServerName, Cloudless.SMB.Services.ShareType.DiskDrive, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await namedPipeShare.Value!.DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
-    public ISMBFileStore? TreeConnect(string shareName, out NTStatus status)
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public Task<NTResult<ISMBFileStore>> TreeConnectAsync(string shareName, CancellationToken cancellationToken)
     {
-        return TreeConnect(shareName, m_resolveDfsNamespace, out status);
+        return TreeConnectAsync(shareName, m_resolveDfsNamespace, cancellationToken);
     }
 
     /// <param name="resolveDfsNamespace">
@@ -531,7 +502,7 @@ public class SMB2Client : ISMBClient
     /// server it names. Suppressed while already resolving one, so a referral cannot chain
     /// indefinitely.
     /// </param>
-    internal ISMBFileStore? TreeConnect(string shareName, bool resolveDfsNamespace, out NTStatus status)
+    internal async Task<NTResult<ISMBFileStore>> TreeConnectAsync(string shareName, bool resolveDfsNamespace, CancellationToken cancellationToken)
     {
         if (!m_isConnected || !m_isLoggedIn)
         {
@@ -543,42 +514,35 @@ public class SMB2Client : ISMBClient
             // [MS-DFSC] The share may name a DFS namespace rather than a share on this host.
             // Anything short of a referral naming another server returns null and leaves the
             // direct tree connect below to answer, as it did before any of this was attempted.
-            ISMBFileStore? namespaceStore = DfsNamespaceResolver.TryResolveNamespace(this, ServerName, shareName, out status);
+            ISMBFileStore? namespaceStore = await DfsNamespaceResolver.TryResolveNamespaceAsync(this, ServerName, shareName, cancellationToken).ConfigureAwait(false);
             if (namespaceStore != null)
             {
-                return namespaceStore;
+                return NTResult<ISMBFileStore>.Success(namespaceStore);
             }
         }
 
         string sharePath = String.Format(@"\\{0}\{1}", m_serverName, shareName);
         TreeConnectRequest request = new TreeConnectRequest();
         request.Path = sharePath;
-        SMB2Command response = SendRequestAsync(request, CancellationToken.None).GetAwaiter().GetResult();
-        status = response.Header.Status;
-        if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is TreeConnectResponse treeConnectResponse)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            bool encryptShareData = (treeConnectResponse.ShareFlags & ShareFlags.EncryptData) > 0;
-            SMB2FileStore fileStore = new SMB2FileStore(this, response.Header.TreeID, m_encryptSessionData || encryptShareData);
-            if ((treeConnectResponse.ShareFlags & ShareFlags.DfsRoot) > 0)
-            {
-                // [MS-DFSC] The share is a DFS namespace root; wrap the file store so that DFS referrals are followed transparently.
-                return new SMB2DfsFileStore(this, ServerName, shareName, fileStore);
-            }
-            return fileStore;
+            return response.Header.Status;
         }
-        else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
+        if (response is not TreeConnectResponse treeConnectResponse)
         {
             // A success reply of another type carries none of the results
-            status = NTStatus.STATUS_INVALID_SMB;
+            return NTStatus.STATUS_INVALID_SMB;
         }
-        return null;
+        bool encryptShareData = (treeConnectResponse.ShareFlags & ShareFlags.EncryptData) > 0;
+        SMB2FileStore fileStore = new SMB2FileStore(this, response.Header.TreeID, m_encryptSessionData || encryptShareData);
+        if ((treeConnectResponse.ShareFlags & ShareFlags.DfsRoot) > 0)
+        {
+            // [MS-DFSC] The share is a DFS namespace root; wrap the file store so that DFS referrals are followed transparently.
+            return NTResult<ISMBFileStore>.Success(new SMB2DfsFileStore(this, ServerName, shareName, fileStore));
+        }
+        return NTResult<ISMBFileStore>.Success(fileStore);
     }
-
-    public NTStatus Echo()
-    {
-        return EchoAsync(CancellationToken.None).GetAwaiter().GetResult();
-    }
-
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public async Task<NTStatus> EchoAsync(CancellationToken cancellationToken)
     {
@@ -762,15 +726,7 @@ public class SMB2Client : ISMBClient
 
             if (!requests.Complete(command))
             {
-                if (command.Header.IsAsync && command is ChangeNotifyResponse changeNotifyResponse)
-                {
-                    ProcessChangeNotifyResponse(changeNotifyResponse);
-                }
-                else
-                {
-                    // The reply to a request that timed out or was cancelled
-                    Log("SMB2 reply to no waiting request, MessageID: " + command.Header.MessageID.ToString());
-                }
+                Log("SMB2 reply to no request, MessageID: " + command.Header.MessageID.ToString());
             }
         }
         return requiredBufferLength;
@@ -803,18 +759,20 @@ public class SMB2Client : ISMBClient
     /// on the server too (SMB2 CANCEL).</exception>
     internal Task<SMB2Command> SendRequestAsync(SMB2Command request, CancellationToken cancellationToken)
     {
-        return SendRequestAsync(request, m_encryptSessionData, false, cancellationToken);
+        return SendRequestAsync(request, m_encryptSessionData, false, null, cancellationToken);
     }
 
     /// <param name="completesOnInterimResponse">Return the server's STATUS_PENDING reply, rather than wait for the final one.</param>
-    internal async Task<SMB2Command> SendRequestAsync(SMB2Command request, bool encryptData, bool completesOnInterimResponse, CancellationToken cancellationToken)
+    /// <param name="abandonedReplyHandler">Given the reply when it comes after the caller stopped waiting for it
+    /// (cancelled, or no reply in time), to release what the reply holds, such as a handle the server opened.</param>
+    internal async Task<SMB2Command> SendRequestAsync(SMB2Command request, bool encryptData, bool completesOnInterimResponse, Action<SMB2Command>? abandonedReplyHandler, CancellationToken cancellationToken)
     {
         (PendingRequest? pendingRequest, NTStatus sendStatus) = await SendAsync(request, encryptData, completesOnInterimResponse, cancellationToken).ConfigureAwait(false);
         if (pendingRequest == null)
         {
             return new ErrorResponse(request.CommandName, sendStatus);
         }
-        return await WaitForReplyAsync(request.CommandName, pendingRequest, cancellationToken).ConfigureAwait(false);
+        return await WaitForReplyAsync(request.CommandName, pendingRequest, abandonedReplyHandler, cancellationToken).ConfigureAwait(false);
     }
 
     /// <returns>The request waiting for its reply, or the reason it was not sent.</returns>
@@ -895,7 +853,7 @@ public class SMB2Client : ISMBClient
         }
     }
 
-    private async Task<SMB2Command> WaitForReplyAsync(SMB2CommandName commandName, PendingRequest pendingRequest, CancellationToken cancellationToken)
+    private async Task<SMB2Command> WaitForReplyAsync(SMB2CommandName commandName, PendingRequest pendingRequest, Action<SMB2Command>? abandonedReplyHandler, CancellationToken cancellationToken)
     {
         SMB2Command? reply;
         try
@@ -909,6 +867,7 @@ public class SMB2Client : ISMBClient
                 if (!pendingRequest.InterimResponseReceived.Task.IsCompleted)
                 {
                     // The request stays registered, so that a late reply still returns its credits
+                    HandleAbandonedReply(pendingRequest, abandonedReplyHandler);
                     return new ErrorResponse(commandName, NTStatus.STATUS_IO_TIMEOUT);
                 }
                 // [MS-SMB2] 3.2.5.1.5 The server answered STATUS_PENDING: the request runs until its final reply
@@ -917,6 +876,7 @@ public class SMB2Client : ISMBClient
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            HandleAbandonedReply(pendingRequest, abandonedReplyHandler);
             if (!pendingRequest.Response.IsCompleted)
             {
                 await SendCancelAsync(pendingRequest).ConfigureAwait(false);
@@ -924,6 +884,22 @@ public class SMB2Client : ISMBClient
             throw;
         }
         return reply ?? new ErrorResponse(commandName, NTStatus.STATUS_CONNECTION_DISCONNECTED);
+    }
+
+    private static void HandleAbandonedReply(PendingRequest pendingRequest, Action<SMB2Command>? abandonedReplyHandler)
+    {
+        if (abandonedReplyHandler == null)
+        {
+            return;
+        }
+        pendingRequest.Response.ContinueWith(response =>
+        {
+            SMB2Command? reply = response.Result;
+            if (reply != null)
+            {
+                abandonedReplyHandler(reply);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     /// <summary>
@@ -996,101 +972,6 @@ public class SMB2Client : ISMBClient
             request.Header.Signature = signature;
         }
         return packet;
-    }
-
-    /// <summary>
-    /// For the blocking methods: sends a request, whose reply WaitForCommand then waits for.
-    /// </summary>
-    internal void TrySendCommand(SMB2Command request)
-    {
-        TrySendCommand(request, m_encryptSessionData);
-    }
-
-    internal void TrySendCommand(SMB2Command request, bool encryptData)
-    {
-        if (request is CancelRequest)
-        {
-            // The blocking NotifyChange gives only the async ID; the CANCEL reuses the request's message ID
-            ulong? messageID = m_requests?.FindMessageID(request.Header.AsyncID);
-            PendingRequest target = new PendingRequest(messageID ?? 0, 0, false) { EncryptData = encryptData };
-            target.AsyncID = request.Header.AsyncID;
-            SendCancelAsync(target).GetAwaiter().GetResult();
-            return;
-        }
-
-        (PendingRequest? pendingRequest, NTStatus _) = SendAsync(request, encryptData, request is ChangeNotifyRequest, CancellationToken.None).GetAwaiter().GetResult();
-        if (pendingRequest != null)
-        {
-            m_blockingRequests[pendingRequest.MessageID] = pendingRequest;
-        }
-    }
-
-    internal SMB2Command? WaitForCommand(ulong messageID)
-    {
-        return WaitForCommand(messageID, out bool _);
-    }
-
-    internal SMB2Command? WaitForCommand(ulong messageID, out bool connectionTerminated)
-    {
-        return WaitForCommand(messageID, false, out connectionTerminated);
-    }
-
-    /// <param name="returnInterimResponse">Not used: a CHANGE_NOTIFY request returns its interim reply, and every other request waits for its final one.</param>
-    internal SMB2Command? WaitForCommand(ulong messageID, bool returnInterimResponse, out bool connectionTerminated)
-    {
-        connectionTerminated = false;
-        if (!m_blockingRequests.TryRemove(messageID, out PendingRequest? pendingRequest))
-        {
-            // The request was not sent
-            connectionTerminated = !m_isConnected;
-            return null;
-        }
-
-        Task<SMB2Command?> response = pendingRequest.Response;
-        if (!response.Wait(m_responseTimeoutInMilliseconds))
-        {
-            if (!pendingRequest.InterimResponseReceived.Task.IsCompleted)
-            {
-                return null;
-            }
-            response.Wait();
-        }
-        connectionTerminated = (response.Result == null);
-        return response.Result;
-    }
-
-    internal void RegisterNotifyChange(ulong asyncID, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
-    {
-        lock (m_asyncIDToNotifyChangeHandler)
-        {
-            m_asyncIDToNotifyChangeHandler[asyncID] = new KeyValuePair<OnNotifyChangeCompleted, object>(onNotifyChangeCompleted, context);
-        }
-    }
-
-    internal void RemoveNotifyChangeRegistration(ulong asyncID)
-    {
-        lock (m_asyncIDToNotifyChangeHandler)
-        {
-            m_asyncIDToNotifyChangeHandler.Remove(asyncID);
-        }
-    }
-
-    private void ProcessChangeNotifyResponse(ChangeNotifyResponse response)
-    {
-        lock (m_asyncIDToNotifyChangeHandler)
-        {
-            if (m_asyncIDToNotifyChangeHandler.TryGetValue(response.Header.AsyncID, out KeyValuePair<OnNotifyChangeCompleted, object> onNotifyChangeHandler))
-            {
-                m_asyncIDToNotifyChangeHandler.Remove(response.Header.AsyncID);
-                OnNotifyChangeCompleted onNotifyChangeCompleted = onNotifyChangeHandler.Key;
-                object context = onNotifyChangeHandler.Value;
-                onNotifyChangeCompleted(response.Header.Status, response.OutputBuffer, context);
-            }
-            else
-            {
-                Log($"ChangeNotify response contains unexpected AsyncID: {response.Header.AsyncID}");
-            }
-        }
     }
 
     private void Log(string message)
@@ -1241,7 +1122,7 @@ public class SMB2Client : ISMBClient
     /// Connects to a DFS referral target server and logs in by reusing this client's authentication client,
     /// rebinding its security context to the target server (see IAuthenticationClient.ResetSecurityContext).
     /// </summary>
-    internal SMB2Client? ConnectAndLoginToDfsTarget(string serverName)
+    internal async Task<SMB2Client?> ConnectAndLoginToDfsTargetAsync(string serverName, CancellationToken cancellationToken)
     {
         if (m_authenticationClient == null)
         {
@@ -1251,7 +1132,7 @@ public class SMB2Client : ISMBClient
         SMB2Client targetClient = new SMB2Client(m_responseTimeoutInMilliseconds, m_enableSMB311Support, m_resolveDfsNamespace);
         try
         {
-            if (!targetClient.Connect(serverName, m_transport))
+            if (!await targetClient.ConnectAsync(serverName, m_transport, cancellationToken).ConfigureAwait(false))
             {
                 return null;
             }
@@ -1263,7 +1144,16 @@ public class SMB2Client : ISMBClient
         }
 
         m_authenticationClient.ResetSecurityContext(CreateSpn(serverName));
-        NTStatus loginStatus = targetClient.Login(m_authenticationClient);
+        NTStatus loginStatus;
+        try
+        {
+            loginStatus = await targetClient.LoginAsync(m_authenticationClient, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            targetClient.Disconnect();
+            throw;
+        }
         if (loginStatus != NTStatus.STATUS_SUCCESS)
         {
             targetClient.Disconnect();
@@ -1271,5 +1161,4 @@ public class SMB2Client : ISMBClient
         }
 
         return targetClient;
-    }
-}
+    }}

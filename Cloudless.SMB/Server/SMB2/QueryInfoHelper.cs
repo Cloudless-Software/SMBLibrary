@@ -14,7 +14,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class QueryInfoHelper
 {
-    internal static SMB2Command GetQueryInfoResponse(QueryInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetQueryInfoResponseAsync(QueryInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         if (request.InfoType == InfoType.File)
         {
@@ -34,11 +34,10 @@ internal class QueryInfoHelper
                 }
             }
 
-            FileInformation? fileInformation;
-            NTStatus queryStatus;
+            NTResult<FileInformation> queryResult;
             try
             {
-                queryStatus = share.FileStore.GetFileInformation(out fileInformation, openFile.Handle, request.FileInformationClass);
+                queryResult = await share.FileStore.GetFileInformationAsync(openFile.Handle, request.FileInformationClass, cancellationToken).ConfigureAwait(false);
             }
             catch (UnsupportedInformationLevelException)
             {
@@ -51,15 +50,15 @@ internal class QueryInfoHelper
                 return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_IMPLEMENTED);
             }
 
-            if (queryStatus != NTStatus.STATUS_SUCCESS)
+            if (!queryResult.IsSuccess)
             {
-                state.LogToServer(Severity.Verbose, "GetFileInformation on '{0}{1}' failed. Information class: {2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.FileInformationClass, queryStatus, request.FileId.Volatile);
-                return new ErrorResponse(request.CommandName, queryStatus);
+                state.LogToServer(Severity.Verbose, "GetFileInformation on '{0}{1}' failed. Information class: {2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.FileInformationClass, queryResult.Status, request.FileId.Volatile);
+                return new ErrorResponse(request.CommandName, queryResult.Status);
             }
 
             state.LogToServer(Severity.Information, "GetFileInformation on '{0}{1}' succeeded. Information class: {2}. (FileId: {3})", share.Name, openFile.Path, request.FileInformationClass, request.FileId.Volatile);
             QueryInfoResponse response = new QueryInfoResponse();
-            response.SetFileInformation(fileInformation!);
+            response.SetFileInformation(queryResult.Value!);
             if (response.OutputBuffer.Length > request.OutputBufferLength)
             {
                 response.Header.Status = NTStatus.STATUS_BUFFER_OVERFLOW;
@@ -77,17 +76,16 @@ internal class QueryInfoHelper
                     return new ErrorResponse(request.CommandName, NTStatus.STATUS_ACCESS_DENIED);
                 }
 
-                FileSystemInformation? fileSystemInformation;
-                NTStatus queryStatus = share.FileStore.GetFileSystemInformation(out fileSystemInformation, request.FileSystemInformationClass);
-                if (queryStatus != NTStatus.STATUS_SUCCESS)
+                NTResult<FileSystemInformation> queryResult = await share.FileStore.GetFileSystemInformationAsync(request.FileSystemInformationClass, cancellationToken).ConfigureAwait(false);
+                if (!queryResult.IsSuccess)
                 {
-                    state.LogToServer(Severity.Verbose, "GetFileSystemInformation on '{0}' failed. Information class: {1}, NTStatus: {2}", share.Name, request.FileSystemInformationClass, queryStatus);
-                    return new ErrorResponse(request.CommandName, queryStatus);
+                    state.LogToServer(Severity.Verbose, "GetFileSystemInformation on '{0}' failed. Information class: {1}, NTStatus: {2}", share.Name, request.FileSystemInformationClass, queryResult.Status);
+                    return new ErrorResponse(request.CommandName, queryResult.Status);
                 }
 
                 state.LogToServer(Severity.Information, "GetFileSystemInformation on '{0}' succeeded. Information class: {1}", share.Name, request.FileSystemInformationClass);
                 QueryInfoResponse response = new QueryInfoResponse();
-                response.SetFileSystemInformation(fileSystemInformation!);
+                response.SetFileSystemInformation(queryResult.Value!);
                 if (response.OutputBuffer.Length > request.OutputBufferLength)
                 {
                     response.Header.Status = NTStatus.STATUS_BUFFER_OVERFLOW;
@@ -115,15 +113,15 @@ internal class QueryInfoHelper
                 }
             }
 
-            SecurityDescriptor? securityDescriptor;
-            NTStatus queryStatus = share.FileStore.GetSecurityInformation(out securityDescriptor, openFile.Handle, request.SecurityInformation);
-            if (queryStatus != NTStatus.STATUS_SUCCESS)
+            NTResult<SecurityDescriptor> queryResult = await share.FileStore.GetSecurityInformationAsync(openFile.Handle, request.SecurityInformation, cancellationToken).ConfigureAwait(false);
+            if (!queryResult.IsSuccess)
             {
-                state.LogToServer(Severity.Verbose, "GetSecurityInformation on '{0}{1}' failed. Security information: 0x{2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.SecurityInformation.ToString("X"), queryStatus, request.FileId.Volatile);
-                return new ErrorResponse(request.CommandName, queryStatus);
+                state.LogToServer(Severity.Verbose, "GetSecurityInformation on '{0}{1}' failed. Security information: 0x{2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.SecurityInformation.ToString("X"), queryResult.Status, request.FileId.Volatile);
+                return new ErrorResponse(request.CommandName, queryResult.Status);
             }
 
-            if (securityDescriptor!.Length > request.OutputBufferLength)
+            SecurityDescriptor securityDescriptor = queryResult.Value!;
+            if (securityDescriptor.Length > request.OutputBufferLength)
             {
                 state.LogToServer(Severity.Information, "GetSecurityInformation on '{0}{1}' failed. Security information: 0x{2}, NTStatus: STATUS_BUFFER_TOO_SMALL. (FileId: {3})", share.Name, openFile.Path, request.SecurityInformation.ToString("X"), request.FileId.Volatile);
                 byte[] errorData = LittleEndianConverter.GetBytes((uint)securityDescriptor.Length);

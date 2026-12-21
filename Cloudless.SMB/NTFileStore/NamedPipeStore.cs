@@ -1,9 +1,9 @@
 /* Copyright (C) 2017 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using Cloudless.SMB.RPC;
@@ -12,6 +12,9 @@ using Cloudless.SMB.Utilities;
 
 namespace Cloudless.SMB;
 
+/// <remarks>
+/// The pipes are served in memory by the RPC services, so every call completes at once.
+/// </remarks>
 public class NamedPipeStore : INTFileStore
 {
     private List<RemoteService> m_services;
@@ -21,9 +24,8 @@ public class NamedPipeStore : INTFileStore
         m_services = services;
     }
 
-    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext)
+    public ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext, CancellationToken cancellationToken)
     {
-        fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
         // It is possible to have a named pipe that does not use RPC (e.g. MS-WSP),
         // However this is not currently needed by our implementation.
         RemoteService? service = GetService(path);
@@ -32,22 +34,20 @@ public class NamedPipeStore : INTFileStore
             // All instances of a named pipe share the same pipe name, but each instance has its own buffers and handles,
             // and provides a separate conduit for client/server communication.
             RPCPipeStream stream = new RPCPipeStream(service);
-            handle = new FileHandle(path, false, stream, false);
-            fileStatus = FileStatus.FILE_OPENED;
-            return NTStatus.STATUS_SUCCESS;
+            FileHandle handle = new FileHandle(path, false, stream, false);
+            return ValueTask.FromResult(NTResult<CreatedFile>.Success(new CreatedFile(handle, FileStatus.FILE_OPENED)));
         }
-        handle = null;
-        return NTStatus.STATUS_OBJECT_PATH_NOT_FOUND;
+        return ValueTask.FromResult<NTResult<CreatedFile>>(NTStatus.STATUS_OBJECT_PATH_NOT_FOUND);
     }
 
-    public NTStatus CloseFile(object handle)
+    public ValueTask<NTStatus> CloseFileAsync(object handle, CancellationToken cancellationToken)
     {
         FileHandle fileHandle = (FileHandle)handle;
         if (fileHandle.Stream != null)
         {
             fileHandle.Stream.Close();
         }
-        return NTStatus.STATUS_SUCCESS;
+        return ValueTask.FromResult(NTStatus.STATUS_SUCCESS);
     }
 
     private RemoteService? GetService(string path)
@@ -67,44 +67,56 @@ public class NamedPipeStore : INTFileStore
         return null;
     }
 
-    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+    public ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        Stream stream = ((FileHandle)handle).Stream;
-        numberOfBytesRead = stream.Read(buffer.Span);
-        return NTStatus.STATUS_SUCCESS;
+        return ValueTask.FromResult(Read(handle, buffer.Span));
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
+    private static NTResult<int> Read(object handle, Span<byte> buffer)
     {
         Stream stream = ((FileHandle)handle).Stream;
-        stream.Write(data.Span);
-        numberOfBytesWritten = data.Length;
-        return NTStatus.STATUS_SUCCESS;
+        return NTResult<int>.Success(stream.Read(buffer));
     }
 
-    public NTStatus FlushFileBuffers(object handle)
+    public ValueTask<NTResult<int>> WriteFileAsync(object handle, long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
+        return ValueTask.FromResult(Write(handle, data.Span));
+    }
+
+    private static NTResult<int> Write(object handle, ReadOnlySpan<byte> data)
+    {
+        Stream stream = ((FileHandle)handle).Stream;
+        stream.Write(data);
+        return NTResult<int>.Success(data.Length);
+    }
+
+    public ValueTask<NTStatus> FlushFileBuffersAsync(object handle, CancellationToken cancellationToken)
     {
         FileHandle fileHandle = (FileHandle)handle;
         if (fileHandle.Stream != null)
         {
             fileHandle.Stream.Flush();
         }
-        return NTStatus.STATUS_SUCCESS;
+        return ValueTask.FromResult(NTStatus.STATUS_SUCCESS);
     }
 
-    public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock)
+    public ValueTask<NTStatus> LockFileAsync(object handle, long byteOffset, long length, bool exclusiveLock, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus UnlockFile(object handle, long byteOffset, long length)
+    public ValueTask<NTStatus> UnlockFileAsync(object handle, long byteOffset, long length, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
+    public ValueTask<NTResult<byte[]>> DeviceIOControlAsync(object? handle, uint ctlCode, byte[] input, int maxOutputLength, CancellationToken cancellationToken)
     {
-        output = null;
+        return ValueTask.FromResult(DeviceIOControl(handle, ctlCode, input, maxOutputLength));
+    }
+
+    private NTResult<byte[]> DeviceIOControl(object? handle, uint ctlCode, byte[] input, int maxOutputLength)
+    {
         if (ctlCode == (uint)IoControlCode.FSCTL_PIPE_WAIT)
         {
             PipeWaitRequest request;
@@ -123,8 +135,7 @@ public class NamedPipeStore : INTFileStore
                 return NTStatus.STATUS_OBJECT_NAME_NOT_FOUND;
             }
 
-            output = new byte[0];
-            return NTStatus.STATUS_SUCCESS;
+            return NTResult<byte[]>.Success([]);
         }
         else if (ctlCode == (uint)IoControlCode.FSCTL_PIPE_TRANSCEIVE)
         {
@@ -132,41 +143,36 @@ public class NamedPipeStore : INTFileStore
             {
                 return NTStatus.STATUS_INVALID_HANDLE;
             }
-            int numberOfBytesWritten;
-            NTStatus writeStatus = WriteFile(out numberOfBytesWritten, handle, 0, input);
-            if (writeStatus != NTStatus.STATUS_SUCCESS)
-            {
-                return writeStatus;
-            }
+            Write(handle, input);
             int messageLength = ((RPCPipeStream)((FileHandle)handle).Stream).MessageLength;
             byte[] buffer = new byte[maxOutputLength];
-            NTStatus readStatus = ReadFile(out int numberOfBytesRead, handle, 0, buffer);
-            if (readStatus != NTStatus.STATUS_SUCCESS)
-            {
-                return readStatus;
-            }
-            output = numberOfBytesRead == buffer.Length ? buffer : buffer.AsSpan(0, numberOfBytesRead).ToArray();
+            int numberOfBytesRead = Read(handle, buffer).Value;
+            byte[] output = numberOfBytesRead == buffer.Length ? buffer : buffer.AsSpan(0, numberOfBytesRead).ToArray();
 
             if (output.Length < messageLength)
             {
-                return NTStatus.STATUS_BUFFER_OVERFLOW;
+                return new NTResult<byte[]>(NTStatus.STATUS_BUFFER_OVERFLOW, output);
             }
             else
             {
-                return NTStatus.STATUS_SUCCESS;
+                return NTResult<byte[]>.Success(output);
             }
         }
 
         return NTStatus.STATUS_NOT_SUPPORTED;
     }
 
-    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object directoryHandle, string fileName, FileInformationClass informationClass)
+    public ValueTask<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>> QueryDirectoryAsync(object handle, string fileName, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>>(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
+    public ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
+    {
+        return ValueTask.FromResult(GetFileInformation(informationClass));
+    }
+
+    private static NTResult<FileInformation> GetFileInformation(FileInformationClass informationClass)
     {
         switch (informationClass)
         {
@@ -174,64 +180,52 @@ public class NamedPipeStore : INTFileStore
                 {
                     FileBasicInformation information = new FileBasicInformation();
                     information.FileAttributes = FileAttributes.Temporary;
-                    result = information;
-                    return NTStatus.STATUS_SUCCESS;
+                    return NTResult<FileInformation>.Success(information);
                 }
             case FileInformationClass.FileStandardInformation:
                 {
                     FileStandardInformation information = new FileStandardInformation();
                     information.DeletePending = false;
-                    result = information;
-                    return NTStatus.STATUS_SUCCESS;
+                    return NTResult<FileInformation>.Success(information);
                 }
             case FileInformationClass.FileNetworkOpenInformation:
                 {
                     FileNetworkOpenInformation information = new FileNetworkOpenInformation();
                     information.FileAttributes = FileAttributes.Temporary;
-                    result = information;
-                    return NTStatus.STATUS_SUCCESS;
+                    return NTResult<FileInformation>.Success(information);
                 }
             default:
-                result = null;
                 return NTStatus.STATUS_INVALID_INFO_CLASS;
         }
     }
 
-    public NTStatus SetFileInformation(object handle, FileInformation information)
+    public ValueTask<NTStatus> SetFileInformationAsync(object handle, FileInformation information, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
+    public ValueTask<NTResult<FileSystemInformation>> GetFileSystemInformationAsync(FileSystemInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult<NTResult<FileSystemInformation>>(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus SetFileSystemInformation(FileSystemInformation information)
+    public ValueTask<NTStatus> SetFileSystemInformationAsync(FileSystemInformation information, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
+    public ValueTask<NTResult<SecurityDescriptor>> GetSecurityInformationAsync(object handle, SecurityInformation securityInformation, CancellationToken cancellationToken)
     {
-        result = null;
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult<NTResult<SecurityDescriptor>>(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor)
+    public ValueTask<NTStatus> SetSecurityInformationAsync(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    public ValueTask<NTResult<byte[]>> NotifyChangeAsync(object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, CancellationToken cancellationToken)
     {
-        ioRequest = null;
-        return NTStatus.STATUS_NOT_SUPPORTED;
-    }
-
-    public NTStatus Cancel(object ioRequest)
-    {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult<NTResult<byte[]>>(NTStatus.STATUS_NOT_SUPPORTED);
     }
 }

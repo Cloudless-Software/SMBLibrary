@@ -29,10 +29,8 @@ public class SMB2FileStore : ISMBFileStore
         m_encryptShareData = encryptShareData;
     }
 
-    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext)
+    public async ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext, CancellationToken cancellationToken)
     {
-        handle = null;
-        fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
         CreateRequest request = new CreateRequest();
         if (m_isDfsOperation)
         {
@@ -47,141 +45,166 @@ public class SMB2FileStore : ISMBFileStore
         request.CreateDisposition = createDisposition;
         request.CreateOptions = createOptions;
         request.ImpersonationLevel = ImpersonationLevel.Impersonation;
-        TrySendCommand(request);
 
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        // When the caller stops waiting (cancelled, or no reply in time), the server may still open the file: the handle
+        // it then sends is closed, as nobody else will ever close it
+        SMB2Command response = await SendRequestAsync(request, CloseAbandonedHandle, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is CreateResponse)
-            {
-                CreateResponse createResponse = ((CreateResponse)response);
-                handle = createResponse.FileId;
-                fileStatus = ToFileStatus(createResponse.CreateAction);
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not CreateResponse createResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTResult<CreatedFile>.Success(new CreatedFile(createResponse.FileId, ToFileStatus(createResponse.CreateAction)));
     }
 
-    public NTStatus CloseFile(object handle)
+    private void CloseAbandonedHandle(SMB2Command reply)
+    {
+        if (reply.Header.Status == NTStatus.STATUS_SUCCESS && reply is CreateResponse createResponse)
+        {
+            _ = CloseAbandonedHandleAsync(createResponse.FileId);
+        }
+    }
+
+    private async Task CloseAbandonedHandleAsync(FileID fileID)
+    {
+        try
+        {
+            await CloseFileAsync(fileID, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // The connection is gone, and the handle with it
+        }
+    }
+
+    public async ValueTask<NTStatus> CloseFileAsync(object handle, CancellationToken cancellationToken)
     {
         CloseRequest request = new CloseRequest();
         request.FileId = (FileID)handle;
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
-        {
-            return response.Header.Status;
-        }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Header.Status;
     }
 
-    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+    public async ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        numberOfBytesRead = 0;
         ReadRequest request = new ReadRequest();
         request.Header.CreditCharge = (ushort)Math.Ceiling((double)buffer.Length / BytesPerCredit);
         request.FileId = (FileID)handle;
         request.Offset = (ulong)offset;
         request.ReadLength = (uint)buffer.Length;
-        
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
-        {
-            if (response is ReadResponse readResponse)
-            {
-                // The response holds its data in a pooled buffer, which goes back to the pool once copied
-                try
-                {
-                    if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-                    {
-                        if (readResponse.Data.Length > buffer.Length)
-                        {
-                            // The server sent more than was asked for
-                            return NTStatus.STATUS_INVALID_SMB;
-                        }
-                        readResponse.Data.Span.CopyTo(buffer.Span);
-                        numberOfBytesRead = readResponse.Data.Length;
-                    }
-                }
-                finally
-                {
-                    readResponse.ReturnPooledBuffer();
-                }
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
-            return response.Header.Status;
-        }
 
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        SMB2Command response = await SendRequestAsync(request, ReturnAbandonedReadBuffer, cancellationToken).ConfigureAwait(false);
+        if (response is ReadResponse readResponse)
+        {
+            // The response holds its data in a pooled buffer, which goes back to the pool once copied
+            try
+            {
+                if (response.Header.Status != NTStatus.STATUS_SUCCESS)
+                {
+                    return response.Header.Status;
+                }
+                if (readResponse.Data.Length > buffer.Length)
+                {
+                    // The server sent more than was asked for
+                    return NTStatus.STATUS_INVALID_SMB;
+                }
+                readResponse.Data.Span.CopyTo(buffer.Span);
+                return NTResult<int>.Success(readResponse.Data.Length);
+            }
+            finally
+            {
+                readResponse.ReturnPooledBuffer();
+            }
+        }
+        if (response.Header.Status == NTStatus.STATUS_SUCCESS)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return response.Header.Status;
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
+    private static void ReturnAbandonedReadBuffer(SMB2Command reply)
     {
-        numberOfBytesWritten = 0;
+        if (reply is ReadResponse readResponse)
+        {
+            readResponse.ReturnPooledBuffer();
+        }
+    }
+
+    public async ValueTask<NTResult<int>> WriteFileAsync(object handle, long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+    {
         WriteRequest request = new WriteRequest();
         request.Header.CreditCharge = (ushort)Math.Ceiling((double)data.Length / BytesPerCredit);
         request.FileId = (FileID)handle;
         request.Offset = (ulong)offset;
         request.Data = data;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is WriteResponse)
-            {
-                numberOfBytesWritten = (int)((WriteResponse)response).Count;
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not WriteResponse writeResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTResult<int>.Success((int)writeResponse.Count);
     }
 
-    public NTStatus FlushFileBuffers(object handle)
+    public async ValueTask<NTStatus> FlushFileBuffersAsync(object handle, CancellationToken cancellationToken)
     {
         FlushRequest request = new FlushRequest();
-        request.FileId = (FileID) handle;
+        request.FileId = (FileID)handle;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        // Before, a failure reply from the server was reported as STATUS_IO_TIMEOUT
+        if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is not FlushResponse)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is FlushResponse)
-            {
-                return response.Header.Status;
-            }
+            // A success reply of another type
+            return NTStatus.STATUS_INVALID_SMB;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        return response.Header.Status;
     }
 
-    public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock)
+    /// <summary>
+    /// Locks a byte range, or fails at once with STATUS_LOCK_NOT_GRANTED if another lock holds part of it.
+    /// </summary>
+    public ValueTask<NTStatus> LockFileAsync(object handle, long byteOffset, long length, bool exclusiveLock, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        LockElement lockElement = new LockElement();
+        lockElement.Offset = (ulong)byteOffset;
+        lockElement.Length = (ulong)length;
+        lockElement.Flags = (exclusiveLock ? LockFlags.ExclusiveLock : LockFlags.SharedLock) | LockFlags.FailImmediately;
+        return SendLockRequestAsync(handle, lockElement, cancellationToken);
     }
 
-    public NTStatus UnlockFile(object handle, long byteOffset, long length)
+    public ValueTask<NTStatus> UnlockFileAsync(object handle, long byteOffset, long length, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        LockElement lockElement = new LockElement();
+        lockElement.Offset = (ulong)byteOffset;
+        lockElement.Length = (ulong)length;
+        lockElement.Flags = LockFlags.Unlock;
+        return SendLockRequestAsync(handle, lockElement, cancellationToken);
+    }
+
+    private async ValueTask<NTStatus> SendLockRequestAsync(object handle, LockElement lockElement, CancellationToken cancellationToken)
+    {
+        LockRequest request = new LockRequest();
+        request.FileId = (FileID)handle;
+        request.Locks.Add(lockElement);
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is not LockResponse)
+        {
+            // A success reply of another type
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return response.Header.Status;
     }
 
     /// <summary>
@@ -191,44 +214,42 @@ public class SMB2FileStore : ISMBFileStore
     /// <returns>STATUS_SUCCESS with the entries, or the server's reply to the first request, such as STATUS_NO_SUCH_FILE
     /// when nothing matches.</returns>
     /// <exception cref="NTStatusException">Thrown by the enumeration when a later page fails.</exception>
-    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
+    public async ValueTask<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>> QueryDirectoryAsync(object handle, string fileName, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
-        NTStatus status = QueryDirectoryPage(out List<QueryDirectoryFileInformation>? firstPage, (FileID)handle, fileName, informationClass, true);
-        if (status != NTStatus.STATUS_SUCCESS)
+        NTResult<List<QueryDirectoryFileInformation>> firstPage = await QueryDirectoryPageAsync((FileID)handle, fileName, informationClass, true, cancellationToken).ConfigureAwait(false);
+        if (!firstPage.IsSuccess)
         {
-            return status;
+            return firstPage.Status;
         }
-        result = ReadDirectory(firstPage!, (FileID)handle, fileName, informationClass);
-        return NTStatus.STATUS_SUCCESS;
+        return NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>.Success(ReadDirectoryAsync(firstPage.Value!, (FileID)handle, fileName, informationClass, CancellationToken.None));
     }
 
-    private IEnumerable<QueryDirectoryFileInformation> ReadDirectory(List<QueryDirectoryFileInformation> firstPage, FileID handle, string fileName, FileInformationClass informationClass)
+    private async IAsyncEnumerable<QueryDirectoryFileInformation> ReadDirectoryAsync(List<QueryDirectoryFileInformation> firstPage, FileID handle, string fileName, FileInformationClass informationClass, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        List<QueryDirectoryFileInformation>? page = firstPage;
+        List<QueryDirectoryFileInformation> page = firstPage;
         while (true)
         {
-            foreach (QueryDirectoryFileInformation entry in page!)
+            foreach (QueryDirectoryFileInformation entry in page)
             {
                 yield return entry;
             }
-            NTStatus status = QueryDirectoryPage(out page, handle, fileName, informationClass, false);
-            if (status == NTStatus.STATUS_NO_MORE_FILES)
+            NTResult<List<QueryDirectoryFileInformation>> nextPage = await QueryDirectoryPageAsync(handle, fileName, informationClass, false, cancellationToken).ConfigureAwait(false);
+            if (nextPage.Status == NTStatus.STATUS_NO_MORE_FILES)
             {
                 yield break;
             }
-            else if (status != NTStatus.STATUS_SUCCESS)
+            else if (!nextPage.IsSuccess)
             {
-                throw new NTStatusException(status, "QUERY_DIRECTORY failed");
+                throw new NTStatusException(nextPage.Status, "QUERY_DIRECTORY failed");
             }
+            page = nextPage.Value!;
         }
     }
 
     /// <param name="reopen">Starts the listing again from the first entry. Otherwise the server continues where the
     /// last page ended.</param>
-    private NTStatus QueryDirectoryPage(out List<QueryDirectoryFileInformation>? page, FileID handle, string fileName, FileInformationClass informationClass, bool reopen)
+    private async ValueTask<NTResult<List<QueryDirectoryFileInformation>>> QueryDirectoryPageAsync(FileID handle, string fileName, FileInformationClass informationClass, bool reopen, CancellationToken cancellationToken)
     {
-        page = null;
         QueryDirectoryRequest request = new QueryDirectoryRequest();
         request.Header.CreditCharge = (ushort)Math.Ceiling((double)m_client.MaxTransactSize / BytesPerCredit);
         request.FileInformationClass = informationClass;
@@ -237,12 +258,7 @@ public class SMB2FileStore : ISMBFileStore
         request.OutputBufferLength = m_client.MaxTransactSize;
         request.FileName = fileName;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response == null)
-        {
-            return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
-        }
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
             return response.Header.Status;
@@ -252,43 +268,37 @@ public class SMB2FileStore : ISMBFileStore
             // A success reply of another type carries none of the results
             return NTStatus.STATUS_INVALID_SMB;
         }
-        page = queryDirectoryResponse.GetFileInformationList(informationClass);
+        List<QueryDirectoryFileInformation> page = queryDirectoryResponse.GetFileInformationList(informationClass);
         if (page.Count == 0)
         {
             // A success reply with no entries makes no progress: asking again would never end
             return NTStatus.STATUS_INVALID_SMB;
         }
-        return NTStatus.STATUS_SUCCESS;
+        return NTResult<List<QueryDirectoryFileInformation>>.Success(page);
     }
-    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
+
+    public async ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
         QueryInfoRequest request = new QueryInfoRequest();
         request.InfoType = InfoType.File;
         request.FileInformationClass = informationClass;
         request.OutputBufferLength = 4096;
         request.FileId = (FileID)handle;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is QueryInfoResponse)
-            {
-                result = ((QueryInfoResponse)response).GetFileInformation(informationClass);
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not QueryInfoResponse queryInfoResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTResult<FileInformation>.Success(queryInfoResponse.GetFileInformation(informationClass));
     }
 
-    public NTStatus SetFileInformation(object handle, FileInformation information)
+    public async ValueTask<NTStatus> SetFileInformationAsync(object handle, FileInformation information, CancellationToken cancellationToken)
     {
         SetInfoRequest request = new SetInfoRequest();
         request.InfoType = InfoType.File;
@@ -296,94 +306,106 @@ public class SMB2FileStore : ISMBFileStore
         request.FileId = (FileID)handle;
         request.SetFileInformation(information);
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
-        {
-            return response.Header.Status;
-        }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Header.Status;
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
+    /// <summary>
+    /// Opens the root of the share, queries it, and closes it.
+    /// </summary>
+    public async ValueTask<NTResult<FileSystemInformation>> GetFileSystemInformationAsync(FileSystemInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
-        object? fileHandle;
-        FileStatus fileStatus;
-        NTStatus status = CreateFile(out fileHandle, out fileStatus, String.Empty, (AccessMask)DirectoryAccessMask.FILE_LIST_DIRECTORY | (AccessMask)DirectoryAccessMask.FILE_READ_ATTRIBUTES | AccessMask.SYNCHRONIZE, 0, ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT | CreateOptions.FILE_DIRECTORY_FILE, null);
-        if (status != NTStatus.STATUS_SUCCESS)
+        NTResult<CreatedFile> root = await OpenRootAsync((AccessMask)DirectoryAccessMask.FILE_LIST_DIRECTORY | (AccessMask)DirectoryAccessMask.FILE_READ_ATTRIBUTES, cancellationToken).ConfigureAwait(false);
+        if (!root.IsSuccess)
         {
-            return status;
+            return root.Status;
         }
-
-        status = GetFileSystemInformation(out result, fileHandle!, informationClass);
-        CloseFile(fileHandle!);
-        return status;
+        try
+        {
+            return await GetFileSystemInformationAsync(root.Value.Handle, informationClass, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await CloseFileAsync(root.Value.Handle, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, object handle, FileSystemInformationClass informationClass)
+    public async ValueTask<NTResult<FileSystemInformation>> GetFileSystemInformationAsync(object handle, FileSystemInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
         QueryInfoRequest request = new QueryInfoRequest();
         request.InfoType = InfoType.FileSystem;
         request.FileSystemInformationClass = informationClass;
         request.OutputBufferLength = 4096;
         request.FileId = (FileID)handle;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is QueryInfoResponse)
-            {
-                result = ((QueryInfoResponse)response).GetFileSystemInformation(informationClass);
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not QueryInfoResponse queryInfoResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTResult<FileSystemInformation>.Success(queryInfoResponse.GetFileSystemInformation(informationClass));
     }
 
-    public NTStatus SetFileSystemInformation(FileSystemInformation information)
+    /// <summary>
+    /// Opens the root of the share, sets the information on it, and closes it.
+    /// </summary>
+    public async ValueTask<NTStatus> SetFileSystemInformationAsync(FileSystemInformation information, CancellationToken cancellationToken)
     {
-        throw new NotImplementedException();
+        // Changing the volume's settings needs write access to it
+        NTResult<CreatedFile> root = await OpenRootAsync((AccessMask)DirectoryAccessMask.FILE_READ_ATTRIBUTES | (AccessMask)DirectoryAccessMask.FILE_WRITE_ATTRIBUTES | (AccessMask)DirectoryAccessMask.FILE_ADD_FILE, cancellationToken).ConfigureAwait(false);
+        if (!root.IsSuccess)
+        {
+            return root.Status;
+        }
+        try
+        {
+            SetInfoRequest request = new SetInfoRequest();
+            request.InfoType = InfoType.FileSystem;
+            request.FileSystemInformationClass = information.FileSystemInformationClass;
+            request.FileId = (FileID)root.Value.Handle;
+            request.SetFileSystemInformation(information);
+
+            SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+            return response.Header.Status;
+        }
+        finally
+        {
+            await CloseFileAsync(root.Value.Handle, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
+    private ValueTask<NTResult<CreatedFile>> OpenRootAsync(AccessMask desiredAccess, CancellationToken cancellationToken)
     {
-        result = null;
+        return CreateFileAsync(String.Empty, desiredAccess | AccessMask.SYNCHRONIZE, 0, ShareAccess.Read | ShareAccess.Write | ShareAccess.Delete, CreateDisposition.FILE_OPEN, CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT | CreateOptions.FILE_DIRECTORY_FILE, null, cancellationToken);
+    }
+
+    public async ValueTask<NTResult<SecurityDescriptor>> GetSecurityInformationAsync(object handle, SecurityInformation securityInformation, CancellationToken cancellationToken)
+    {
         QueryInfoRequest request = new QueryInfoRequest();
         request.InfoType = InfoType.Security;
         request.SecurityInformation = securityInformation;
         request.OutputBufferLength = 4096;
         request.FileId = (FileID)handle;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Header.Status != NTStatus.STATUS_SUCCESS)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is QueryInfoResponse)
-            {
-                result = ((QueryInfoResponse)response).GetSecurityInformation();
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
-                return NTStatus.STATUS_INVALID_SMB;
-            }
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response is not QueryInfoResponse queryInfoResponse)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return NTResult<SecurityDescriptor>.Success(queryInfoResponse.GetSecurityInformation());
     }
 
-    public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor)
+    public async ValueTask<NTStatus> SetSecurityInformationAsync(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor, CancellationToken cancellationToken)
     {
         SetInfoRequest request = new SetInfoRequest();
         request.InfoType = InfoType.Security;
@@ -391,73 +413,47 @@ public class SMB2FileStore : ISMBFileStore
         request.FileId = (FileID)handle;
         request.SetSecurityInformation(securityDescriptor);
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
-        {
-            return response.Header.Status;
-        }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Header.Status;
     }
 
-    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    /// <summary>
+    /// Waits for the server's final reply, after its interim (STATUS_PENDING) one. Cancelling the token sends SMB2 CANCEL.
+    /// </summary>
+    public async ValueTask<NTResult<byte[]>> NotifyChangeAsync(object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, CancellationToken cancellationToken)
     {
         ChangeNotifyRequest request = new ChangeNotifyRequest();
         request.FileId = (FileID)handle;
         request.WatchTree = watchTree;
         request.CompletionFilter = completionFilter;
         request.OutputBufferLength = (uint)outputBufferSize;
-        request.Header.TreeID = m_treeID;
 
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, true, out bool connectionTerminated);
-        ioRequest = null;
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response is ChangeNotifyResponse changeNotifyResponse)
         {
-            if (response.Header.Status == NTStatus.STATUS_SUCCESS && response is ChangeNotifyResponse changeNotifyResponse)
+            if (response.Header.Status == NTStatus.STATUS_SUCCESS)
             {
-                onNotifyChangeCompleted(response.Header.Status, changeNotifyResponse.OutputBuffer, context);
+                return NTResult<byte[]>.Success(changeNotifyResponse.OutputBuffer);
             }
-            else if (response.Header.IsAsync && response.Header.Status == NTStatus.STATUS_PENDING)
-            {
-                ioRequest = response.Header.AsyncID;
-                m_client.RegisterNotifyChange(response.Header.AsyncID, onNotifyChangeCompleted, context);
-            }
-            else
-            {
-                return NTStatus.STATUS_INVALID_SMB;
-            }
-
             return response.Header.Status;
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        if (response.Header.Status == NTStatus.STATUS_SUCCESS)
+        {
+            // A success reply of another type carries none of the results
+            return NTStatus.STATUS_INVALID_SMB;
+        }
+        return response.Header.Status;
     }
 
-    public NTStatus Cancel(object ioRequest)
-    {
-        ulong asyncID = (ulong)ioRequest;
-
-        m_client.RemoveNotifyChangeRegistration(asyncID);
-
-        CancelRequest request = new CancelRequest();
-        request.Header.IsAsync = true;
-        request.Header.AsyncID = asyncID;
-        m_client.TrySendCommand(request);
-
-        return NTStatus.STATUS_CANCELLED;
-    }
-
-    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
+    /// <param name="handle">The client always sends a FileId. FSCTL_DFS_GET_REFERRALS and FSCTL_PIPE_WAIT use
+    /// 0xFFFFFFFFFFFFFFFF in both parts.</param>
+    public async ValueTask<NTResult<byte[]>> DeviceIOControlAsync(object? handle, uint ctlCode, byte[] input, int maxOutputLength, CancellationToken cancellationToken)
     {
         if (handle == null)
         {
-            // The client always sends a FileId. FSCTL_DFS_GET_REFERRALS and FSCTL_PIPE_WAIT use 0xFFFFFFFFFFFFFFFF in both parts.
             throw new ArgumentNullException(nameof(handle));
         }
 
-        output = null;
         IOCtlRequest request = new IOCtlRequest();
         request.Header.CreditCharge = (ushort)Math.Ceiling((double)maxOutputLength / BytesPerCredit);
         request.CtlCode = ctlCode;
@@ -465,48 +461,42 @@ public class SMB2FileStore : ISMBFileStore
         request.FileId = (FileID)handle;
         request.Input = input;
         request.MaxOutputResponse = (uint)maxOutputLength;
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID, out bool connectionTerminated);
-        if (response != null)
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        NTStatus status = response.Header.Status;
+        if (status == NTStatus.STATUS_SUCCESS || status == NTStatus.STATUS_BUFFER_OVERFLOW)
         {
-            if ((response.Header.Status == NTStatus.STATUS_SUCCESS || response.Header.Status == NTStatus.STATUS_BUFFER_OVERFLOW) && response is IOCtlResponse)
+            if (response is not IOCtlResponse ioCtlResponse)
             {
-                output = ((IOCtlResponse)response).Output;
-            }
-            else if (response.Header.Status == NTStatus.STATUS_SUCCESS)
-            {
-                // A success reply of another type carries none of the results
+                // A reply of another type carries none of the results
                 return NTStatus.STATUS_INVALID_SMB;
             }
-            return response.Header.Status;
+            return new NTResult<byte[]>(status, ioCtlResponse.Output);
         }
-
-        return connectionTerminated ? NTStatus.STATUS_INVALID_SMB : NTStatus.STATUS_IO_TIMEOUT;
+        return status;
     }
 
-    public NTStatus Disconnect()
+    public async ValueTask<NTStatus> DisconnectAsync(CancellationToken cancellationToken)
     {
         TreeDisconnectRequest request = new TreeDisconnectRequest();
-        TrySendCommand(request);
-        SMB2Command? response = m_client.WaitForCommand(request.MessageID);
-        if (response != null)
-        {
-            return response.Header.Status;
-        }
-
-        return NTStatus.STATUS_INVALID_SMB;
+        SMB2Command response = await SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
+        return response.Header.Status;
     }
 
-    private void TrySendCommand(SMB2Command request)
+    private Task<SMB2Command> SendRequestAsync(SMB2Command request, CancellationToken cancellationToken)
+    {
+        return SendRequestAsync(request, null, cancellationToken);
+    }
+
+    /// <param name="abandonedReplyHandler">Given the reply when it comes after the caller stopped waiting for it</param>
+    private Task<SMB2Command> SendRequestAsync(SMB2Command request, Action<SMB2Command>? abandonedReplyHandler, CancellationToken cancellationToken)
     {
         request.Header.TreeID = m_treeID;
         if (!m_client.IsConnected)
         {
             throw new InvalidOperationException("The client is no longer connected");
         }
-        m_client.TrySendCommand(request, m_encryptShareData);
+        return m_client.SendRequestAsync(request, m_encryptShareData, false, abandonedReplyHandler, cancellationToken);
     }
-
     public uint MaxReadSize
     {
         get

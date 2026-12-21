@@ -22,24 +22,21 @@ public class DfsReferralHelper
 
     public static readonly int MaxOutputBufferSize = 8192;
 
-    public static NTStatus GetDfsReferral(ISMBFileStore fileStore, string dfsPath, out ResponseGetDfsReferral? referralResponse)
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public static async Task<NTResult<ResponseGetDfsReferral>> GetDfsReferralAsync(ISMBFileStore fileStore, string dfsPath, CancellationToken cancellationToken)
     {
-        referralResponse = null;
-
         // MS-DFSC §2.2.2: request V4 referrals (highest version)
         RequestGetDfsReferral request = new RequestGetDfsReferral();
         request.MaxReferralLevel = 4;
         request.RequestFileName = dfsPath;
         byte[] inputBytes = request.GetBytes();
 
-        byte[]? outputBytes;
-        NTStatus status = fileStore.DeviceIOControl(DfsReferralFileId, (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS, inputBytes, out outputBytes, MaxOutputBufferSize);
-
-        if (status == NTStatus.STATUS_SUCCESS)
+        NTResult<byte[]> output = await fileStore.DeviceIOControlAsync(DfsReferralFileId, (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS, inputBytes, MaxOutputBufferSize, cancellationToken).ConfigureAwait(false);
+        if (!output.IsSuccess)
         {
-            referralResponse = new ResponseGetDfsReferral(outputBytes!);
+            // Including STATUS_BUFFER_OVERFLOW: a referral cut short cannot be read
+            return output.Status;
         }
-
-        return status;
+        return NTResult<ResponseGetDfsReferral>.Success(new ResponseGetDfsReferral(output.Value!));
     }
 }

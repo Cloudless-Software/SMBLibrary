@@ -14,7 +14,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class ReadWriteResponseHelper
 {
-    internal static SMB2Command GetReadResponse(ReadRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetReadResponseAsync(ReadRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -42,13 +42,23 @@ internal class ReadWriteResponseHelper
         // The file store reads into a pooled buffer, which goes back to the pool once the response is serialized
         int readLength = (int)request.ReadLength;
         byte[] buffer = BufferPool.Shared.Rent(readLength);
-        NTStatus readStatus = share.FileStore.ReadFile(out int numberOfBytesRead, openFile.Handle, (long)request.Offset, buffer.AsMemory(0, readLength));
-        if (readStatus != NTStatus.STATUS_SUCCESS)
+        NTResult<int> readResult;
+        try
+        {
+            readResult = await share.FileStore.ReadFileAsync(openFile.Handle, (long)request.Offset, buffer.AsMemory(0, readLength), cancellationToken).ConfigureAwait(false);
+        }
+        catch
         {
             BufferPool.Shared.Return(buffer);
-            state.LogToServer(Severity.Verbose, "Read from '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, readStatus, request.FileId.Volatile);
-            return new ErrorResponse(request.CommandName, readStatus);
+            throw;
         }
+        if (!readResult.IsSuccess)
+        {
+            BufferPool.Shared.Return(buffer);
+            state.LogToServer(Severity.Verbose, "Read from '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, readResult.Status, request.FileId.Volatile);
+            return new ErrorResponse(request.CommandName, readResult.Status);
+        }
+        int numberOfBytesRead = readResult.Value;
         if (numberOfBytesRead < 0 || numberOfBytesRead > readLength)
         {
             BufferPool.Shared.Return(buffer);
@@ -59,7 +69,7 @@ internal class ReadWriteResponseHelper
         return response;
     }
 
-    internal static SMB2Command GetWriteResponse(WriteRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetWriteResponseAsync(WriteRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -84,19 +94,18 @@ internal class ReadWriteResponseHelper
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
         }
 
-        int numberOfBytesWritten;
-        NTStatus writeStatus = share.FileStore.WriteFile(out numberOfBytesWritten, openFile.Handle, (long)request.Offset, request.Data);
-        if (writeStatus != NTStatus.STATUS_SUCCESS)
+        NTResult<int> writeResult = await share.FileStore.WriteFileAsync(openFile.Handle, (long)request.Offset, request.Data, cancellationToken).ConfigureAwait(false);
+        if (!writeResult.IsSuccess)
         {
-            state.LogToServer(Severity.Verbose, "Write to '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, writeStatus, request.FileId.Volatile);
-            return new ErrorResponse(request.CommandName, writeStatus);
+            state.LogToServer(Severity.Verbose, "Write to '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, writeResult.Status, request.FileId.Volatile);
+            return new ErrorResponse(request.CommandName, writeResult.Status);
         }
         WriteResponse response = new WriteResponse();
-        response.Count = (uint)numberOfBytesWritten;
+        response.Count = (uint)writeResult.Value;
         return response;
     }
 
-    internal static SMB2Command GetFlushResponse(FlushRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetFlushResponseAsync(FlushRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -104,7 +113,7 @@ internal class ReadWriteResponseHelper
             state.LogToServer(Severity.Verbose, "Flush failed. Invalid FileId. (SessionID: {0}, TreeID: {1}, FileId: {2})", request.Header.SessionID, request.Header.TreeID, request.FileId.Volatile);
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_FILE_CLOSED);
         }
-        NTStatus status = share.FileStore.FlushFileBuffers(openFile.Handle);
+        NTStatus status = await share.FileStore.FlushFileBuffersAsync(openFile.Handle, cancellationToken).ConfigureAwait(false);
         if (status != NTStatus.STATUS_SUCCESS)
         {
             state.LogToServer(Severity.Verbose, "Flush '{0}{1}' failed. NTStatus: {2}. (FileId: {3})", share.Name, openFile.Path, status, request.FileId.Volatile);

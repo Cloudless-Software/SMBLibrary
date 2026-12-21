@@ -25,7 +25,7 @@ namespace Cloudless.SMB.Tests.Client;
 public class SMB2ClientConcurrencyTests
 {
     [TestMethod]
-    public void ParallelReads_RepliesInReverseOrder_EachCallerGetsItsOwnData()
+    public async Task ParallelReads_RepliesInReverseOrder_EachCallerGetsItsOwnData()
     {
         const int ReadCount = 8;
         List<SMB2Command> heldReads = new List<SMB2Command>();
@@ -52,21 +52,21 @@ public class SMB2ClientConcurrencyTests
             }
             return AnswerLoginAndTreeConnect(request);
         });
-        ISMBFileStore share = LoginAndTreeConnect(server, 5000, out SMB2Client client);
+        (SMB2Client client, ISMBFileStore share) = await LoginAndTreeConnectAsync(server, 5000);
 
         Task<(NTStatus Status, long Value)>[] reads = new Task<(NTStatus, long)>[ReadCount];
         for (int index = 0; index < ReadCount; index++)
         {
             long offset = index * 1000;
-            reads[index] = Task.Run(() =>
+            reads[index] = Task.Run(async () =>
             {
                 byte[] buffer = new byte[8];
-                NTStatus status = share.ReadFile(out int numberOfBytesRead, new FileID(), offset, buffer);
-                return (status, BitConverter.ToInt64(buffer, 0));
+                NTResult<int> read = await share.ReadFileAsync(new FileID(), offset, buffer, CancellationToken.None);
+                return (read.Status, BitConverter.ToInt64(buffer, 0));
             });
         }
 
-        Assert.IsTrue(Task.WaitAll(reads, 10000));
+        await Task.WhenAll(reads).WaitAsync(TimeSpan.FromSeconds(10));
         for (int index = 0; index < ReadCount; index++)
         {
             Assert.AreEqual(NTStatus.STATUS_SUCCESS, reads[index].Result.Status);
@@ -79,7 +79,7 @@ public class SMB2ClientConcurrencyTests
     public async Task CancelledRequest_SendsCancelWithItsMessageID_AndTakesNoMessageID()
     {
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest || request is CancelRequest ? null : AnswerLoginAndTreeConnect(request));
-        LoginAndTreeConnect(server, 30000, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 30000);
 
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         Task<NTStatus> echo = client.EchoAsync(cancellation.Token);
@@ -106,7 +106,7 @@ public class SMB2ClientConcurrencyTests
     public async Task CancelledRequest_AfterInterimReply_SendsAsyncCancel()
     {
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest || request is CancelRequest ? null : AnswerLoginAndTreeConnect(request));
-        LoginAndTreeConnect(server, 30000, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 30000);
 
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         Task<NTStatus> echo = client.EchoAsync(cancellation.Token);
@@ -128,7 +128,7 @@ public class SMB2ClientConcurrencyTests
     public async Task NoReply_RequestTimesOut()
     {
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest ? null : AnswerLoginAndTreeConnect(request));
-        LoginAndTreeConnect(server, 500, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 500);
 
         Stopwatch stopwatch = Stopwatch.StartNew();
         NTStatus status = await client.EchoAsync(CancellationToken.None);
@@ -142,7 +142,7 @@ public class SMB2ClientConcurrencyTests
     public async Task InterimReply_RequestWaitsPastTheTimeoutForTheFinalReply()
     {
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest ? null : AnswerLoginAndTreeConnect(request));
-        LoginAndTreeConnect(server, 500, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 500);
 
         Task<NTStatus> echo = client.EchoAsync(CancellationToken.None);
         SMB2Command heldEcho = server.WaitForRequest(SMB2CommandName.Echo);
@@ -162,7 +162,7 @@ public class SMB2ClientConcurrencyTests
     public async Task ConnectionDrops_WaitingRequestsEndAtOnce()
     {
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest ? null : AnswerLoginAndTreeConnect(request));
-        LoginAndTreeConnect(server, 30000, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 30000);
 
         Task<NTStatus> first = client.EchoAsync(CancellationToken.None);
         Task<NTStatus> second = client.EchoAsync(CancellationToken.None);
@@ -182,7 +182,7 @@ public class SMB2ClientConcurrencyTests
         // The server grants one credit for each request and never more, so only one request can be outstanding
         using ControlledSMB2Server server = new ControlledSMB2Server((request, s) => request is EchoRequest ? null : AnswerLoginAndTreeConnect(request));
         server.MaxCreditsGranted = 1;
-        LoginAndTreeConnect(server, 30000, out SMB2Client client);
+        (SMB2Client client, _) = await LoginAndTreeConnectAsync(server, 30000);
 
         Task<NTStatus> first = client.EchoAsync(CancellationToken.None);
         SMB2Command firstEcho = server.WaitForRequest(SMB2CommandName.Echo);
@@ -226,14 +226,14 @@ public class SMB2ClientConcurrencyTests
         }
     }
 
-    private static ISMBFileStore LoginAndTreeConnect(ControlledSMB2Server server, int responseTimeoutInMilliseconds, out SMB2Client client)
+    private static async Task<(SMB2Client, ISMBFileStore)> LoginAndTreeConnectAsync(ControlledSMB2Server server, int responseTimeoutInMilliseconds)
     {
-        client = new SMB2Client(responseTimeoutInMilliseconds, false, false);
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        ISMBFileStore share = client.TreeConnect("Share", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        return share;
+        SMB2Client client = new SMB2Client(responseTimeoutInMilliseconds, false, false);
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
+        NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Share", CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.Status);
+        return (client, share.Value);
     }
 
     private static NegotiateResponse CreateNegotiateResponse()

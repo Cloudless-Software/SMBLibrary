@@ -6,6 +6,7 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Cloudless.SMB.Utilities;
 using Microsoft.Win32.SafeHandles;
@@ -56,14 +57,66 @@ public struct IO_STATUS_BLOCK
     public IntPtr Information;
 }
 
+/// <summary>
+/// A change notification waiting on its own thread
+/// </summary>
 internal class PendingRequest
 {
-    public IntPtr FileHandle;
-    public uint ThreadID;
-    public IO_STATUS_BLOCK IOStatusBlock;
-    public bool Cleanup;
-}
+    private readonly object m_lock = new object();
+    private IntPtr m_threadHandle;
+    private volatile bool m_cleanup;
 
+    /// <param name="threadHandle">The waiting thread, opened with THREAD_ALERT. Closed by <see cref="Complete"/>.</param>
+    public PendingRequest(IntPtr fileHandle, IntPtr threadHandle)
+    {
+        FileHandle = fileHandle;
+        m_threadHandle = threadHandle;
+    }
+
+    public IntPtr FileHandle { get; }
+
+    /// <summary>
+    /// Set when the handle is closing: the request ends with STATUS_NOTIFY_CLEANUP.
+    /// </summary>
+    public bool Cleanup
+    {
+        get
+        {
+            return m_cleanup;
+        }
+    }
+
+    /// <summary>
+    /// Stops the wait. The handle is opened with FILE_SYNCHRONOUS_IO_ALERT, so the thread waits alertably: an alert
+    /// ends the wait with STATUS_ALERTED, and one sent before the wait starts ends it as soon as it does.
+    /// </summary>
+    public void Alert(bool cleanup)
+    {
+        lock (m_lock)
+        {
+            if (cleanup)
+            {
+                m_cleanup = true;
+            }
+            if (m_threadHandle != IntPtr.Zero)
+            {
+                NTDirectoryFileSystem.AlertThread(m_threadHandle);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The wait has ended: the thread is not alerted after this.
+    /// </summary>
+    public void Complete()
+    {
+        lock (m_lock)
+        {
+            ThreadingHelper.CloseHandle(m_threadHandle);
+            m_threadHandle = IntPtr.Zero;
+        }
+    }
+}
 public class NTDirectoryFileSystem : INTFileStore
 {
     [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
@@ -117,10 +170,6 @@ public class NTDirectoryFileSystem : INTFileStore
     [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
     private static extern NTStatus NtAlertThread(IntPtr threadHandle);
 
-    // Available starting from Windows Vista.
-    [DllImport("ntdll.dll", ExactSpelling = true, SetLastError = false)]
-    private static extern NTStatus NtCancelSynchronousIoFile(IntPtr threadHandle, IntPtr ioRequestToCancel, out IO_STATUS_BLOCK ioStatusBlock);
-
     private static readonly int QueryDirectoryBufferSize = 4096;
     private static readonly int FileInformationBufferSize = 8192;
     private static readonly int FileSystemInformationBufferSize = 4096;
@@ -169,12 +218,13 @@ public class NTDirectoryFileSystem : INTFileStore
         return @"\??\" + m_directory.FullName + path;
     }
 
-    public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+    public ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext, CancellationToken cancellationToken)
     {
         IntPtr fileHandle;
+        FileStatus fileStatus;
         string nativePath = ToNativePath(path);
         // NtQueryDirectoryFile will return STATUS_PENDING if the directory handle was not opened with SYNCHRONIZE and FILE_SYNCHRONOUS_IO_ALERT or FILE_SYNCHRONOUS_IO_NONALERT.
-        // Our usage of NtNotifyChangeDirectoryFile assumes the directory handle is opened with SYNCHRONIZE and FILE_SYNCHRONOUS_IO_ALERT (or FILE_SYNCHRONOUS_IO_NONALERT starting from Windows Vista).
+        // NotifyChangeAsync needs FILE_SYNCHRONOUS_IO_ALERT, so that its wait can be stopped (see PendingRequest.Alert).
         // Note: Sometimes a directory will be opened without specifying FILE_DIRECTORY_FILE.
         desiredAccess |= AccessMask.SYNCHRONIZE;
         createOptions &= ~CreateOptions.FILE_SYNCHRONOUS_IO_NONALERT;
@@ -189,89 +239,93 @@ public class NTDirectoryFileSystem : INTFileStore
         }
 
         NTStatus status = CreateFile(out fileHandle, out fileStatus, nativePath, desiredAccess, 0, fileAttributes, shareAccess, createDisposition, createOptions);
-        handle = fileHandle;
-        return status;
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return ValueTask.FromResult<NTResult<CreatedFile>>(status);
+        }
+        return ValueTask.FromResult(NTResult<CreatedFile>.Success(new CreatedFile(fileHandle, fileStatus)));
     }
 
-    public NTStatus CloseFile(object handle)
+    public ValueTask<NTStatus> CloseFileAsync(object handle, CancellationToken cancellationToken)
+    {
+        return ValueTask.FromResult(CloseFile((IntPtr)handle));
+    }
+
+    private NTStatus CloseFile(IntPtr handle)
     {
         // [MS-FSA] 2.1.5.4 The close operation has to complete any pending ChangeNotify request with STATUS_NOTIFY_CLEANUP.
-        // - When closing a synchronous handle we must explicitly cancel any pending ChangeNotify request, otherwise the call to NtClose will hang.
-        //   We use request.Cleanup to tell that we should complete such ChangeNotify request with STATUS_NOTIFY_CLEANUP.
-        // - When closing an asynchronous handle Windows will implicitly complete any pending ChangeNotify request with STATUS_NOTIFY_CLEANUP as required.
-        List<PendingRequest> pendingRequests = m_pendingRequests.GetRequestsByHandle((IntPtr)handle);
+        // The handle is synchronous, so a ChangeNotify request still waiting on it must be stopped first, or NtClose would
+        // wait for it.
+        List<PendingRequest> pendingRequests = m_pendingRequests.GetRequestsByHandle(handle);
         foreach (PendingRequest request in pendingRequests)
         {
-            request.Cleanup = true;
-            Cancel(request);
+            request.Alert(true);
         }
-        return NtClose((IntPtr)handle);
+        return NtClose(handle);
     }
 
-    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+    public ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
         Span<byte> span = buffer.Span;
         // The buffer is pinned for the call, and NtReadFile reads into it directly
         NTStatus status = NtReadFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, ref MemoryMarshal.GetReference(span), (uint)span.Length, ref offset, IntPtr.Zero);
-        numberOfBytesRead = (status == NTStatus.STATUS_SUCCESS) ? (int)ioStatusBlock.Information : 0;
-        return status;
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            return ValueTask.FromResult<NTResult<int>>(status);
+        }
+        return ValueTask.FromResult(NTResult<int>.Success((int)ioStatusBlock.Information));
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
+    public ValueTask<NTResult<int>> WriteFileAsync(object handle, long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
         ReadOnlySpan<byte> span = data.Span;
         NTStatus status = NtWriteFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, in MemoryMarshal.GetReference(span), (uint)span.Length, ref offset, IntPtr.Zero);
-        if (status == NTStatus.STATUS_SUCCESS)
+        if (status != NTStatus.STATUS_SUCCESS)
         {
-            numberOfBytesWritten = (int)ioStatusBlock.Information;
+            return ValueTask.FromResult<NTResult<int>>(status);
         }
-        else
-        {
-            numberOfBytesWritten = 0;
-        }
-        return status;
+        return ValueTask.FromResult(NTResult<int>.Success((int)ioStatusBlock.Information));
     }
 
-    public NTStatus FlushFileBuffers(object handle)
+    public ValueTask<NTStatus> FlushFileBuffersAsync(object handle, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
-        return NtFlushBuffersFile((IntPtr)handle, out ioStatusBlock);
+        return ValueTask.FromResult(NtFlushBuffersFile((IntPtr)handle, out ioStatusBlock));
     }
 
-    public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock)
+    public ValueTask<NTStatus> LockFileAsync(object handle, long byteOffset, long length, bool exclusiveLock, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
-        return NtLockFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, ref byteOffset, ref length, 0, true, exclusiveLock);
+        return ValueTask.FromResult(NtLockFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, ref byteOffset, ref length, 0, true, exclusiveLock));
     }
 
-    public NTStatus UnlockFile(object handle, long byteOffset, long length)
+    public ValueTask<NTStatus> UnlockFileAsync(object handle, long byteOffset, long length, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
-        return NtUnlockFile((IntPtr)handle, out ioStatusBlock, ref byteOffset, ref length, 0);
+        return ValueTask.FromResult(NtUnlockFile((IntPtr)handle, out ioStatusBlock, ref byteOffset, ref length, 0));
     }
 
-    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+    public ValueTask<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>> QueryDirectoryAsync(object handle, string fileName, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
-        result = null;
         byte[] buffer = new byte[QueryDirectoryBufferSize];
         // The first page is read now, so that a listing that cannot start returns its status
         NTStatus status = QueryDirectoryPage(out List<QueryDirectoryFileInformation> firstPage, (IntPtr)handle, buffer, fileName, informationClass, true);
         if (status == NTStatus.STATUS_NO_MORE_FILES)
         {
-            result = [];
-            return NTStatus.STATUS_SUCCESS;
+            firstPage = new List<QueryDirectoryFileInformation>();
         }
         else if (status != NTStatus.STATUS_SUCCESS)
         {
-            return status;
+            return ValueTask.FromResult<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>>(status);
         }
-        result = ReadDirectory(firstPage, (IntPtr)handle, buffer, fileName, informationClass);
-        return NTStatus.STATUS_SUCCESS;
+        // Each further page is read on the thread that enumerates, which waits for the disk
+        IAsyncEnumerable<QueryDirectoryFileInformation> entries = ReadDirectory(firstPage, status == NTStatus.STATUS_NO_MORE_FILES, (IntPtr)handle, buffer, fileName, informationClass).ToAsyncEnumerable();
+        return ValueTask.FromResult(NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>.Success(entries));
     }
 
-    private static IEnumerable<QueryDirectoryFileInformation> ReadDirectory(List<QueryDirectoryFileInformation> firstPage, IntPtr handle, byte[] buffer, string fileName, FileInformationClass informationClass)
+    private static IEnumerable<QueryDirectoryFileInformation> ReadDirectory(List<QueryDirectoryFileInformation> firstPage, bool isAtEnd, IntPtr handle, byte[] buffer, string fileName, FileInformationClass informationClass)
     {
         List<QueryDirectoryFileInformation> page = firstPage;
         while (true)
@@ -279,6 +333,10 @@ public class NTDirectoryFileSystem : INTFileStore
             foreach (QueryDirectoryFileInformation entry in page)
             {
                 yield return entry;
+            }
+            if (isAtEnd)
+            {
+                yield break;
             }
             NTStatus status = QueryDirectoryPage(out page, handle, buffer, fileName, informationClass, false);
             if (status == NTStatus.STATUS_NO_MORE_FILES)
@@ -313,25 +371,21 @@ public class NTDirectoryFileSystem : INTFileStore
         }
     }
 
-    public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+    public ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
         byte[] buffer = new byte[FileInformationBufferSize];
         NTStatus status = NtQueryInformationFile((IntPtr)handle, out ioStatusBlock, buffer, (uint)buffer.Length, (uint)informationClass);
-        if (status == NTStatus.STATUS_SUCCESS)
+        if (status != NTStatus.STATUS_SUCCESS)
         {
-            int numberOfBytesWritten = (int)ioStatusBlock.Information;
-            buffer = ByteReader.ReadBytes(buffer, 0, numberOfBytesWritten);
-            result = FileInformation.GetFileInformation(buffer, 0, informationClass);
+            return ValueTask.FromResult<NTResult<FileInformation>>(status);
         }
-        else
-        {
-            result = null;
-        }
-        return status;
+        int numberOfBytesWritten = (int)ioStatusBlock.Information;
+        buffer = ByteReader.ReadBytes(buffer, 0, numberOfBytesWritten);
+        return ValueTask.FromResult(NTResult<FileInformation>.Success(FileInformation.GetFileInformation(buffer, 0, informationClass)));
     }
 
-    public NTStatus SetFileInformation(object handle, FileInformation information)
+    public ValueTask<NTStatus> SetFileInformationAsync(object handle, FileInformation information, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
         if (information is FileRenameInformationType2)
@@ -374,10 +428,10 @@ public class NTDirectoryFileSystem : INTFileStore
             }
         }
         byte[] buffer = information.GetBytes();
-        return NtSetInformationFile((IntPtr)handle, out ioStatusBlock, buffer, (uint)buffer.Length, (uint)information.FileInformationClass);
+        return ValueTask.FromResult(NtSetInformationFile((IntPtr)handle, out ioStatusBlock, buffer, (uint)buffer.Length, (uint)information.FileInformationClass));
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
+    public ValueTask<NTResult<FileSystemInformation>> GetFileSystemInformationAsync(FileSystemInformationClass informationClass, CancellationToken cancellationToken)
     {
         IO_STATUS_BLOCK ioStatusBlock;
         byte[] buffer = new byte[FileSystemInformationBufferSize];
@@ -385,131 +439,127 @@ public class NTDirectoryFileSystem : INTFileStore
         FileStatus fileStatus;
         string nativePath = @"\??\" + m_directory.FullName.Substring(0, 3);
         NTStatus status = CreateFile(out volumeHandle, out fileStatus, nativePath, AccessMask.GENERIC_READ, 0, (FileAttributes)0, ShareAccess.Read, CreateDisposition.FILE_OPEN, (CreateOptions)0);
-        result = null;
         if (status != NTStatus.STATUS_SUCCESS)
         {
-            return status;
+            return ValueTask.FromResult<NTResult<FileSystemInformation>>(status);
         }
-        status = NtQueryVolumeInformationFile((IntPtr)volumeHandle, out ioStatusBlock, buffer, (uint)buffer.Length, (uint)informationClass);
+        status = NtQueryVolumeInformationFile(volumeHandle, out ioStatusBlock, buffer, (uint)buffer.Length, (uint)informationClass);
         CloseFile(volumeHandle);
-        if (status == NTStatus.STATUS_SUCCESS)
+        if (status != NTStatus.STATUS_SUCCESS)
         {
-            int numberOfBytesWritten = (int)ioStatusBlock.Information;
-            buffer = ByteReader.ReadBytes(buffer, 0, numberOfBytesWritten);
-            result = FileSystemInformation.GetFileSystemInformation(buffer, 0, informationClass);
+            return ValueTask.FromResult<NTResult<FileSystemInformation>>(status);
         }
-        return status;
+        int numberOfBytesWritten = (int)ioStatusBlock.Information;
+        buffer = ByteReader.ReadBytes(buffer, 0, numberOfBytesWritten);
+        return ValueTask.FromResult(NTResult<FileSystemInformation>.Success(FileSystemInformation.GetFileSystemInformation(buffer, 0, informationClass)));
     }
 
-    public NTStatus SetFileSystemInformation(FileSystemInformation information)
+    public ValueTask<NTStatus> SetFileSystemInformationAsync(FileSystemInformation information, CancellationToken cancellationToken)
     {
-        return NTStatus.STATUS_NOT_SUPPORTED;
+        return ValueTask.FromResult(NTStatus.STATUS_NOT_SUPPORTED);
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
+    public ValueTask<NTResult<SecurityDescriptor>> GetSecurityInformationAsync(object handle, SecurityInformation securityInformation, CancellationToken cancellationToken)
     {
-        result = null;
-        return NTStatus.STATUS_INVALID_DEVICE_REQUEST;
+        return ValueTask.FromResult<NTResult<SecurityDescriptor>>(NTStatus.STATUS_INVALID_DEVICE_REQUEST);
     }
 
-    public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor)
+    public ValueTask<NTStatus> SetSecurityInformationAsync(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor, CancellationToken cancellationToken)
     {
         // [MS-FSA] If the object store does not implement security, the operation MUST be failed with STATUS_INVALID_DEVICE_REQUEST.
-        return NTStatus.STATUS_INVALID_DEVICE_REQUEST;
+        return ValueTask.FromResult(NTStatus.STATUS_INVALID_DEVICE_REQUEST);
     }
 
-    public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    /// <remarks>
+    /// The handle is synchronous, so the wait holds a thread of its own until a change, the token or a close ends it.
+    /// </remarks>
+    public ValueTask<NTResult<byte[]>> NotifyChangeAsync(object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, CancellationToken cancellationToken)
     {
-        byte[] buffer = new byte[outputBufferSize];
-        ManualResetEvent requestAddedEvent = new ManualResetEvent(false);
-        PendingRequest request = new PendingRequest();
-        Thread m_thread = new Thread(delegate()
+        IntPtr fileHandle = (IntPtr)handle;
+        TaskCompletionSource<NTResult<byte[]>> completion = new TaskCompletionSource<NTResult<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Thread thread = new Thread(() => WaitForChange(fileHandle, completionFilter, watchTree, outputBufferSize, completion, cancellationToken));
+        thread.IsBackground = true;
+        thread.Name = "NotifyChange";
+        thread.Start();
+        return new ValueTask<NTResult<byte[]>>(completion.Task);
+    }
+
+    private void WaitForChange(IntPtr fileHandle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, TaskCompletionSource<NTResult<byte[]>> completion, CancellationToken cancellationToken)
+    {
+        try
         {
-            request.FileHandle = (IntPtr)handle;
-            request.ThreadID = ThreadingHelper.GetCurrentThreadId();
+            const uint THREAD_ALERT = 0x00000004;
+            // A handle to this thread, rather than its ID: an ID can be reused once the thread ends
+            IntPtr threadHandle = ThreadingHelper.OpenThread(THREAD_ALERT, false, ThreadingHelper.GetCurrentThreadId());
+            if (threadHandle == IntPtr.Zero)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "OpenThread failed");
+            }
+            PendingRequest request = new PendingRequest(fileHandle, threadHandle);
+            NTStatus status;
+            IO_STATUS_BLOCK ioStatusBlock;
+            byte[] buffer = new byte[outputBufferSize];
             m_pendingRequests.Add(request);
-            // The request has been added, we can now return STATUS_PENDING.
-            requestAddedEvent.Set();
-            // There is a possibility of race condition if the caller will wait for STATUS_PENDING and then immediate call Cancel, but this scenario is very unlikely.
-            NTStatus status = NtNotifyChangeDirectoryFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out request.IOStatusBlock, buffer, (uint)buffer.Length, completionFilter, watchTree);
+            try
+            {
+                // Registered on this thread, so a token already cancelled alerts it before the wait starts, which then
+                // ends at once
+                using (cancellationToken.Register(() => request.Alert(false)))
+                {
+                    status = NtNotifyChangeDirectoryFile(fileHandle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, buffer, (uint)buffer.Length, completionFilter, watchTree);
+                }
+            }
+            finally
+            {
+                m_pendingRequests.Remove(request);
+                request.Complete();
+            }
+
+            const NTStatus STATUS_ALERTED = (NTStatus)0x00000101;
+            const NTStatus STATUS_OBJECT_TYPE_MISMATCH = (NTStatus)0xC0000024;
             if (status == NTStatus.STATUS_SUCCESS)
             {
-                int length = (int)request.IOStatusBlock.Information;
-                buffer = ByteReader.ReadBytes(buffer, 0, length);
+                int length = (int)ioStatusBlock.Information;
+                completion.SetResult(NTResult<byte[]>.Success(ByteReader.ReadBytes(buffer, 0, length)));
+            }
+            else if (status == STATUS_ALERTED || status == NTStatus.STATUS_CANCELLED)
+            {
+                if (request.Cleanup)
+                {
+                    // [MS-FSA] 2.1.5.4 The handle is closing
+                    completion.SetResult(NTStatus.STATUS_NOTIFY_CLEANUP);
+                }
+                else
+                {
+                    completion.SetCanceled(cancellationToken);
+                }
+            }
+            else if (status == STATUS_OBJECT_TYPE_MISMATCH)
+            {
+                completion.SetResult(NTStatus.STATUS_INVALID_HANDLE);
             }
             else
             {
-                const NTStatus STATUS_ALERTED = (NTStatus)0x00000101;
-                const NTStatus STATUS_OBJECT_TYPE_MISMATCH = (NTStatus)0xC0000024;
-
-                buffer = new byte[0];
-                if (status == STATUS_OBJECT_TYPE_MISMATCH)
-                {
-                    status = NTStatus.STATUS_INVALID_HANDLE;
-                }
-                else if (status == STATUS_ALERTED)
-                {
-                    status = NTStatus.STATUS_CANCELLED;
-                }
-
-                // If the handle is closing and we had to cancel a ChangeNotify request as part of a cleanup,
-                // we return STATUS_NOTIFY_CLEANUP as specified in [MS-FSA] 2.1.5.4.
-                if (status == NTStatus.STATUS_CANCELLED && request.Cleanup)
-                {
-                    status = NTStatus.STATUS_NOTIFY_CLEANUP;
-                }
+                completion.SetResult(status);
             }
-            onNotifyChangeCompleted(status, buffer, context);
-            m_pendingRequests.Remove((IntPtr)handle, request.ThreadID);
-        });
-        m_thread.Start();
-
-        // We must wait for the request to be added in order for Cancel to function properly.
-        requestAddedEvent.WaitOne();
-        ioRequest = request;
-        return NTStatus.STATUS_PENDING;
+        }
+        catch (Exception ex)
+        {
+            // This runs on its own thread, where an exception would end the whole process
+            completion.TrySetException(ex);
+        }
     }
 
-    public NTStatus Cancel(object ioRequest)
+    internal static void AlertThread(IntPtr threadHandle)
     {
-        PendingRequest request = (PendingRequest)ioRequest;
-        const uint THREAD_TERMINATE = 0x00000001;
-        const uint THREAD_ALERT = 0x00000004;
-        uint threadID = request.ThreadID;
-        IntPtr threadHandle = ThreadingHelper.OpenThread(THREAD_TERMINATE | THREAD_ALERT, false, threadID);
-        if (threadHandle == IntPtr.Zero)
+        NTStatus status = NtAlertThread(threadHandle);
+        if (status != NTStatus.STATUS_SUCCESS)
         {
-            Win32Error error = (Win32Error)Marshal.GetLastWin32Error();
-            if (error == Win32Error.ERROR_INVALID_PARAMETER)
-            {
-                return NTStatus.STATUS_INVALID_HANDLE;
-            }
-            else
-            {
-                throw new Exception("OpenThread failed, Win32 error: " + error.ToString("D"));
-            }
+            throw new NTStatusException(status, "NtAlertThread failed");
         }
-
-        NTStatus status;
-        if (Environment.OSVersion.Version.Major >= 6)
-        {
-            IO_STATUS_BLOCK ioStatusBlock;
-            status = NtCancelSynchronousIoFile(threadHandle, IntPtr.Zero, out ioStatusBlock);
-        }
-        else
-        {
-            // The handle was opened for synchronous operation so NtNotifyChangeDirectoryFile is blocking.
-            // We MUST use NtAlertThread to send a signal to stop the wait. The handle cannot be closed otherwise.
-            // Note: The handle was opened with CreateOptions.FILE_SYNCHRONOUS_IO_ALERT as required.
-            status = NtAlertThread(threadHandle);
-        }
-
-        ThreadingHelper.CloseHandle(threadHandle);
-        m_pendingRequests.Remove(request.FileHandle, request.ThreadID);
-        return status;
     }
 
-    public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
+    public ValueTask<NTResult<byte[]>> DeviceIOControlAsync(object handle, uint ctlCode, byte[] input, int maxOutputLength, CancellationToken cancellationToken)
     {
         switch ((IoControlCode)ctlCode)
         {
@@ -533,19 +583,18 @@ public class NTDirectoryFileSystem : INTFileStore
             case IoControlCode.FSCTL_SET_ZERO_DATA:
                 {
                     IO_STATUS_BLOCK ioStatusBlock;
-                    output = new byte[maxOutputLength];
+                    byte[] output = new byte[maxOutputLength];
                     NTStatus status = NtFsControlFile((IntPtr)handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out ioStatusBlock, ctlCode, input, (uint)input.Length, output, (uint)maxOutputLength);
-                    if (status == NTStatus.STATUS_SUCCESS)
+                    if (status != NTStatus.STATUS_SUCCESS)
                     {
-                        int numberOfBytesWritten = (int)ioStatusBlock.Information;
-                        output = ByteReader.ReadBytes(output, 0, numberOfBytesWritten);
+                        return ValueTask.FromResult<NTResult<byte[]>>(status);
                     }
-                    return status;
+                    int numberOfBytesWritten = (int)ioStatusBlock.Information;
+                    return ValueTask.FromResult(NTResult<byte[]>.Success(ByteReader.ReadBytes(output, 0, numberOfBytesWritten)));
                 }
             default:
                 {
-                    output = null;
-                    return NTStatus.STATUS_NOT_SUPPORTED;
+                    return ValueTask.FromResult<NTResult<byte[]>>(NTStatus.STATUS_NOT_SUPPORTED);
                 }
         }
     }

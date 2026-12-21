@@ -223,20 +223,6 @@ internal sealed class SMB2RequestTable
         return true;
     }
 
-    /// <summary>
-    /// Finds the message ID of the request that an interim reply gave this async ID.
-    /// </summary>
-    public ulong? FindMessageID(ulong asyncID)
-    {
-        foreach (PendingRequest pendingRequest in m_pendingRequests.Values)
-        {
-            if (pendingRequest.AsyncID == asyncID)
-            {
-                return pendingRequest.MessageID;
-            }
-        }
-        return null;
-    }
 
     /// <summary>
     /// The connection closed: every request waiting for a reply or for credits ends without one.

@@ -26,7 +26,7 @@ public class RequireSigningTests
     private SMBServer m_server;
 
     [TestInitialize]
-    public void Initialize()
+    public async Task Initialize()
     {
         m_serverPort = 1000 + new Random(s_seedGenerator.Next()).Next(50000);
         // John has a password; any other user name is logged on as a guest
@@ -36,39 +36,37 @@ public class RequireSigningTests
     }
 
     [TestCleanup]
-    public void Cleanup()
+    public async Task Cleanup()
     {
         m_server.Stop();
     }
 
     [TestMethod]
-    public void RequireSigning_SignsRequestsAndChecksSignedReplies()
+    public async Task RequireSigning_SignsRequestsAndChecksSignedReplies()
     {
-        SMB2Client client = Connect(requireSigning: true);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        SMB2Client client = await ConnectAsync(requireSigning: true);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
 
         TreeConnectRequest request = new TreeConnectRequest();
         request.Path = @"\\127.0.0.1\IPC$";
-        client.TrySendCommand(request);
-        SMB2Command response = client.WaitForCommand(request.MessageID);
+        SMB2Command response = await client.SendRequestAsync(request, CancellationToken.None);
 
         Assert.IsTrue(request.Header.IsSigned);
-        Assert.IsNotNull(response, "A reply whose signature does not check out is discarded");
+        // A reply whose signature does not check out is discarded, and the request then ends with STATUS_IO_TIMEOUT
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, response.Header.Status);
         Assert.IsTrue(response.Header.IsSigned);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void WithoutRequireSigning_RequestsAreNotSigned()
+    public async Task WithoutRequireSigning_RequestsAreNotSigned()
     {
-        SMB2Client client = Connect(requireSigning: false);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        SMB2Client client = await ConnectAsync(requireSigning: false);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
 
         TreeConnectRequest request = new TreeConnectRequest();
         request.Path = @"\\127.0.0.1\IPC$";
-        client.TrySendCommand(request);
-        SMB2Command response = client.WaitForCommand(request.MessageID);
+        SMB2Command response = await client.SendRequestAsync(request, CancellationToken.None);
 
         Assert.IsFalse(request.Header.IsSigned);
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, response.Header.Status);
@@ -76,15 +74,14 @@ public class RequireSigningTests
     }
 
     [TestMethod]
-    public void RequireSigning_GuestSessionStaysUnsignedAndWorks()
+    public async Task RequireSigning_GuestSessionStaysUnsignedAndWorks()
     {
-        SMB2Client client = Connect(requireSigning: true);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "Visitor", "anything"));
+        SMB2Client client = await ConnectAsync(requireSigning: true);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "Visitor", "anything", CancellationToken.None));
 
         TreeConnectRequest request = new TreeConnectRequest();
         request.Path = @"\\127.0.0.1\IPC$";
-        client.TrySendCommand(request);
-        SMB2Command response = client.WaitForCommand(request.MessageID);
+        SMB2Command response = await client.SendRequestAsync(request, CancellationToken.None);
 
         Assert.IsFalse(request.Header.IsSigned);
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, response.Header.Status);
@@ -92,20 +89,20 @@ public class RequireSigningTests
     }
 
     [TestMethod]
-    public void RequireSigning_SetWhileLoggedIn_Throws()
+    public async Task RequireSigning_SetWhileLoggedIn_Throws()
     {
-        SMB2Client client = Connect(requireSigning: false);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        SMB2Client client = await ConnectAsync(requireSigning: false);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
 
         Assert.ThrowsExactly<InvalidOperationException>(() => client.RequireSigning = true);
         client.Disconnect();
     }
 
-    private SMB2Client Connect(bool requireSigning)
+    private async Task<SMB2Client> ConnectAsync(bool requireSigning)
     {
         SMB2Client client = new SMB2Client();
         client.RequireSigning = requireSigning;
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None));
         return client;
     }
 }

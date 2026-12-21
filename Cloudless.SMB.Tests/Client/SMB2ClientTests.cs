@@ -48,53 +48,35 @@ public class SMB2ClientTests
     }
 
     [TestMethod]
-    public void When_SMB2ClientConnectsAndServerDoesNotReply_ShouldReachTimeout()
+    public async Task When_SMB2ClientConnectsAndServerDoesNotReply_ShouldReachTimeout()
     {
         m_tcpListener.BeginAcceptTcpClient(AcceptTcpClient_DoNotReply, null);
 
         int timeoutInMilliseconds = 1000;
         SMB2Client client = new SMB2Client(timeoutInMilliseconds);
 
-        ManualResetEvent manualResetEvent = new ManualResetEvent(false);
-        Stopwatch stopwatch = new Stopwatch();
-        bool isConnected = false;
-        new Thread(() =>
-        {
-            stopwatch.Start();
-            isConnected = client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
-            stopwatch.Stop();
-        }).Start();
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        bool isConnected = await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None);
+        stopwatch.Stop();
 
-        while (!m_clientConnected)
-        {
-            Thread.Sleep(1);
-        }
+        Assert.IsTrue(m_clientConnected);
         Assert.IsFalse(isConnected);
-        Assert.IsTrue(stopwatch.ElapsedMilliseconds < 200);
+        Assert.IsGreaterThanOrEqualTo(timeoutInMilliseconds - 100, stopwatch.ElapsedMilliseconds);
     }
 
     [TestMethod]
-    public void When_SMB2ClientConnectsAndServerSendNonSmbData_ShouldNotReachTimeout()
+    public async Task When_SMB2ClientConnectsAndServerSendNonSmbData_ShouldNotReachTimeout()
     {
         m_tcpListener.BeginAcceptTcpClient(AcceptTcpClient_SendNonSmbData, null);
         int timeoutInMilliseconds = 1000;
         SMB2Client client = new SMB2Client(timeoutInMilliseconds);
 
-        ManualResetEvent manualResetEvent = new ManualResetEvent(false);
-        Stopwatch stopwatch = new Stopwatch();
-        bool isConnected = false;
-        new Thread(() =>
-        {
-            stopwatch.Start();
-            isConnected = client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
-            stopwatch.Stop();
-        }).Start();
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        bool isConnected = await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None);
+        stopwatch.Stop();
 
-        while (!m_clientConnected)
-        {
-            Thread.Sleep(1);
-        }
+        Assert.IsTrue(m_clientConnected);
         Assert.IsFalse(isConnected);
-        Assert.IsTrue(stopwatch.ElapsedMilliseconds < 200);
+        Assert.IsLessThan(timeoutInMilliseconds / 2, stopwatch.ElapsedMilliseconds);
     }
 }

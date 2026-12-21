@@ -10,25 +10,29 @@ using System.Net;
 
 namespace Cloudless.SMB.Client;
 
+/// <remarks>
+/// Every call that talks to the server is asynchronous. When its token is cancelled, it throws
+/// OperationCanceledException, and a request already sent is cancelled on the server too (SMB2 CANCEL).
+/// </remarks>
 public interface ISMBClient
 {
-    bool Connect(string serverName, SMBTransportType transport);
+    Task<bool> ConnectAsync(string serverName, SMBTransportType transport, CancellationToken cancellationToken);
 
-    bool Connect(IPAddress serverAddress, SMBTransportType transport);
+    Task<bool> ConnectAsync(IPAddress serverAddress, SMBTransportType transport, CancellationToken cancellationToken);
 
     void Disconnect();
 
-    NTStatus Login(string domainName, string userName, string password);
+    Task<NTStatus> LoginAsync(string domainName, string userName, string password, CancellationToken cancellationToken);
 
-    NTStatus Login(string domainName, string userName, string password, AuthenticationMethod authenticationMethod);
+    Task<NTStatus> LoginAsync(string domainName, string userName, string password, AuthenticationMethod authenticationMethod, CancellationToken cancellationToken);
 
-    NTStatus Logoff();
+    Task<NTStatus> LogoffAsync(CancellationToken cancellationToken);
 
-    List<string>? ListShares(out NTStatus status);
+    Task<NTResult<List<string>>> ListSharesAsync(CancellationToken cancellationToken);
 
-    ISMBFileStore? TreeConnect(string shareName, out NTStatus status);
+    Task<NTResult<ISMBFileStore>> TreeConnectAsync(string shareName, CancellationToken cancellationToken);
 
-    NTStatus Echo();
+    Task<NTStatus> EchoAsync(CancellationToken cancellationToken);
 
     uint MaxReadSize
     {

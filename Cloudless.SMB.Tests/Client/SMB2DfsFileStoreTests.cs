@@ -18,7 +18,7 @@ namespace Cloudless.SMB.Tests.Client;
 public class SMB2DfsFileStoreTests
 {
     [TestMethod]
-    public void CreateFile_WhenNotCovered_FollowsReferralToTargetAndRoutesHandle()
+    public async Task CreateFile_WhenNotCovered_FollowsReferralToTargetAndRoutesHandle()
     {
         // Arrange: a link referral \SERVER1\DfsRoot\Link -> \SERVER2\Share
         byte[] referralBytes = BuildReferral(@"\SERVER1\DfsRoot\Link", @"\SERVER2\Share");
@@ -31,47 +31,43 @@ public class SMB2DfsFileStoreTests
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, targets);
 
         // Act
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         // Assert: resolved to the target, remainder path preserved
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        Assert.IsNotNull(handle);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status);
+        Assert.IsNotNull(result.Value.Handle);
         CollectionAssert.Contains(dfsFileStore.ConnectRequests, @"SERVER2\Share");
         Assert.AreEqual("file.txt", targetStore.LastCreateFilePath);
 
         // The returned handle must route subsequent operations to the target it was opened against.
-        dfsFileStore.ReadFile(out int numberOfBytesRead, handle, 0, new byte[3]);
+        await dfsFileStore.ReadFileAsync(result.Value.Handle, 0, new byte[3], CancellationToken.None);
         Assert.AreEqual(1, targetStore.ReadFileCount);
         Assert.AreEqual(0, rootStore.ReadFileCount);
     }
 
     [TestMethod]
-    public void CreateFile_WhenCovered_UsesDfsRootStoreWithoutReferral()
+    public async Task CreateFile_WhenCovered_UsesDfsRootStoreWithoutReferral()
     {
         // Arrange
         FakeFileStore rootStore = new FakeFileStore() { CreateFileStatus = NTStatus.STATUS_SUCCESS };
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, new Dictionary<string, ISMBFileStore>());
 
         // Act
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         // Assert
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status);
         Assert.AreEqual(0, dfsFileStore.ConnectRequests.Count);
         // [MS-SMB2] 2.2.13 - a request against the namespace root is a DFS operation, so the name is subject to
         // DFS name normalization and must be a full path rather than a share-relative one.
         Assert.AreEqual(@"SERVER1\DfsRoot\folder\file.txt", rootStore.LastCreateFilePath);
 
-        dfsFileStore.ReadFile(out int numberOfBytesRead, handle, 0, new byte[3]);
+        await dfsFileStore.ReadFileAsync(result.Value.Handle, 0, new byte[3], CancellationToken.None);
         Assert.AreEqual(1, rootStore.ReadFileCount);
     }
 
     [TestMethod]
-    public void CreateFile_WhenPathIsShareRoot_SendsSharePathWithoutTrailingSeparator()
+    public async Task CreateFile_WhenPathIsShareRoot_SendsSharePathWithoutTrailingSeparator()
     {
         // Opening the share root using a single backslash is the idiom used in ClientExamples.md;
         // String.Empty is the other spelling. Neither may produce a trailing separator.
@@ -81,17 +77,15 @@ public class SMB2DfsFileStoreTests
             FakeFileStore rootStore = new FakeFileStore() { CreateFileStatus = NTStatus.STATUS_SUCCESS };
             TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, new Dictionary<string, ISMBFileStore>());
 
-            object handle;
-            FileStatus fileStatus;
-            NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, shareRoot, (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+            NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(shareRoot, (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, status, "Share root expressed as " + spelling);
+            Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status, "Share root expressed as " + spelling);
             Assert.AreEqual(@"SERVER1\DfsRoot", rootStore.LastCreateFilePath, "Share root expressed as " + spelling);
         }
     }
 
     [TestMethod]
-    public void CreateFile_WhenPathHasLeadingBackslash_RequestsReferralForTheNormalizedPath()
+    public async Task CreateFile_WhenPathHasLeadingBackslash_RequestsReferralForTheNormalizedPath()
     {
         // The CREATE name and the referral path are built from the same caller-supplied value. If only the
         // former is normalized the server is asked to resolve \\SERVER1\DfsRoot\\Link\file.txt and the
@@ -105,17 +99,15 @@ public class SMB2DfsFileStoreTests
         };
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, targets);
 
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"\Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"\Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status);
         Assert.AreEqual(@"\\SERVER1\DfsRoot\Link\file.txt", rootStore.LastReferralRequestPath);
         Assert.AreEqual("file.txt", targetStore.LastCreateFilePath);
     }
 
     [TestMethod]
-    public void CreateFile_WhenReferralTargetIsItselfADfsRoot_SendsDfsPathToTheTarget()
+    public async Task CreateFile_WhenReferralTargetIsItselfADfsRoot_SendsDfsPathToTheTarget()
     {
         // An interlink: the referral target is a namespace root of its own, so requests against it are DFS
         // operations too and must carry a full path rather than a share-relative one.
@@ -130,11 +122,9 @@ public class SMB2DfsFileStoreTests
         };
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, targets);
 
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status);
         Assert.AreEqual(@"SERVER2\Nested\file.txt", nestedRootStore.LastCreateFilePath);
     }
 
@@ -149,20 +139,18 @@ public class SMB2DfsFileStoreTests
     }
 
     [TestMethod]
-    public void CreateFile_WhenPathHasLeadingBackslash_DoesNotDoubleSeparator()
+    public async Task CreateFile_WhenPathHasLeadingBackslash_DoesNotDoubleSeparator()
     {
         FakeFileStore rootStore = new FakeFileStore() { CreateFileStatus = NTStatus.STATUS_SUCCESS };
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, new Dictionary<string, ISMBFileStore>());
 
-        object handle;
-        FileStatus fileStatus;
-        dfsFileStore.CreateFile(out handle, out fileStatus, @"\folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"\folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         Assert.AreEqual(@"SERVER1\DfsRoot\folder\file.txt", rootStore.LastCreateFilePath);
     }
 
     [TestMethod]
-    public void CreateFile_WhenConnectedByIPAddress_KeepsPathShareRelative()
+    public async Task CreateFile_WhenConnectedByIPAddress_KeepsPathShareRelative()
     {
         // [MS-DFSC] The server normalizes a DFS path against the namespace name, which an IP address can never
         // match. Sending a DFS path here would break callers that connect by address to a share that happens to
@@ -170,9 +158,7 @@ public class SMB2DfsFileStoreTests
         FakeFileStore rootStore = new FakeFileStore() { CreateFileStatus = NTStatus.STATUS_SUCCESS };
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "10.0.0.5", "Namespace", rootStore, new Dictionary<string, ISMBFileStore>());
 
-        object handle;
-        FileStatus fileStatus;
-        dfsFileStore.CreateFile(out handle, out fileStatus, @"folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"folder\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         Assert.AreEqual(@"folder\file.txt", rootStore.LastCreateFilePath);
     }
@@ -200,7 +186,7 @@ public class SMB2DfsFileStoreTests
     }
 
     [TestMethod]
-    public void CreateFile_WhenReferralTargetUnreachable_ReturnsPathNotCovered()
+    public async Task CreateFile_WhenReferralTargetUnreachable_ReturnsPathNotCovered()
     {
         // Arrange: no target registered => ConnectToTarget returns null.
         byte[] referralBytes = BuildReferral(@"\SERVER1\DfsRoot\Link", @"\SERVER2\Share");
@@ -208,17 +194,15 @@ public class SMB2DfsFileStoreTests
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, new Dictionary<string, ISMBFileStore>());
 
         // Act
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         // Assert
-        Assert.AreEqual(NTStatus.STATUS_PATH_NOT_COVERED, status);
-        Assert.IsNull(handle);
+        Assert.AreEqual(NTStatus.STATUS_PATH_NOT_COVERED, result.Status);
+        Assert.IsNull(result.Value.Handle);
     }
 
     [TestMethod]
-    public void CreateFile_WhenFirstReferralTargetUnreachable_FailsOverToNextTarget()
+    public async Task CreateFile_WhenFirstReferralTargetUnreachable_FailsOverToNextTarget()
     {
         // Arrange: two referral targets, only the second is reachable
         byte[] referralBytes = BuildReferral(@"\SERVER1\DfsRoot\Link", @"\SERVER2\Share", @"\SERVER3\Share");
@@ -231,12 +215,10 @@ public class SMB2DfsFileStoreTests
         TestableDfsFileStore dfsFileStore = new TestableDfsFileStore(new SMB2Client(), "SERVER1", "DfsRoot", rootStore, targets);
 
         // Act
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = dfsFileStore.CreateFile(out handle, out fileStatus, @"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null);
+        NTResult<CreatedFile> result = await dfsFileStore.CreateFileAsync(@"Link\file.txt", (AccessMask)0, (FileAttributes)0, (ShareAccess)0, (CreateDisposition)0, (CreateOptions)0, null, CancellationToken.None);
 
         // Assert
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, result.Status);
         CollectionAssert.Contains(dfsFileStore.ConnectRequests, @"SERVER2\Share");
         CollectionAssert.Contains(dfsFileStore.ConnectRequests, @"SERVER3\Share");
         Assert.AreEqual("file.txt", targetStore.LastCreateFilePath);
@@ -331,20 +313,20 @@ public class SMB2DfsFileStoreTests
             m_targets = targets;
         }
 
-        protected override ISMBFileStore ConnectToTarget(string serverName, string shareName)
+        protected override Task<ISMBFileStore> ConnectToTargetAsync(string serverName, string shareName, CancellationToken cancellationToken)
         {
             string key = serverName + @"\" + shareName;
             ConnectRequests.Add(key);
             ISMBFileStore fileStore;
             if (m_targets.TryGetValue(key, out fileStore))
             {
-                return fileStore;
+                return Task.FromResult(fileStore);
             }
-            return null;
+            return Task.FromResult<ISMBFileStore>(null);
         }
     }
 
-    private class FakeFileStore : ISMBFileStore
+    private class FakeFileStore : TestFileStore, ISMBFileStore
     {
         public NTStatus CreateFileStatus = NTStatus.STATUS_SUCCESS;
         public byte[] ReferralResponseBytes;
@@ -352,54 +334,33 @@ public class SMB2DfsFileStoreTests
         public string LastReferralRequestPath;
         public int ReadFileCount;
 
-        public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+        public override ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext, CancellationToken cancellationToken)
         {
             LastCreateFilePath = path;
             if (CreateFileStatus == NTStatus.STATUS_SUCCESS)
             {
-                handle = new object();
-                fileStatus = FileStatus.FILE_OPENED;
-                return NTStatus.STATUS_SUCCESS;
+                return Success(new CreatedFile(new object(), FileStatus.FILE_OPENED));
             }
-            handle = null;
-            fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
-            return CreateFileStatus;
+            return ValueTask.FromResult<NTResult<CreatedFile>>(CreateFileStatus);
         }
 
-        public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
+        public override ValueTask<NTResult<byte[]>> DeviceIOControlAsync(object handle, uint ctlCode, byte[] input, int maxOutputLength, CancellationToken cancellationToken)
         {
             if (ctlCode == (uint)IoControlCode.FSCTL_DFS_GET_REFERRALS && input != null)
             {
                 LastReferralRequestPath = new RequestGetDfsReferral(input).RequestFileName;
             }
-            output = ReferralResponseBytes;
-            return (ReferralResponseBytes != null) ? NTStatus.STATUS_SUCCESS : NTStatus.STATUS_NOT_SUPPORTED;
+            return (ReferralResponseBytes != null) ? Success(ReferralResponseBytes) : NotSupported<byte[]>();
         }
 
-        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+        public override ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
         {
             ReadFileCount++;
-            numberOfBytesRead = buffer.Length;
-            return NTStatus.STATUS_SUCCESS;
+            return Success(buffer.Length);
         }
 
-        public NTStatus CloseFile(object handle) { return NTStatus.STATUS_SUCCESS; }
-        public NTStatus Disconnect() { return NTStatus.STATUS_SUCCESS; }
+        public ValueTask<NTStatus> DisconnectAsync(CancellationToken cancellationToken) => Status(NTStatus.STATUS_SUCCESS);
         public uint MaxReadSize { get { return 65536; } }
         public uint MaxWriteSize { get { return 65536; } }
-
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data) { throw new NotImplementedException(); }
-        public NTStatus FlushFileBuffers(object handle) { throw new NotImplementedException(); }
-        public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) { throw new NotImplementedException(); }
-        public NTStatus UnlockFile(object handle, long byteOffset, long length) { throw new NotImplementedException(); }
-        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) { throw new NotImplementedException(); }
-        public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass) { throw new NotImplementedException(); }
-        public NTStatus SetFileInformation(object handle, FileInformation information) { throw new NotImplementedException(); }
-        public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass) { throw new NotImplementedException(); }
-        public NTStatus SetFileSystemInformation(FileSystemInformation information) { throw new NotImplementedException(); }
-        public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation) { throw new NotImplementedException(); }
-        public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor) { throw new NotImplementedException(); }
-        public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context) { throw new NotImplementedException(); }
-        public NTStatus Cancel(object ioRequest) { throw new NotImplementedException(); }
     }
 }

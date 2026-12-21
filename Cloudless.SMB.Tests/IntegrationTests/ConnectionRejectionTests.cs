@@ -44,28 +44,28 @@ public class ConnectionRejectionTests
     }
 
     [TestMethod]
-    public void RejectedPacket_FollowedByMoreData_DisconnectsOnlyThatClient()
+    public async Task RejectedPacket_FollowedByMoreData_DisconnectsOnlyThatClient()
     {
         // A NetBIOS keep-alive is not allowed on the direct TCP transport, so the first packet is rejected.
         // The second packet arrives in the same read. Before the fix, the server went on reading the buffer it
         // had just disposed, which threw on the receive thread and ended the whole process.
         byte[] twoKeepAlives = new byte[] { 0x85, 0x00, 0x00, 0x00, 0x85, 0x00, 0x00, 0x00 };
         AssertServerDisconnects(twoKeepAlives);
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void InvalidSMB2RequestChain_FollowedByMoreData_DisconnectsOnlyThatClient()
+    public async Task InvalidSMB2RequestChain_FollowedByMoreData_DisconnectsOnlyThatClient()
     {
         // A session message with a valid SMB2 protocol id but a truncated header.
         byte[] invalidSMB2 = new byte[] { 0x00, 0x00, 0x00, 0x06, 0xFE, (byte)'S', (byte)'M', (byte)'B', 0x40, 0x00 };
         byte[] keepAlive = new byte[] { 0x85, 0x00, 0x00, 0x00 };
         AssertServerDisconnects(Cloudless.SMB.Utilities.ByteUtils.Concatenate(invalidSMB2, keepAlive));
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void SessionSetup_WithSPNEGOResponseWithoutToken_IsRefusedAndServerKeepsRunning()
+    public async Task SessionSetup_WithSPNEGOResponseWithoutToken_IsRefusedAndServerKeepsRunning()
     {
         // Before the fix, this token made session setup throw on the receive thread, which ended the whole process.
         using Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -104,15 +104,15 @@ public class ConnectionRejectionTests
         Assert.AreNotEqual(NTStatus.STATUS_SUCCESS, response.Header.Status);
         Assert.AreNotEqual(NTStatus.STATUS_MORE_PROCESSING_REQUIRED, response.Header.Status);
 
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void SMB1Negotiate_ListingOnlySMB2002_IsDisconnected()
+    public async Task SMB1Negotiate_ListingOnlySMB2002_IsDisconnected()
     {
         // [MS-SMB2] 3.3.5.3.1 A client that lists "SMB 2.002" but not "SMB 2.???" can only speak SMB 2.0.2, which is not supported
         AssertServerDisconnects(CreateSMB1Message(0x72, CreateDialects("NT LM 0.12", "SMB 2.002")));
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
@@ -150,33 +150,33 @@ public class ConnectionRejectionTests
     }
 
     [TestMethod]
-    public void SMB1Negotiate_WithoutSMB2Dialects_IsDisconnected()
+    public async Task SMB1Negotiate_WithoutSMB2Dialects_IsDisconnected()
     {
         AssertServerDisconnects(CreateSMB1Message(0x72, CreateDialects("PC NETWORK PROGRAM 1.0", "NT LM 0.12")));
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void OtherSMB1Command_IsDisconnected()
+    public async Task OtherSMB1Command_IsDisconnected()
     {
         // SMB_COM_ECHO with the dialect strings as its data: only SMB_COM_NEGOTIATE is read
         AssertServerDisconnects(CreateSMB1Message(0x2B, CreateDialects("SMB 2.???")));
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void SMB1Negotiate_WithByteCountPastTheEnd_IsDisconnected()
+    public async Task SMB1Negotiate_WithByteCountPastTheEnd_IsDisconnected()
     {
         byte[] dialects = CreateDialects("SMB 2.???");
         byte[] packet = CreateSMB1Message(0x72, dialects);
         // ByteCount sits after the 4-byte NetBIOS header, the 32-byte SMB1 header and WordCount
         packet[4 + 32 + 1] = (byte)(dialects.Length + 10);
         AssertServerDisconnects(packet);
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     [TestMethod]
-    public void ServerStopsWhileClientsConnect_ProcessKeepsRunning()
+    public async Task ServerStopsWhileClientsConnect_ProcessKeepsRunning()
     {
         // Before the fix, a connection accepted just as the server stopped made the server accept again on the
         // closed listener, which threw on a thread pool thread and ended the whole process (the test host here).
@@ -203,7 +203,7 @@ public class ConnectionRejectionTests
         }
         // Give any accept callback still running time to finish
         Thread.Sleep(500);
-        AssertServerStillAcceptsLogons();
+        await AssertServerStillAcceptsLogonsAsync();
     }
 
     private Socket ConnectRaw()
@@ -315,11 +315,11 @@ public class ConnectionRejectionTests
         Assert.AreEqual(0, bytesReceived, "The server should close the connection without a reply");
     }
 
-    private void AssertServerStillAcceptsLogons()
+    private async Task AssertServerStillAcceptsLogonsAsync()
     {
         SMB2Client client = new SMB2Client();
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
         client.Disconnect();
     }
 }

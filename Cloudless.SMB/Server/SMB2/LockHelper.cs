@@ -13,7 +13,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class LockHelper
 {
-    internal static SMB2Command GetLockResponse(LockRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetLockResponseAsync(LockRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -70,7 +70,7 @@ internal class LockHelper
             LockElement lockElement = request.Locks[lockIndex];
             if (unlock)
             {
-                NTStatus status = share.FileStore.UnlockFile(openFile.Handle, (long)lockElement.Offset, (long)lockElement.Length);
+                NTStatus status = await share.FileStore.UnlockFileAsync(openFile.Handle, (long)lockElement.Offset, (long)lockElement.Length, cancellationToken).ConfigureAwait(false);
                 if (status != NTStatus.STATUS_SUCCESS)
                 {
                     // [MS-SMB2] If the unlock operation fails, the server MUST fail the operation with the error code received from the object store and stop processing further entries in the Locks array.
@@ -81,14 +81,19 @@ internal class LockHelper
             }
             else
             {
-                NTStatus status = share.FileStore.LockFile(openFile.Handle, (long)lockElement.Offset, (long)lockElement.Length, lockElement.ExclusiveLock);
+                NTStatus status = await share.FileStore.LockFileAsync(openFile.Handle, (long)lockElement.Offset, (long)lockElement.Length, lockElement.ExclusiveLock, cancellationToken).ConfigureAwait(false);
                 if (status != NTStatus.STATUS_SUCCESS)
                 {
                     // [MS-SMB2] If the lock operation fails, the server MUST unlock any ranges locked as part of processing the previous entries in the Locks array of this request.
                     state.LogToServer(Severity.Information, "Lock: Locking '{0}{1}' failed. Offset: {2}, Length: {3}. NTStatus: {4}.", share.Name, openFile.Path, lockElement.Offset, lockElement.Length, status);
                     for (int index = 0; index < lockIndex; index++)
                     {
-                        share.FileStore.UnlockFile(openFile.Handle, (long)request.Locks[index].Offset, (long)request.Locks[index].Length);
+                        // The ranges must not stay locked, so this is not cancelled with the request
+                        NTStatus unlockStatus = await share.FileStore.UnlockFileAsync(openFile.Handle, (long)request.Locks[index].Offset, (long)request.Locks[index].Length, CancellationToken.None).ConfigureAwait(false);
+                        if (unlockStatus != NTStatus.STATUS_SUCCESS)
+                        {
+                            state.LogToServer(Severity.Warning, "Lock: Unlocking '{0}{1}' after a failed lock failed. Offset: {2}, Length: {3}. NTStatus: {4}.", share.Name, openFile.Path, request.Locks[index].Offset, request.Locks[index].Length, unlockStatus);
+                        }
                     }
                     return new ErrorResponse(request.CommandName, status);
                 }

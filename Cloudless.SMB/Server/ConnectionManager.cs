@@ -14,6 +14,8 @@ namespace Cloudless.SMB.Server;
 internal class ConnectionManager
 {
     private List<ConnectionState> m_activeConnections = new List<ConnectionState>();
+    // Released connections whose open files are still being closed
+    private HashSet<Task> m_sessionsClosing = new HashSet<Task>();
 
     public void AddConnection(ConnectionState connection)
     {
@@ -47,6 +49,39 @@ internal class ConnectionManager
             connection.ReceiveBuffer.Dispose();
         }
         RemoveConnection(connection);
+        TrackSessionsClosing(connection.SessionsClosed);
+    }
+
+    private void TrackSessionsClosing(Task sessionsClosed)
+    {
+        if (sessionsClosed.IsCompleted)
+        {
+            return;
+        }
+        lock (m_sessionsClosing)
+        {
+            m_sessionsClosing.Add(sessionsClosed);
+        }
+        sessionsClosed.ContinueWith(task =>
+        {
+            lock (m_sessionsClosing)
+            {
+                m_sessionsClosing.Remove(task);
+            }
+        }, TaskContinuationOptions.ExecuteSynchronously);
+    }
+
+    /// <summary>
+    /// Completes once the open files of every released connection are closed.
+    /// </summary>
+    public Task WaitForSessionsClosedAsync()
+    {
+        Task[] tasks;
+        lock (m_sessionsClosing)
+        {
+            tasks = m_sessionsClosing.ToArray();
+        }
+        return Task.WhenAll(tasks);
     }
 
     public void ReleaseConnection(IPEndPoint clientEndPoint)

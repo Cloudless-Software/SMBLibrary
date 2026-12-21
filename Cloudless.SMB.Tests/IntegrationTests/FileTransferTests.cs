@@ -58,16 +58,12 @@ public class FileTransferTests
     [DataRow(false, true)]
     [DataRow(true, false)]
     [DataRow(true, true)]
-    public void WriteAndRead_ReturnsTheSameData(bool signed, bool smallPieces)
+    public async Task WriteAndRead_ReturnsTheSameData(bool signed, bool smallPieces)
     {
         SMB2Client client = new SMB2Client();
         client.RequireSigning = signed;
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        ISMBFileStore share = client.TreeConnect("Memory", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        status = share.CreateFile(out object handle, out FileStatus fileStatus, "File.bin", AccessMask.GENERIC_READ | AccessMask.GENERIC_WRITE, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN_IF, 0, null);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        ISMBFileStore share = await ConnectAsync(client);
+        object handle = await OpenFileAsync(share, AccessMask.GENERIC_READ | AccessMask.GENERIC_WRITE);
 
         byte[] expected = new byte[FileSize];
         new Random(FileSize).NextBytes(expected);
@@ -76,8 +72,9 @@ public class FileTransferTests
         for (int offset = 0; offset < FileSize; offset += writeSize)
         {
             byte[] piece = expected.AsSpan(offset, Math.Min(writeSize, FileSize - offset)).ToArray();
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.WriteFile(out int written, handle, offset, piece));
-            Assert.AreEqual(piece.Length, written);
+            NTResult<int> written = await share.WriteFileAsync(handle, offset, piece, CancellationToken.None);
+            Assert.AreEqual(NTStatus.STATUS_SUCCESS, written.Status);
+            Assert.AreEqual(piece.Length, written.Value);
         }
         CollectionAssert.AreEqual(expected, m_store.Data);
 
@@ -86,36 +83,86 @@ public class FileTransferTests
         for (int offset = 0; offset < FileSize; offset += readSize)
         {
             int length = Math.Min(readSize, FileSize - offset);
-            Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.ReadFile(out int numberOfBytesRead, handle, offset, actual.AsMemory(offset, length)));
-            Assert.AreEqual(length, numberOfBytesRead);
+            NTResult<int> read = await share.ReadFileAsync(handle, offset, actual.AsMemory(offset, length), CancellationToken.None);
+            Assert.AreEqual(NTStatus.STATUS_SUCCESS, read.Status);
+            Assert.AreEqual(length, read.Value);
         }
         CollectionAssert.AreEqual(expected, actual);
 
-        share.CloseFile(handle);
+        await share.CloseFileAsync(handle, CancellationToken.None);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void ReadLongerThanNegotiated_FailsWithInvalidParameter()
+    public async Task ReadLongerThanNegotiated_FailsWithInvalidParameter()
     {
         SMB2Client client = new SMB2Client();
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        SMB2FileStore share = (SMB2FileStore)client.TreeConnect("Memory", out NTStatus status);
-        status = share.CreateFile(out object handle, out FileStatus fileStatus, "File.bin", AccessMask.GENERIC_READ, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN_IF, 0, null);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        SMB2FileStore share = (SMB2FileStore)await ConnectAsync(client);
+        object handle = await OpenFileAsync(share, AccessMask.GENERIC_READ);
 
         ReadRequest request = new ReadRequest();
         request.Header.TreeID = share.TreeID;
         request.FileId = (FileID)handle;
         request.ReadLength = client.MaxReadSize + 1;
-        client.TrySendCommand(request);
-        SMB2Command response = client.WaitForCommand(request.MessageID);
+        SMB2Command response = await client.SendRequestAsync(request, CancellationToken.None);
 
         // [MS-SMB2] 3.3.5.12. Before the fix, the server asked the file store for whatever length the client sent.
-        Assert.IsNotNull(response);
         Assert.AreEqual(NTStatus.STATUS_INVALID_PARAMETER, response.Header.Status);
         client.Disconnect();
+    }
+
+    /// <summary>
+    /// Before, the client threw NotImplementedException for both.
+    /// </summary>
+    [TestMethod]
+    public async Task LockAndUnlock_ReachTheStore()
+    {
+        SMB2Client client = new SMB2Client();
+        ISMBFileStore share = await ConnectAsync(client);
+        object handle = await OpenFileAsync(share, AccessMask.GENERIC_READ | AccessMask.GENERIC_WRITE);
+
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await share.LockFileAsync(handle, 100, 50, true, CancellationToken.None));
+        Assert.AreEqual("Lock 100 50 exclusive", m_store.LastLock);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await share.LockFileAsync(handle, 200, 10, false, CancellationToken.None));
+        Assert.AreEqual("Lock 200 10 shared", m_store.LastLock);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await share.UnlockFileAsync(handle, 100, 50, CancellationToken.None));
+        Assert.AreEqual("Unlock 100 50", m_store.LastLock);
+
+        await share.CloseFileAsync(handle, CancellationToken.None);
+        client.Disconnect();
+    }
+
+    /// <summary>
+    /// Before, a failure reply was reported as STATUS_IO_TIMEOUT.
+    /// </summary>
+    [TestMethod]
+    public async Task FlushFails_ReturnsTheServersStatus()
+    {
+        m_store.FlushStatus = NTStatus.STATUS_DISK_FULL;
+        SMB2Client client = new SMB2Client();
+        ISMBFileStore share = await ConnectAsync(client);
+        object handle = await OpenFileAsync(share, AccessMask.GENERIC_WRITE);
+
+        Assert.AreEqual(NTStatus.STATUS_DISK_FULL, await share.FlushFileBuffersAsync(handle, CancellationToken.None));
+
+        await share.CloseFileAsync(handle, CancellationToken.None);
+        client.Disconnect();
+    }
+
+    private async Task<ISMBFileStore> ConnectAsync(SMB2Client client)
+    {
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
+        NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Memory", CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.Status);
+        return share.Value;
+    }
+
+    private static async Task<object> OpenFileAsync(ISMBFileStore share, AccessMask desiredAccess)
+    {
+        NTResult<CreatedFile> file = await share.CreateFileAsync("File.bin", desiredAccess, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN_IF, 0, null, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, file.Status);
+        return file.Value.Handle;
     }
 
     /// <summary>
@@ -154,7 +201,7 @@ public class FileTransferTests
         return packet.GetBytes();
     }
 
-    private class MemoryFileStore : INTFileStore
+    private class MemoryFileStore : TestFileStore
     {
         public MemoryFileStore(int size)
         {
@@ -163,82 +210,51 @@ public class FileTransferTests
 
         public byte[] Data { get; }
 
-        public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+        public string LastLock { get; private set; }
+
+        public NTStatus FlushStatus { get; set; } = NTStatus.STATUS_SUCCESS;
+
+        public override ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext, CancellationToken cancellationToken)
         {
-            handle = new object();
-            fileStatus = FileStatus.FILE_OPENED;
-            return NTStatus.STATUS_SUCCESS;
+            return Success(new CreatedFile(new object(), FileStatus.FILE_OPENED));
         }
 
-        public NTStatus CloseFile(object handle) => NTStatus.STATUS_SUCCESS;
-
-        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+        public override ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
         {
-            numberOfBytesRead = Math.Min(buffer.Length, Data.Length - (int)offset);
+            int numberOfBytesRead = Math.Min(buffer.Length, Data.Length - (int)offset);
             Data.AsSpan((int)offset, numberOfBytesRead).CopyTo(buffer.Span);
-            return NTStatus.STATUS_SUCCESS;
+            return Success(numberOfBytesRead);
         }
 
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
+        public override ValueTask<NTResult<int>> WriteFileAsync(object handle, long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
         {
             data.Span.CopyTo(Data.AsSpan((int)offset));
-            numberOfBytesWritten = data.Length;
-            return NTStatus.STATUS_SUCCESS;
+            return Success(data.Length);
         }
 
-        public NTStatus FlushFileBuffers(object handle) => NTStatus.STATUS_SUCCESS;
+        public override ValueTask<NTStatus> FlushFileBuffersAsync(object handle, CancellationToken cancellationToken) => Status(FlushStatus);
 
-        public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus UnlockFile(object handle, long byteOffset, long length) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+        public override ValueTask<NTStatus> LockFileAsync(object handle, long byteOffset, long length, bool exclusiveLock, CancellationToken cancellationToken)
         {
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
+            LastLock = "Lock " + byteOffset + " " + length + (exclusiveLock ? " exclusive" : " shared");
+            return Status(NTStatus.STATUS_SUCCESS);
         }
 
-        public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+        public override ValueTask<NTStatus> UnlockFileAsync(object handle, long byteOffset, long length, CancellationToken cancellationToken)
+        {
+            LastLock = "Unlock " + byteOffset + " " + length;
+            return Status(NTStatus.STATUS_SUCCESS);
+        }
+
+        public override ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
         {
             if (informationClass == FileInformationClass.FileNetworkOpenInformation)
             {
-                result = new FileNetworkOpenInformation { EndOfFile = Data.Length, AllocationSize = Data.Length };
-                return NTStatus.STATUS_SUCCESS;
+                return Success<FileInformation>(new FileNetworkOpenInformation { EndOfFile = Data.Length, AllocationSize = Data.Length });
             }
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
+            return NotSupported<FileInformation>();
         }
 
-        public NTStatus SetFileInformation(object handle, FileInformation information) => NTStatus.STATUS_SUCCESS;
-
-        public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
-        {
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus SetFileSystemInformation(FileSystemInformation information) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
-        {
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
-        {
-            ioRequest = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus Cancel(object ioRequest) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
-        {
-            output = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
+        public override ValueTask<NTStatus> SetFileInformationAsync(object handle, FileInformation information, CancellationToken cancellationToken) => Status(NTStatus.STATUS_SUCCESS);
     }
 }

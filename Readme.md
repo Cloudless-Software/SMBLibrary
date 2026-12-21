@@ -35,6 +35,9 @@ Server notes can be found [here](ServerNotes.md).
 
 Client code examples can be found [here](ClientExamples.md).
 
+The client and the file store interface (`INTFileStore`) are asynchronous: every call returns a task and takes a
+CancellationToken, and cancelling it cancels the request on the server too.
+
 Licensing:
 ==========
 Cloudless.SMB is licensed under the GNU Lesser General Public License, version 3 or (at your option) any later version

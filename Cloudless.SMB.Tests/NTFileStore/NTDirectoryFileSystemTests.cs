@@ -29,14 +29,12 @@ public class NTDirectoryFileSystemTests : NTFileStoreTests
     {
     }
 
-    [TestMethod]
-    public override void TestCancel()
+    [TestInitialize]
+    public void RequireWindows()
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             Assert.Inconclusive();
         }
-
-        base.TestCancel();
     }
 }

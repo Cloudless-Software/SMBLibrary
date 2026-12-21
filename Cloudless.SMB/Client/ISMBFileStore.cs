@@ -11,7 +11,10 @@ namespace Cloudless.SMB.Client;
 
 public interface ISMBFileStore : INTFileStore
 {
-    NTStatus Disconnect();
+    /// <summary>
+    /// Disconnects from the share (TREE_DISCONNECT).
+    /// </summary>
+    ValueTask<NTStatus> DisconnectAsync(CancellationToken cancellationToken);
 
     uint MaxReadSize
     {

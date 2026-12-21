@@ -1,9 +1,9 @@
 /* Copyright (C) 2014-2017 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using Cloudless.SMB.Utilities;
@@ -14,31 +14,48 @@ namespace Cloudless.SMB.Server;
 /// A directory listing in progress. It reads entries from the file store as they are sent, so that only the next entry
 /// is held, not the whole directory.
 /// </summary>
-internal sealed class OpenSearch : IDisposable
+/// <remarks>
+/// Requests for one file come in order on its tree's lane, but a logoff or a disconnect ends the listing from another
+/// lane, so every step holds the lock.
+/// </remarks>
+internal sealed class OpenSearch : IAsyncDisposable
 {
-    private readonly object m_lock = new object();
-    private readonly IEnumerator<QueryDirectoryFileInformation> m_entries;
-    private readonly Action? m_onDispose;
+    private readonly SemaphoreSlim m_lock = new SemaphoreSlim(1, 1);
+    // Cancels the enumeration: the listing ends when a request reading it is cancelled
+    private readonly CancellationTokenSource m_cancellation = new CancellationTokenSource();
+    private readonly IAsyncEnumerator<QueryDirectoryFileInformation> m_entries;
     private QueryDirectoryFileInformation? m_next;
     private bool m_isAtEnd;
     private NTStatusException? m_failure;
     private bool m_isDisposed;
+    private int m_disposeStarted;
 
-    /// <param name="onDispose">Run once the listing is disposed, such as closing the directory it reads.</param>
-    public OpenSearch(IEnumerable<QueryDirectoryFileInformation> entries, FileInformationClass fileInformationClass, Action? onDispose)
+    public OpenSearch(IAsyncEnumerable<QueryDirectoryFileInformation> entries, FileInformationClass fileInformationClass)
     {
-        m_entries = entries.GetEnumerator();
+        m_entries = entries.GetAsyncEnumerator(m_cancellation.Token);
         FileInformationClass = fileInformationClass;
-        m_onDispose = onDispose;
     }
 
     public FileInformationClass FileInformationClass { get; }
 
+    /// <summary>
+    /// True once the listing has been ended, as when its file is closed
+    /// </summary>
+    public bool IsEnded
+    {
+        get
+        {
+            return Volatile.Read(ref m_disposeStarted) != 0;
+        }
+    }
+
     /// <returns>The next entry to send, or null at the end. It stays the next entry until <see cref="Advance"/> is called.</returns>
     /// <exception cref="NTStatusException">The file store could not read the rest of the listing.</exception>
-    public QueryDirectoryFileInformation? Peek()
+    /// <exception cref="OperationCanceledException">The token was cancelled. The listing cannot go on, and must be ended.</exception>
+    public async ValueTask<QueryDirectoryFileInformation?> PeekAsync(CancellationToken cancellationToken)
     {
-        lock (m_lock)
+        await m_lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
             ObjectDisposedException.ThrowIf(m_isDisposed, this);
             if (m_failure != null)
@@ -48,9 +65,11 @@ internal sealed class OpenSearch : IDisposable
             }
             if (m_next == null && !m_isAtEnd)
             {
+                // The enumerator was given its token when the listing started, so the request's token reaches it this way
+                using CancellationTokenRegistration registration = cancellationToken.Register(m_cancellation.Cancel);
                 try
                 {
-                    if (m_entries.MoveNext())
+                    if (await m_entries.MoveNextAsync().ConfigureAwait(false))
                     {
                         m_next = m_entries.Current;
                     }
@@ -67,37 +86,39 @@ internal sealed class OpenSearch : IDisposable
             }
             return m_next;
         }
-    }
-
-    /// <summary>
-    /// The entry <see cref="Peek"/> returned has been sent.
-    /// </summary>
-    public void Advance()
-    {
-        lock (m_lock)
+        finally
         {
-            m_next = null;
+            m_lock.Release();
         }
     }
 
-    public void Dispose()
+    /// <summary>
+    /// The entry <see cref="PeekAsync"/> returned has been sent.
+    /// </summary>
+    public void Advance()
     {
-        lock (m_lock)
+        m_next = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref m_disposeStarted, 1) != 0)
         {
-            if (m_isDisposed)
-            {
-                return;
-            }
+            return;
+        }
+        // A read in progress is cancelled, then waited for: the enumerator must not be disposed while it reads
+        m_cancellation.Cancel();
+        await m_lock.WaitAsync().ConfigureAwait(false);
+        try
+        {
             m_isDisposed = true;
             m_next = null;
-            try
-            {
-                m_entries.Dispose();
-            }
-            finally
-            {
-                m_onDispose?.Invoke();
-            }
+            await m_entries.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            m_lock.Release();
+            m_cancellation.Dispose();
         }
     }
 }

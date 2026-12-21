@@ -23,11 +23,11 @@ namespace Cloudless.SMB.Tests.Client;
 public class SMB2ClientResponseTests
 {
     [TestMethod]
-    public void When_ServerSendsEncryptedMessageBeforeSessionSetup_ClientDisconnects()
+    public async Task When_ServerSendsEncryptedMessageBeforeSessionSetup_ClientDisconnects()
     {
         using ScriptedSMB2Server server = new ScriptedSMB2Server(request => request is NegotiateRequest ? CreateNegotiateResponse(SMB2Dialect.SMB300) : null);
         SMB2Client client = new SMB2Client(2000);
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port, CancellationToken.None));
 
         SMB2TransformHeader transformHeader = new SMB2TransformHeader();
         transformHeader.OriginalMessageSize = 64;
@@ -41,7 +41,7 @@ public class SMB2ClientResponseTests
     }
 
     [TestMethod]
-    public void When_ServerSendsMoreDataThanAskedFor_ReadFileFails()
+    public async Task When_ServerSendsMoreDataThanAskedFor_ReadFileFails()
     {
         using ScriptedSMB2Server server = new ScriptedSMB2Server(request =>
         {
@@ -53,25 +53,76 @@ public class SMB2ClientResponseTests
             }
             return AnswerLoginAndTreeConnect(request);
         });
-        ISMBFileStore share = LoginAndTreeConnect(server, out SMB2Client client);
+        (SMB2Client client, ISMBFileStore share) = await LoginAndTreeConnectAsync(server);
 
         byte[] buffer = new byte[5];
-        NTStatus status = share.ReadFile(out int numberOfBytesRead, new FileID(), 0, buffer);
+        NTResult<int> read = await share.ReadFileAsync(new FileID(), 0, buffer, CancellationToken.None);
 
         // The reply cannot fit in the buffer that was asked for
-        Assert.AreEqual(NTStatus.STATUS_INVALID_SMB, status);
-        Assert.AreEqual(0, numberOfBytesRead);
+        Assert.AreEqual(NTStatus.STATUS_INVALID_SMB, read.Status);
+        Assert.AreEqual(0, read.Value);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void When_ServerChoosesSMB21_ConnectFails()
+    public async Task When_ServerChoosesSMB21_ConnectFails()
     {
         // SMB 2.1 was not offered: it has no encryption. Before, the client offered 2.0.2 and 2.1 and accepted them.
         using ScriptedSMB2Server server = new ScriptedSMB2Server(request => request is NegotiateRequest ? CreateNegotiateResponse(SMB2Dialect.SMB210) : null);
         SMB2Client client = new SMB2Client(2000);
-        Assert.IsFalse(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
+        Assert.IsFalse(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port, CancellationToken.None));
         Assert.IsFalse(client.IsConnected);
+    }
+
+    /// <summary>
+    /// When the caller stops waiting for a CREATE, the server may still open the file. Nobody else knows the handle, so
+    /// the client closes it when the reply comes.
+    /// </summary>
+    [TestMethod]
+    public async Task When_CreateIsCancelledAndTheServerOpensTheFileAnyway_ClientClosesTheHandle()
+    {
+        FileID openedFile = new FileID { Persistent = 7, Volatile = 8 };
+        TaskCompletionSource<CreateRequest> createReceived = new TaskCompletionSource<CreateRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<CancelRequest> cancelReceived = new TaskCompletionSource<CancelRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<CloseRequest> closeReceived = new TaskCompletionSource<CloseRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ScriptedSMB2Server server = new ScriptedSMB2Server(request =>
+        {
+            switch (request)
+            {
+                case CreateRequest createRequest:
+                    // Answered later, after the CANCEL
+                    createReceived.TrySetResult(createRequest);
+                    return null;
+                case CancelRequest cancelRequest:
+                    // [MS-SMB2] 3.3.5.16 A CANCEL gets no reply
+                    cancelReceived.TrySetResult(cancelRequest);
+                    return null;
+                case CloseRequest closeRequest:
+                    closeReceived.TrySetResult(closeRequest);
+                    return new CloseResponse();
+                default:
+                    return AnswerLoginAndTreeConnect(request);
+            }
+        });
+        (SMB2Client client, ISMBFileStore share) = await LoginAndTreeConnectAsync(server);
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        Task<NTResult<CreatedFile>> create = share.CreateFileAsync("File.txt", AccessMask.GENERIC_READ, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN, 0, null, cancellation.Token).AsTask();
+        CreateRequest request = await createReceived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => create);
+        Assert.AreEqual(request.Header.MessageID, (await cancelReceived.Task.WaitAsync(TimeSpan.FromSeconds(10))).Header.MessageID);
+        CreateResponse lateResponse = new CreateResponse();
+        lateResponse.Header.IsResponse = true;
+        lateResponse.Header.MessageID = request.Header.MessageID;
+        lateResponse.Header.Credits = 1;
+        lateResponse.FileId = openedFile;
+        server.SendMessage(lateResponse.GetBytes());
+
+        CloseRequest close = await closeReceived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(openedFile.Persistent, close.FileId.Persistent);
+        Assert.AreEqual(openedFile.Volatile, close.FileId.Volatile);
+        client.Disconnect();
     }
 
     private static int s_sessionSetupCount;
@@ -102,18 +153,18 @@ public class SMB2ClientResponseTests
         }
     }
 
-    private static ISMBFileStore LoginAndTreeConnect(ScriptedSMB2Server server, out SMB2Client client)
+    private static async Task<(SMB2Client, ISMBFileStore)> LoginAndTreeConnectAsync(ScriptedSMB2Server server)
     {
-        client = new SMB2Client(2000, false, false);
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        ISMBFileStore share = client.TreeConnect("Share", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        return share;
+        SMB2Client client = new SMB2Client(2000, false, false);
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
+        NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Share", CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.Status);
+        return (client, share.Value);
     }
 
     [TestMethod]
-    public void When_ServerAnswersCreateWithSuccessButNoCreateResponse_CreateFileFails()
+    public async Task When_ServerAnswersCreateWithSuccessButNoCreateResponse_CreateFileFails()
     {
         int sessionSetupCount = 0;
         using ScriptedSMB2Server server = new ScriptedSMB2Server(request =>
@@ -143,17 +194,13 @@ public class SMB2ClientResponseTests
                     return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
             }
         });
-        SMB2Client client = new SMB2Client(2000, false, false);
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        ISMBFileStore share = client.TreeConnect("Share", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        (SMB2Client client, ISMBFileStore share) = await LoginAndTreeConnectAsync(server);
 
-        status = share.CreateFile(out object handle, out FileStatus fileStatus, "File.txt", AccessMask.GENERIC_READ, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN, 0, null);
+        NTResult<CreatedFile> file = await share.CreateFileAsync("File.txt", AccessMask.GENERIC_READ, 0, ShareAccess.Read, CreateDisposition.FILE_OPEN, 0, null, CancellationToken.None);
 
         // Before the fix, the client reported success with no file handle.
-        Assert.AreEqual(NTStatus.STATUS_INVALID_SMB, status);
-        Assert.IsNull(handle);
+        Assert.AreEqual(NTStatus.STATUS_INVALID_SMB, file.Status);
+        Assert.IsNull(file.Value.Handle);
         client.Disconnect();
     }
 

@@ -116,30 +116,35 @@ public partial class NTFileStoreHelper
         return result;
     }
 
-    public static FileNetworkOpenInformation? GetNetworkOpenInformation(INTFileStore fileStore, string path, SecurityContext securityContext)
+    /// <summary>
+    /// Opens the file, reads its FileNetworkOpenInformation and closes it.
+    /// </summary>
+    public static async ValueTask<NTResult<FileNetworkOpenInformation>> GetNetworkOpenInformationAsync(INTFileStore fileStore, string path, SecurityContext securityContext, CancellationToken cancellationToken)
     {
-        object? handle;
-        FileStatus fileStatus;
-        NTStatus openStatus = fileStore.CreateFile(out handle, out fileStatus, path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext);
-        if (openStatus != NTStatus.STATUS_SUCCESS)
+        NTResult<CreatedFile> openResult = await fileStore.CreateFileAsync(path, (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES, 0, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, 0, securityContext, cancellationToken).ConfigureAwait(false);
+        if (!openResult.IsSuccess)
         {
-            return null;
+            return openResult.Status;
         }
-        FileInformation? fileInfo;
-        NTStatus queryStatus = fileStore.GetFileInformation(out fileInfo, handle!, FileInformationClass.FileNetworkOpenInformation);
-        fileStore.CloseFile(handle!);
-        if (queryStatus != NTStatus.STATUS_SUCCESS)
+        object handle = openResult.Value.Handle;
+        try
         {
-            return null;
+            return await GetNetworkOpenInformationAsync(fileStore, handle, cancellationToken).ConfigureAwait(false);
         }
-        return (FileNetworkOpenInformation)fileInfo!;
+        finally
+        {
+            // The handle is closed even when the call was cancelled
+            await fileStore.CloseFileAsync(handle, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
-    public static NTStatus GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, INTFileStore fileStore, object handle)
+    public static async ValueTask<NTResult<FileNetworkOpenInformation>> GetNetworkOpenInformationAsync(INTFileStore fileStore, object handle, CancellationToken cancellationToken)
     {
-        FileInformation? information;
-        NTStatus status = fileStore.GetFileInformation(out information, handle, FileInformationClass.FileNetworkOpenInformation);
-        fileInfo = (status == NTStatus.STATUS_SUCCESS) ? (FileNetworkOpenInformation)information! : null;
-        return status;
+        NTResult<FileInformation> result = await fileStore.GetFileInformationAsync(handle, FileInformationClass.FileNetworkOpenInformation, cancellationToken).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return result.Status;
+        }
+        return NTResult<FileNetworkOpenInformation>.Success((FileNetworkOpenInformation)result.Value!);
     }
 }

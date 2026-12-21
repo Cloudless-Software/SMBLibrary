@@ -15,16 +15,42 @@ namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
 {
-    private void ProcessSMB2RequestChain(List<SMB2Command> requestChain, ref ConnectionState state)
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.3 Before a dialect is negotiated, the only request accepted is a NEGOTIATE on its own. It is
+    /// answered on the receive thread, as the connection state it creates is needed for the next packet.
+    /// </summary>
+    private void ProcessNegotiateRequest(List<SMB2Command> requestChain, ref ConnectionState state)
+    {
+        if (requestChain.Count != 1 || requestChain[0] is not NegotiateRequest request)
+        {
+            // [MS-SMB2] If the request being received is not an SMB2 NEGOTIATE Request [..]
+            // and Connection.NegotiateDialect is 0xFFFF or 0x02FF, the server MUST
+            // disconnect the connection.
+            state.LogToServer(Severity.Debug, "Invalid Connection State for command {0}", requestChain[0].CommandName.ToString());
+            m_connectionManager.ReleaseConnection(state);
+            return;
+        }
+
+        SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
+        if (state.Dialect != SMBDialect.NotSet)
+        {
+            state = new SMB2ConnectionState(state);
+            m_connectionManager.AddConnection(state);
+        }
+        UpdateSMB2Header(response, request, state);
+        EnqueueResponse(state, response);
+    }
+
+    private async Task ProcessSMB2RequestChainAsync(QueuedRequestChain requestChain, SMB2ConnectionState state)
     {
         try
         {
-            ProcessSMB2RequestChainCommands(requestChain, ref state);
+            await ProcessSMB2RequestChainCommandsAsync(requestChain.Requests, state, requestChain.CancellationToken).ConfigureAwait(false);
         }
         finally
         {
             // Write requests hold their data in pooled buffers, which the file store must not keep
-            foreach (SMB2Command request in requestChain)
+            foreach (SMB2Command request in requestChain.Requests)
             {
                 if (request is WriteRequest writeRequest)
                 {
@@ -34,7 +60,7 @@ public partial class SMBServer
         }
     }
 
-    private void ProcessSMB2RequestChainCommands(List<SMB2Command> requestChain, ref ConnectionState state)
+    private async Task ProcessSMB2RequestChainCommandsAsync(List<SMB2Command> requestChain, SMB2ConnectionState state, CancellationToken cancellationToken)
     {
         List<SMB2Command> responseChain = new List<SMB2Command>();
         FileID? fileID = null;
@@ -55,7 +81,7 @@ public partial class SMBServer
                 else if (fileID.HasValue)
                 {
                     SetRequestFileID(request, fileID.Value);
-                    response = ProcessSMB2Command(request, ref state);
+                    response = await ProcessSMB2CommandAsync(request, state, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -68,7 +94,7 @@ public partial class SMBServer
             else
             {
                 fileID = GetRequestFileID(request);
-                response = ProcessSMB2Command(request, ref state);
+                response = await ProcessSMB2CommandAsync(request, state, cancellationToken).ConfigureAwait(false);
             }
 
             if (state.IsReleased)
@@ -95,38 +121,44 @@ public partial class SMBServer
         if (responseChain.Count > 0)
         {
             EnqueueResponseChain(state, responseChain);
+            foreach (SMB2Command response in responseChain)
+            {
+                if (response.Header.IsAsync && response.Header.Status == NTStatus.STATUS_PENDING)
+                {
+                    // The request's final response may now follow
+                    state.GetAsyncContext(response.Header.AsyncID)?.SetInterimResponseQueued();
+                }
+            }
         }
     }
 
     /// <summary>
     /// May return null
     /// </summary>
-    private SMB2Command? ProcessSMB2Command(SMB2Command command, ref ConnectionState state)
+    /// <param name="cancellationToken">Cancelled by SMB2 CANCEL for the request, and when the connection closes</param>
+    private async ValueTask<SMB2Command?> ProcessSMB2CommandAsync(SMB2Command command, SMB2ConnectionState state, CancellationToken cancellationToken)
     {
-        if (state.Dialect == SMBDialect.NotSet)
+        if (cancellationToken.IsCancellationRequested)
         {
-            if (command is NegotiateRequest)
-            {
-                NegotiateRequest request = (NegotiateRequest)command;
-                SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
-                if (state.Dialect != SMBDialect.NotSet)
-                {
-                    state = new SMB2ConnectionState(state);
-                    m_connectionManager.AddConnection(state);
-                }
-                return response;
-            }
-            else
-            {
-                // [MS-SMB2] If the request being received is not an SMB2 NEGOTIATE Request [..]
-                // and Connection.NegotiateDialect is 0xFFFF or 0x02FF, the server MUST
-                // disconnect the connection.
-                state.LogToServer(Severity.Debug, "Invalid Connection State for command {0}", command.CommandName.ToString());
-                m_connectionManager.ReleaseConnection(state);
-                return null;
-            }
+            // Cancelled while it waited in its lane
+            return new ErrorResponse(command.CommandName, NTStatus.STATUS_CANCELLED);
         }
-        else if (command is NegotiateRequest)
+        try
+        {
+            return await DispatchSMB2CommandAsync(command, state, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // [MS-SMB2] 3.3.5.16 If the target request is successfully canceled, the target request MUST be failed
+            // [..] with the status field of the SMB2 header set to STATUS_CANCELLED.
+            state.LogToServer(Severity.Verbose, "{0} cancelled. (MessageID: {1})", command.CommandName, command.Header.MessageID);
+            return new ErrorResponse(command.CommandName, NTStatus.STATUS_CANCELLED);
+        }
+    }
+
+    private async ValueTask<SMB2Command?> DispatchSMB2CommandAsync(SMB2Command command, SMB2ConnectionState state, CancellationToken cancellationToken)
+    {
+        if (command is NegotiateRequest)
         {
             // [MS-SMB2] If Connection.NegotiateDialect is 0x0202, 0x0210, 0x0300, 0x0302, or 0x0311,
             // the server MUST disconnect the connection.
@@ -134,15 +166,7 @@ public partial class SMBServer
             m_connectionManager.ReleaseConnection(state);
             return null;
         }
-        else
-        {
-            return ProcessSMB2Command(command, (SMB2ConnectionState)state);
-        }
-    }
-
-    private SMB2Command? ProcessSMB2Command(SMB2Command command, SMB2ConnectionState state)
-    {
-        if (command is SessionSetupRequest)
+        else if (command is SessionSetupRequest)
         {
             return SessionSetupHelper.GetSessionSetupResponse((SessionSetupRequest)command, m_securityProvider, state);
         }
@@ -150,100 +174,94 @@ public partial class SMBServer
         {
             return new EchoResponse();
         }
-        else
+        else if (command is CancelRequest)
         {
-            SMB2Session? session = state.GetSession(command.Header.SessionID);
-            if (session == null)
-            {
-                return new ErrorResponse(command.CommandName, NTStatus.STATUS_USER_SESSION_DELETED);
-            }
+            // A CANCEL on its own is handled as soon as it is received. This one came in a compound request.
+            CancelHelper.CancelRequest((CancelRequest)command, state);
+            return null;
+        }
 
-            if (command is TreeConnectRequest)
-            {
-                return TreeConnectHelper.GetTreeConnectResponse((TreeConnectRequest)command, state, m_services, m_shares, session);
-            }
-            else if (command is LogoffRequest)
-            {
-                state.LogToServer(Severity.Information, "Logoff: User '{0}' logged off. (SessionID: {1})", session.UserName, command.Header.SessionID);
-                m_securityProvider.DeleteSecurityContext(ref session.SecurityContext.AuthenticationContext);
-                state.RemoveSession(command.Header.SessionID);
-                return new LogoffResponse();
-            }
-            else if (command.Header.IsAsync)
-            {
-                // TreeID will not be present in an ASYNC header
-                if (command is CancelRequest)
-                {
-                    return CancelHelper.GetCancelResponse((CancelRequest)command, state, session);
-                }
-            }
-            else
-            {
-                ISMBShare? share = session.GetConnectedTree(command.Header.TreeID);
-                if (share == null)
-                {
-                    state.LogToServer(Severity.Verbose, "{0} failed. Invalid TreeID (SessionID: {1}, TreeID: {2}).", command.CommandName, command.Header.SessionID, command.Header.TreeID);
-                    return new ErrorResponse(command.CommandName, NTStatus.STATUS_NETWORK_NAME_DELETED);
-                }
+        SMB2Session? session = state.GetSession(command.Header.SessionID);
+        if (session == null)
+        {
+            return new ErrorResponse(command.CommandName, NTStatus.STATUS_USER_SESSION_DELETED);
+        }
 
-                if (command is TreeDisconnectRequest)
-                {
-                    return TreeConnectHelper.GetTreeDisconnectResponse((TreeDisconnectRequest)command, share, state, session);
-                }
-                else if (command is CreateRequest)
-                {
-                    return CreateHelper.GetCreateResponse((CreateRequest)command, share, state, session);
-                }
-                else if (command is QueryInfoRequest)
-                {
-                    return QueryInfoHelper.GetQueryInfoResponse((QueryInfoRequest)command, share, state, session);
-                }
-                else if (command is SetInfoRequest)
-                {
-                    return SetInfoHelper.GetSetInfoResponse((SetInfoRequest)command, share, state, session);
-                }
-                else if (command is QueryDirectoryRequest)
-                {
-                    return QueryDirectoryHelper.GetQueryDirectoryResponse((QueryDirectoryRequest)command, share, state, session);
-                }
-                else if (command is ReadRequest)
-                {
-                    return ReadWriteResponseHelper.GetReadResponse((ReadRequest)command, share, state, session);
-                }
-                else if (command is WriteRequest)
-                {
-                    return ReadWriteResponseHelper.GetWriteResponse((WriteRequest)command, share, state, session);
-                }
-                else if (command is LockRequest)
-                {
-                    return LockHelper.GetLockResponse((LockRequest)command, share, state, session);
-                }
-                else if (command is FlushRequest)
-                {
-                    return ReadWriteResponseHelper.GetFlushResponse((FlushRequest)command, share, state, session);
-                }
-                else if (command is CloseRequest)
-                {
-                    return CloseHelper.GetCloseResponse((CloseRequest)command, share, state, session);
-                }
-                else if (command is IOCtlRequest)
-                {
-                    return IOCtlHelper.GetIOCtlResponse((IOCtlRequest)command, share, state, session);
-                }
-                else if (command is CancelRequest)
-                {
-                    return CancelHelper.GetCancelResponse((CancelRequest)command, state, session);
-                }
-                else if (command is ChangeNotifyRequest)
-                {
-                    return ChangeNotifyHelper.GetChangeNotifyInterimResponse((ChangeNotifyRequest)command, share, state, session);
-                }
-            }
+        if (command is TreeConnectRequest)
+        {
+            return TreeConnectHelper.GetTreeConnectResponse((TreeConnectRequest)command, state, m_services, m_shares, session);
+        }
+        else if (command is LogoffRequest)
+        {
+            state.LogToServer(Severity.Information, "Logoff: User '{0}' logged off. (SessionID: {1})", session.UserName, command.Header.SessionID);
+            m_securityProvider.DeleteSecurityContext(ref session.SecurityContext.AuthenticationContext);
+            await state.RemoveSessionAsync(command.Header.SessionID).ConfigureAwait(false);
+            return new LogoffResponse();
+        }
+        else if (command.Header.IsAsync)
+        {
+            // Only a CANCEL may use an ASYNC header, and a TreeID is not present in one
+            return new ErrorResponse(command.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
+        }
+
+        ISMBShare? share = session.GetConnectedTree(command.Header.TreeID);
+        if (share == null)
+        {
+            state.LogToServer(Severity.Verbose, "{0} failed. Invalid TreeID (SessionID: {1}, TreeID: {2}).", command.CommandName, command.Header.SessionID, command.Header.TreeID);
+            return new ErrorResponse(command.CommandName, NTStatus.STATUS_NETWORK_NAME_DELETED);
+        }
+
+        if (command is TreeDisconnectRequest)
+        {
+            return await TreeConnectHelper.GetTreeDisconnectResponseAsync((TreeDisconnectRequest)command, share, state, session).ConfigureAwait(false);
+        }
+        else if (command is CreateRequest)
+        {
+            return await CreateHelper.GetCreateResponseAsync((CreateRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is QueryInfoRequest)
+        {
+            return await QueryInfoHelper.GetQueryInfoResponseAsync((QueryInfoRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is SetInfoRequest)
+        {
+            return await SetInfoHelper.GetSetInfoResponseAsync((SetInfoRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is QueryDirectoryRequest)
+        {
+            return await QueryDirectoryHelper.GetQueryDirectoryResponseAsync((QueryDirectoryRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is ReadRequest)
+        {
+            return await ReadWriteResponseHelper.GetReadResponseAsync((ReadRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is WriteRequest)
+        {
+            return await ReadWriteResponseHelper.GetWriteResponseAsync((WriteRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is LockRequest)
+        {
+            return await LockHelper.GetLockResponseAsync((LockRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is FlushRequest)
+        {
+            return await ReadWriteResponseHelper.GetFlushResponseAsync((FlushRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is CloseRequest)
+        {
+            return await CloseHelper.GetCloseResponseAsync((CloseRequest)command, share, state, session).ConfigureAwait(false);
+        }
+        else if (command is IOCtlRequest)
+        {
+            return await IOCtlHelper.GetIOCtlResponseAsync((IOCtlRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
+        }
+        else if (command is ChangeNotifyRequest)
+        {
+            return await ChangeNotifyHelper.GetChangeNotifyResponseAsync((ChangeNotifyRequest)command, share, state, session).ConfigureAwait(false);
         }
 
         return new ErrorResponse(command.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
     }
-
     internal static void EnqueueResponse(ConnectionState state, SMB2Command response)
     {
         List<SMB2Command> responseChain = new List<SMB2Command>();

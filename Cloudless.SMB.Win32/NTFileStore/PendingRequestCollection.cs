@@ -33,26 +33,17 @@ internal class PendingRequestCollection
         }
     }
 
-    public void Remove(IntPtr handle, uint threadID)
+    public void Remove(PendingRequest request)
     {
         lock (m_handleToNotifyChangeRequests)
         {
             List<PendingRequest> pendingRequests;
-            bool containsKey = m_handleToNotifyChangeRequests.TryGetValue(handle, out pendingRequests);
-            if (containsKey)
+            if (m_handleToNotifyChangeRequests.TryGetValue(request.FileHandle, out pendingRequests))
             {
-                for (int index = 0; index < pendingRequests.Count; index++)
-                {
-                    if (pendingRequests[index].ThreadID == threadID)
-                    {
-                        pendingRequests.RemoveAt(index);
-                        index--;
-                    }
-                }
-
+                pendingRequests.Remove(request);
                 if (pendingRequests.Count == 0)
                 {
-                    m_handleToNotifyChangeRequests.Remove(handle);
+                    m_handleToNotifyChangeRequests.Remove(request.FileHandle);
                 }
             }
         }
@@ -60,12 +51,15 @@ internal class PendingRequestCollection
 
     public List<PendingRequest> GetRequestsByHandle(IntPtr handle)
     {
-        List<PendingRequest> pendingRequests;
-        bool containsKey = m_handleToNotifyChangeRequests.TryGetValue((IntPtr)handle, out pendingRequests);
-        if (containsKey)
+        // Before, this read the dictionary without the lock while other threads changed it
+        lock (m_handleToNotifyChangeRequests)
         {
-            return new List<PendingRequest>(pendingRequests);
+            List<PendingRequest> pendingRequests;
+            if (m_handleToNotifyChangeRequests.TryGetValue(handle, out pendingRequests))
+            {
+                return new List<PendingRequest>(pendingRequests);
+            }
+            return new List<PendingRequest>();
         }
-        return new List<PendingRequest>();
     }
 }

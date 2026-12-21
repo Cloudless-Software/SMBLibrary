@@ -104,6 +104,10 @@ public partial class SMBServer
         }
     }
 
+    /// <summary>
+    /// Stops listening and closes every connection. The open files of those connections are closed in the background:
+    /// use StopAsync to wait for that.
+    /// </summary>
     public void Stop()
     {
         Log(Severity.Information, "Stopping server");
@@ -117,6 +121,16 @@ public partial class SMBServer
             SocketUtils.ReleaseSocket(m_listenerSocket);
         }
         m_connectionManager.ReleaseAllConnections();
+    }
+
+    /// <summary>
+    /// Stops the server, and completes once every file the clients had open has been closed in its file store, so the
+    /// stores can then be disposed.
+    /// </summary>
+    public Task StopAsync()
+    {
+        Stop();
+        return m_connectionManager.WaitForSessionsClosedAsync();
     }
 
     // This method accepts new connections
@@ -359,20 +373,24 @@ public partial class SMBServer
         int packetLength = packetBytes.Length;
         receiveBuffer.RemovePacket();
 
-        if (!TryQueueTreeRequest(requestChain, state))
+        if (state is not SMB2ConnectionState smb2State)
         {
             state.LogToServer(Severity.Verbose, "SMB2 request chain received: {0} requests, First request: {1}, Packet length: {2}", requestChain.Count, requestChain[0].CommandName.ToString(), packetLength);
             try
             {
-                ProcessSMB2RequestChain(requestChain, ref state);
+                ProcessNegotiateRequest(requestChain, ref state);
             }
             catch (Exception ex)
             {
                 // This runs on a socket callback, where an exception would end the whole process.
-                // Disconnect this client only, as tree requests already do (see ProcessTreeRequests).
+                // Disconnect this client only, as request lanes do (see ProcessRequestLaneAsync).
                 state.LogToServer(Severity.Error, "Unhandled exception while processing packet: {0}", ex.ToString());
                 m_connectionManager.ReleaseConnection(state);
             }
+        }
+        else if (!TryProcessCancelRequest(requestChain, smb2State))
+        {
+            QueueRequestChain(requestChain, smb2State);
         }
         return true;
     }

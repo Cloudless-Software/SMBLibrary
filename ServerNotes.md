@@ -35,5 +35,11 @@ Using PCap.Net you can programmatically setup a virtual Network adapter and inte
 
 Using Cloudless.SMB Server implementation:
 =======================================
-Any directory / filesystem / object you wish to share must implement the IFileSystem interface (or the lower-level INTFileStore interface).  
-You can share anything from actual directories to custom objects, as long as they expose a directory structure.  
+Any directory / filesystem / object you wish to share must implement the INTFileStore interface.  
+You can share anything from actual directories to custom objects, as long as they expose a directory structure.
+
+Every INTFileStore method is asynchronous and takes a CancellationToken. The server cancels the token when the client
+sends SMB2 CANCEL for the request or the connection closes, so a long call (a change notification, a slow read) should
+end with OperationCanceledException when it is cancelled. CloseFileAsync is never cancelled.
+
+To stop the server and wait until every open file has been closed in its store, use `await server.StopAsync()`.  

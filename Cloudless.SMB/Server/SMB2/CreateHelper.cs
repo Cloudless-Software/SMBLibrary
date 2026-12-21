@@ -13,7 +13,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class CreateHelper
 {
-    internal static SMB2Command GetCreateResponse(CreateRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetCreateResponseAsync(CreateRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         string path = request.Name;
         if (!path.StartsWith(@"\"))
@@ -31,22 +31,23 @@ internal class CreateHelper
             }
         }
 
-        object? handle;
-        FileStatus fileStatus;
         // GetFileInformation/FileNetworkOpenInformation requires FILE_READ_ATTRIBUTES
         AccessMask desiredAccess = request.DesiredAccess | (AccessMask)FileAccessMask.FILE_READ_ATTRIBUTES;
-        NTStatus createStatus = share.FileStore.CreateFile(out handle, out fileStatus, path, desiredAccess, request.FileAttributes, request.ShareAccess, request.CreateDisposition, request.CreateOptions, session.SecurityContext);
-        if (createStatus != NTStatus.STATUS_SUCCESS)
+        NTResult<CreatedFile> createResult = await share.FileStore.CreateFileAsync(path, desiredAccess, request.FileAttributes, request.ShareAccess, request.CreateDisposition, request.CreateOptions, session.SecurityContext, cancellationToken).ConfigureAwait(false);
+        if (!createResult.IsSuccess)
         {
-            state.LogToServer(Severity.Verbose, "Create: Opening '{0}{1}' failed. NTStatus: {2}.", share.Name, path, createStatus);
-            return new ErrorResponse(request.CommandName, createStatus);
+            state.LogToServer(Severity.Verbose, "Create: Opening '{0}{1}' failed. NTStatus: {2}.", share.Name, path, createResult.Status);
+            return new ErrorResponse(request.CommandName, createResult.Status);
         }
+        object handle = createResult.Value.Handle;
+        FileStatus fileStatus = createResult.Value.FileStatus;
 
         FileAccess fileAccess = NTFileStoreHelper.ToFileAccess(desiredAccess);
-        FileID? fileID = session.AddOpenFile(request.Header.TreeID, share.Name, path, handle!, fileAccess);
+        FileID? fileID = session.AddOpenFile(request.Header.TreeID, share.Name, path, handle, fileAccess);
         if (fileID == null)
         {
-            share.FileStore.CloseFile(handle!);
+            // The client is not told about this handle, so it is closed even when the request was cancelled
+            await share.FileStore.CloseFileAsync(handle, CancellationToken.None).ConfigureAwait(false);
             state.LogToServer(Severity.Verbose, "Create: Opening '{0}{1}' failed. Too many open files.", share.Name, path);
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_TOO_MANY_OPENED_FILES);
         }
@@ -60,16 +61,27 @@ internal class CreateHelper
         }
         else
         {
-            NTStatus queryStatus = NTFileStoreHelper.GetNetworkOpenInformation(out FileNetworkOpenInformation? fileInfo, share.FileStore, handle!);
-            if (queryStatus != NTStatus.STATUS_SUCCESS)
+            NTResult<FileNetworkOpenInformation> queryResult;
+            try
+            {
+                queryResult = await NTFileStoreHelper.GetNetworkOpenInformationAsync(share.FileStore, handle, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The client is never told about this handle
+                session.RemoveOpenFile(fileID.Value);
+                await share.FileStore.CloseFileAsync(handle, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            if (!queryResult.IsSuccess)
             {
                 // Before, the response was built from missing file information, which threw
-                state.LogToServer(Severity.Verbose, "Create: Querying '{0}{1}' failed. NTStatus: {2}.", share.Name, path, queryStatus);
+                state.LogToServer(Severity.Verbose, "Create: Querying '{0}{1}' failed. NTStatus: {2}.", share.Name, path, queryResult.Status);
                 session.RemoveOpenFile(fileID.Value);
-                share.FileStore.CloseFile(handle!);
-                return new ErrorResponse(request.CommandName, queryStatus);
+                await share.FileStore.CloseFileAsync(handle, CancellationToken.None).ConfigureAwait(false);
+                return new ErrorResponse(request.CommandName, queryResult.Status);
             }
-            CreateResponse response = CreateResponseFromFileSystemEntry(fileInfo!, fileID.Value, fileStatus);
+            CreateResponse response = CreateResponseFromFileSystemEntry(queryResult.Value!, fileID.Value, fileStatus);
             return response;
         }
     }

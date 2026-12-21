@@ -76,9 +76,9 @@ internal class TreeConnectHelper
         }
     }
 
-    internal static SMB2Command GetTreeDisconnectResponse(TreeDisconnectRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetTreeDisconnectResponseAsync(TreeDisconnectRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
-        session.DisconnectTree(request.Header.TreeID);
+        await session.DisconnectTreeAsync(request.Header.TreeID).ConfigureAwait(false);
         state.LogToServer(Severity.Information, "Tree Disconnect: User '{0}' disconnected from '{1}' (SessionID: {2}, TreeID: {3})", session.UserName, share.Name, request.Header.SessionID, request.Header.TreeID);
         return new TreeDisconnectResponse();
     }

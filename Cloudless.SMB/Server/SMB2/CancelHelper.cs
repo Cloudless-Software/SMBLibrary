@@ -13,65 +13,37 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class CancelHelper
 {
-    internal static SMB2Command? GetCancelResponse(CancelRequest request, SMB2ConnectionState state, SMB2Session session)
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.16 Cancels the request the CANCEL names. The CANCEL itself is never answered: the cancelled
+    /// request is, with STATUS_CANCELLED, once its file store call has stopped.
+    /// </summary>
+    internal static void CancelRequest(CancelRequest request, SMB2ConnectionState state)
     {
         if (request.Header.IsAsync)
         {
+            // [MS-SMB2] The SMB2 CANCEL Request MUST use an ASYNC header for canceling requests that have received an interim response.
             SMB2AsyncContext? context = state.GetAsyncContext(request.Header.AsyncID);
-            if (context != null)
-            {
-                ISMBShare? share = session.GetConnectedTree(context.TreeID);
-                if (share == null)
-                {
-                    // The tree was disconnected, which cancels every pending request on it.
-                    // [MS-SMB2] If a request is not found [..] no response is sent.
-                    return null;
-                }
-                OpenFileObject? openFile = session.GetOpenFileObject(context.FileID);
-                object? ioRequest;
-                // ChangeNotifyHelper sets IORequest while it holds this lock
-                lock (context)
-                {
-                    ioRequest = context.IORequest;
-                }
-                if (ioRequest == null)
-                {
-                    // The file store did not start the request, so there is nothing to cancel.
-                    // [MS-SMB2] If the target request is not successfully canceled [..] no response is sent.
-                    return null;
-                }
-                NTStatus status = share.FileStore.Cancel(ioRequest);
-                if (openFile != null)
-                {
-                    state.LogToServer(Severity.Information, "Cancel: Requested cancel on '{0}{1}'. NTStatus: {2}, AsyncID: {3}.", share.Name, openFile.Path, status, context.AsyncID);
-                }
-                if (status == NTStatus.STATUS_SUCCESS ||
-                    status == NTStatus.STATUS_CANCELLED ||
-                    status == NTStatus.STATUS_NOT_SUPPORTED) // See ChangeNotifyHelper.cs
-                {
-                    state.RemoveAsyncContext(context);
-                    // [MS-SMB2] If the target request is successfully canceled, the target request MUST be failed by sending
-                    // an ERROR response packet [..] with the status field of the SMB2 header set to STATUS_CANCELLED.
-                    ErrorResponse response = new ErrorResponse(request.CommandName, NTStatus.STATUS_CANCELLED);
-                    response.Header.IsAsync = true;
-                    response.Header.AsyncID = context.AsyncID;
-                    return response;
-                }
-                // [MS-SMB2] If the target request is not successfully canceled [..] no response is sent.
-                // Note: Failing to respond might cause the client to disconnect the connection as per [MS-SMB2] 3.2.6.1 Request Expiration Timer Event
-                return null;
-            }
-            else
+            if (context == null || context.SessionID != request.Header.SessionID)
             {
                 // [MS-SMB2] If a request is not found [..] no response is sent.
-                return null;
+                state.LogToServer(Severity.Verbose, "Cancel: No request with AsyncID {0}.", request.Header.AsyncID);
+                return;
             }
+            state.LogToServer(Severity.Information, "Cancel: Cancelling AsyncID {0}.", context.AsyncID);
+            context.Cancel();
         }
         else
         {
-            // [MS-SMB2] the SMB2 CANCEL Request MUST use an ASYNC header for canceling requests that have received an interim response.
-            // [MS-SMB2] If the target request is not successfully canceled [..] no response is sent.
-            return null;
+            // The request has had no interim response: it is waiting in its lane or being processed, and has the
+            // CANCEL's MessageID
+            if (state.CancelQueuedRequest(request.Header.MessageID, request.Header.SessionID))
+            {
+                state.LogToServer(Severity.Information, "Cancel: Cancelling MessageID {0}.", request.Header.MessageID);
+            }
+            else
+            {
+                state.LogToServer(Severity.Verbose, "Cancel: No request with MessageID {0}.", request.Header.MessageID);
+            }
         }
     }
 }

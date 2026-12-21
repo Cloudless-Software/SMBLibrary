@@ -1,15 +1,19 @@
+Every call that talks to the server is asynchronous and takes a CancellationToken. Cancelling the token throws
+OperationCanceledException, and a request already sent is cancelled on the server too. Calls that return a value
+return an `NTResult<T>`: check `Status` (or `IsSuccess`) before using `Value`.
+
 Login and list shares:
 ======================
 ```cs
 SMB2Client client = new SMB2Client();
-bool isConnected = client.Connect(IPAddress.Parse("192.168.1.11"), SMBTransportType.DirectTCPTransport);
+bool isConnected = await client.ConnectAsync(IPAddress.Parse("192.168.1.11"), SMBTransportType.DirectTCPTransport, cancellationToken);
 if (isConnected)
 {
-    NTStatus status = client.Login(String.Empty, "Username", "Password");
+    NTStatus status = await client.LoginAsync(String.Empty, "Username", "Password", cancellationToken);
     if (status == NTStatus.STATUS_SUCCESS)
     {
-        List<string> shares = client.ListShares(out status);
-        client.Logoff();
+        NTResult<List<string>> shares = await client.ListSharesAsync(cancellationToken);
+        await client.LogoffAsync(cancellationToken);
     }
     client.Disconnect();
 }
@@ -18,136 +22,129 @@ if (isConnected)
 Connect to share and list files and directories:
 ================================================
 ```cs
-ISMBFileStore fileStore = client.TreeConnect("Shared", out status);
-if (status == NTStatus.STATUS_SUCCESS)
+NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Shared", cancellationToken);
+if (share.IsSuccess)
 {
-    object directoryHandle;
-    FileStatus fileStatus;
-    status = fileStore.CreateFile(out directoryHandle, out fileStatus, String.Empty, AccessMask.GENERIC_READ, FileAttributes.Directory, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null);
-    if (status == NTStatus.STATUS_SUCCESS)
+    ISMBFileStore fileStore = share.Value;
+    NTResult<CreatedFile> directory = await fileStore.CreateFileAsync(String.Empty, AccessMask.GENERIC_READ, FileAttributes.Directory, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null, cancellationToken);
+    if (directory.IsSuccess)
     {
-        List<QueryDirectoryFileInformation> fileList;
-        status = fileStore.QueryDirectory(out fileList, directoryHandle, "*", FileInformationClass.FileDirectoryInformation);
-        status = fileStore.CloseFile(directoryHandle);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> listing = await fileStore.QueryDirectoryAsync(directory.Value.Handle, "*", FileInformationClass.FileDirectoryInformation, cancellationToken);
+        if (listing.IsSuccess)
+        {
+            // The entries are read from the server page by page as the loop asks for them
+            await foreach (QueryDirectoryFileInformation entry in listing.Value)
+            {
+                string fileName = ((FileDirectoryInformation)entry).FileName;
+            }
+        }
+        await fileStore.CloseFileAsync(directory.Value.Handle, cancellationToken);
     }
+    await fileStore.DisconnectAsync(cancellationToken);
 }
-status = fileStore.Disconnect();
 ```
 
 Read large file to its end:
 ===========================
 ```cs
-ISMBFileStore fileStore = client.TreeConnect("Shared", out status);
-object fileHandle;
-FileStatus fileStatus;
+ISMBFileStore fileStore = share.Value;
 string filePath = "IMG_20190109_174446.jpg";
-status = fileStore.CreateFile(out fileHandle, out fileStatus, filePath, AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null);
-
-if (status == NTStatus.STATUS_SUCCESS)
+NTResult<CreatedFile> file = await fileStore.CreateFileAsync(filePath, AccessMask.GENERIC_READ | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null, cancellationToken);
+if (file.IsSuccess)
 {
-    System.IO.MemoryStream stream = new System.IO.MemoryStream();
-    byte[] data;
+    MemoryStream stream = new MemoryStream();
+    byte[] buffer = new byte[(int)client.MaxReadSize];
     long bytesRead = 0;
     while (true)
     {
-        status = fileStore.ReadFile(out data, fileHandle, bytesRead, (int)client.MaxReadSize);
-        if (status != NTStatus.STATUS_SUCCESS && status != NTStatus.STATUS_END_OF_FILE)
-        {
-            throw new Exception("Failed to read from file");
-        }
-
-        if (status == NTStatus.STATUS_END_OF_FILE || data.Length == 0)
+        NTResult<int> read = await fileStore.ReadFileAsync(file.Value.Handle, bytesRead, buffer, cancellationToken);
+        if (read.Status == NTStatus.STATUS_END_OF_FILE || (read.IsSuccess && read.Value == 0))
         {
             break;
         }
-        bytesRead += data.Length;
-        stream.Write(data, 0, data.Length);
+        if (!read.IsSuccess)
+        {
+            throw new Exception("Failed to read from file");
+        }
+        bytesRead += read.Value;
+        stream.Write(buffer, 0, read.Value);
     }
+    await fileStore.CloseFileAsync(file.Value.Handle, cancellationToken);
 }
-status = fileStore.CloseFile(fileHandle);
-status = fileStore.Disconnect();
 ```
 
 Create a file and write to it:
 ==============================
 ```cs
-ISMBFileStore fileStore = client.TreeConnect("Shared", out status);
 string filePath = "NewFile.txt";
-object fileHandle;
-FileStatus fileStatus;
-status = fileStore.CreateFile(out fileHandle, out fileStatus, filePath, AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_CREATE, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null);
-if (status == NTStatus.STATUS_SUCCESS)
+NTResult<CreatedFile> file = await fileStore.CreateFileAsync(filePath, AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_CREATE, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null, cancellationToken);
+if (file.IsSuccess)
 {
-    int numberOfBytesWritten;
-    byte[] data = System.Text.ASCIIEncoding.ASCII.GetBytes("Hello");
-    status = fileStore.WriteFile(out numberOfBytesWritten, fileHandle, 0, data);
-    if (status != NTStatus.STATUS_SUCCESS)
+    byte[] data = System.Text.Encoding.ASCII.GetBytes("Hello");
+    NTResult<int> written = await fileStore.WriteFileAsync(file.Value.Handle, 0, data, cancellationToken);
+    if (!written.IsSuccess)
     {
         throw new Exception("Failed to write to file");
     }
-    status = fileStore.CloseFile(fileHandle);
+    await fileStore.CloseFileAsync(file.Value.Handle, cancellationToken);
 }
-status = fileStore.Disconnect();
 ```
 
 Write a large file:
 ===================
 ```cs
-ISMBFileStore fileStore = client.TreeConnect("Shared", out status);
-if (status != NTStatus.STATUS_SUCCESS)
-{
-    throw new Exception("Failed to connect to share");
-}
 string localFilePath = @"C:\Image.jpg";
 string remoteFilePath = "NewFile.jpg";
-FileStream localFileStream = new FileStream(localFilePath, FileMode.Open, FileAccess.Read);
-object fileHandle;
-FileStatus fileStatus;
-status = fileStore.CreateFile(out fileHandle, out fileStatus, remoteFilePath, AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_CREATE, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null);
-if (status == NTStatus.STATUS_SUCCESS)
+using FileStream localFileStream = new FileStream(localFilePath, FileMode.Open, FileAccess.Read);
+NTResult<CreatedFile> file = await fileStore.CreateFileAsync(remoteFilePath, AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_CREATE, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null, cancellationToken);
+if (file.IsSuccess)
 {
+    byte[] buffer = new byte[(int)client.MaxWriteSize];
     long writeOffset = 0;
-    while (localFileStream.Position < localFileStream.Length)
+    int bytesRead;
+    while ((bytesRead = await localFileStream.ReadAsync(buffer, cancellationToken)) > 0)
     {
-        byte[] buffer = new byte[(int)client.MaxWriteSize];
-        int bytesRead = localFileStream.Read(buffer, 0, buffer.Length);
-        if (bytesRead < (int)client.MaxWriteSize)
-        {
-            Array.Resize<byte>(ref buffer, bytesRead);
-        }
-        int numberOfBytesWritten;
-        status = fileStore.WriteFile(out numberOfBytesWritten, fileHandle, writeOffset, buffer);
-        if (status != NTStatus.STATUS_SUCCESS)
+        NTResult<int> written = await fileStore.WriteFileAsync(file.Value.Handle, writeOffset, buffer.AsMemory(0, bytesRead), cancellationToken);
+        if (!written.IsSuccess)
         {
             throw new Exception("Failed to write to file");
         }
         writeOffset += bytesRead;
     }
-    status = fileStore.CloseFile(fileHandle);
+    await fileStore.CloseFileAsync(file.Value.Handle, cancellationToken);
 }
-status = fileStore.Disconnect();
 ```
 
 Delete file:
 ============
 ```cs
-ISMBFileStore fileStore = client.TreeConnect("Shared", out status);
 string filePath = "DeleteMe.txt";
-object fileHandle;
-FileStatus fileStatus;
-status = fileStore.CreateFile(out fileHandle, out fileStatus, filePath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null);
-
-if (status == NTStatus.STATUS_SUCCESS)
+NTResult<CreatedFile> file = await fileStore.CreateFileAsync(filePath, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null, cancellationToken);
+if (file.IsSuccess)
 {
     FileDispositionInformation fileDispositionInformation = new FileDispositionInformation();
     fileDispositionInformation.DeletePending = true;
-    status = fileStore.SetFileInformation(fileHandle, fileDispositionInformation);
+    NTStatus status = await fileStore.SetFileInformationAsync(file.Value.Handle, fileDispositionInformation, cancellationToken);
     bool deleteSucceeded = (status == NTStatus.STATUS_SUCCESS);
-    status = fileStore.CloseFile(fileHandle);
+    await fileStore.CloseFileAsync(file.Value.Handle, cancellationToken);
 }
-status = fileStore.Disconnect();
 ```
 
+Watch a folder for changes:
+===========================
+```cs
+NTResult<CreatedFile> folder = await fileStore.CreateFileAsync(String.Empty, AccessMask.GENERIC_READ, FileAttributes.Directory, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null, cancellationToken);
+if (folder.IsSuccess)
+{
+    // Completes when something in the folder changes. Cancel the token to stop watching.
+    NTResult<byte[]> change = await fileStore.NotifyChangeAsync(folder.Value.Handle, NotifyChangeFilter.FileName | NotifyChangeFilter.LastWrite, false, 4096, cancellationToken);
+    if (change.IsSuccess)
+    {
+        List<FileNotifyInformation> changes = FileNotifyInformation.ReadList(change.Value, 0);
+    }
+    await fileStore.CloseFileAsync(folder.Value.Handle, CancellationToken.None);
+}
+```
 Cross-platform Kerberos authentication:
 =======================================
 You can have cross-platform Kerberos login support by creating a class that implements IAuthenticationClient.  

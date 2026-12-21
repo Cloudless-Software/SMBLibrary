@@ -15,7 +15,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class SetInfoHelper
 {
-    internal static SMB2Command GetSetInfoResponse(SetInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetSetInfoResponseAsync(SetInfoRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = null;
         if (request.InfoType == InfoType.File || request.InfoType == InfoType.Security)
@@ -87,7 +87,7 @@ internal class SetInfoHelper
                 }
             }
 
-            NTStatus status = share.FileStore.SetFileInformation(openFile.Handle, information);
+            NTStatus status = await share.FileStore.SetFileInformationAsync(openFile.Handle, information, cancellationToken).ConfigureAwait(false);
             if (status != NTStatus.STATUS_SUCCESS)
             {
                 state.LogToServer(Severity.Verbose, "SetFileInformation on '{0}{1}' failed. Information class: {2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.FileInformationClass, status, request.FileId.Volatile);
@@ -128,7 +128,7 @@ internal class SetInfoHelper
                 return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
             }
 
-            NTStatus status = share.FileStore.SetFileSystemInformation(fileSystemInformation);
+            NTStatus status = await share.FileStore.SetFileSystemInformationAsync(fileSystemInformation, cancellationToken).ConfigureAwait(false);
             if (status != NTStatus.STATUS_SUCCESS)
             {
                 state.LogToServer(Severity.Verbose, "SetFileSystemInformation on '{0}' failed. Information class: {1}, NTStatus: {2}.", share.Name, request.FileSystemInformationClass, status);
@@ -153,7 +153,8 @@ internal class SetInfoHelper
                 return new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
             }
 
-            NTStatus status = share.FileStore.SetSecurityInformation(openFile, request.SecurityInformation, securityDescriptor);
+            // Before, the open file record was passed instead of its handle
+            NTStatus status = await share.FileStore.SetSecurityInformationAsync(openFile.Handle, request.SecurityInformation, securityDescriptor, cancellationToken).ConfigureAwait(false);
             if (status != NTStatus.STATUS_SUCCESS)
             {
                 state.LogToServer(Severity.Verbose, "SetSecurityInformation on '{0}{1}' failed. Security information: 0x{2}, NTStatus: {3}. (FileId: {4})", share.Name, openFile.Path, request.SecurityInformation.ToString("X"), status, request.FileId.Volatile);

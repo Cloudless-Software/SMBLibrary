@@ -288,6 +288,54 @@ changed as follows:
     negotiated 2.0.2 or 2.1 now use 3.0. New: `ConnectionRejectionTests.SMB2Negotiate_OfferingOnlySMB2x_FailsWithNotSupported`,
     `SMB1Negotiate_ListingOnlySMB2002_IsDisconnected` (replaces the 2.002 answer test) and
     `SMB2ClientResponseTests.When_ServerChoosesSMB21_ConnectFails`.
+- The file store and the client are asynchronous, and every call can be cancelled. Nothing waits on a thread any more:
+  the server no longer holds a thread for each request a file store is busy with, and the client no longer blocks the
+  caller while it waits for a reply.
+  - `INTFileStore`: every method is `...Async`, returns a `ValueTask` and takes a `CancellationToken`. A method that
+    returns a value returns `NTResult<T>` (`Status`, `Value`, `IsSuccess`) instead of an `out` argument;
+    `CreateFileAsync` returns a `CreatedFile` (`Handle`, `FileStatus`). `QueryDirectoryAsync` returns an
+    `IAsyncEnumerable`. `NotifyChangeAsync` completes with the change buffer when the watch ends, and is ended by its
+    token: `Cancel(ioRequest)` and the `OnNotifyChangeCompleted` callback are removed. `LockFileAsync` fails at once
+    when the range is locked; it never waits for it.
+  - Server: SMB2 CANCEL now reaches any request, not only a change notification. A request that is waiting for its
+    turn or for its file store is cancelled, its file store call is cancelled through the token, and it ends with
+    STATUS_CANCELLED. A closed connection cancels the store calls of all its requests. Closing a file, a tree
+    disconnect and a logoff are never cancelled, so the store always gets its `CloseFileAsync`.
+  - Server: a change notification gets its interim STATUS_PENDING response at once and its final response when the
+    store completes it. It ends with STATUS_CANCELLED on SMB2 CANCEL and with STATUS_NOTIFY_CLEANUP when its folder is
+    closed ([MS-FSA] 2.1.5.4). A store that answers STATUS_NOT_SUPPORTED still gets a watch that stays open until it
+    is cancelled, since Windows would otherwise ask again at once.
+  - Server: each tree connect's requests run in their own lane (`RequestLane`, replacing the tree request queues), so
+    a slow share does not hold up another share on the same connection. A request with the async flag other than
+    CANCEL fails with STATUS_NOT_SUPPORTED.
+  - New `SMBServer.StopAsync()`: stops the server and completes once every file the clients had open has been closed
+    in its file store, so the stores can then be disposed. `Stop()` closes them in the background.
+  - Client: `SMB2Client` is asynchronous only. `ConnectAsync`, `LoginAsync`, `LogoffAsync`, `ListSharesAsync`,
+    `TreeConnectAsync` and `EchoAsync` replace `Connect`, `Login`, `Logoff`, `ListShares`, `TreeConnect` and `Echo`;
+    `TrySendCommand` and `WaitForCommand` are removed. `TreeConnectAsync` and `ListSharesAsync` return `NTResult<T>`.
+    `ISMBFileStore.Disconnect()` is now `DisconnectAsync(CancellationToken)`. `Disconnect()` stays synchronous.
+  - Client: cancelling a call sends SMB2 CANCEL for its request. If the server opens a file after the caller stopped
+    waiting (cancelled or timed out), the client closes the handle when the reply comes, since nobody else knows it.
+  - Client: `LockFileAsync`, `UnlockFileAsync` and `SetFileSystemInformationAsync` work; they threw
+    `NotImplementedException`. `LockElement` wrote its flags and reserved field as 64-bit values, past the end of its
+    24 bytes.
+  - Client: `FlushFileBuffersAsync` returns the server's status; a failed flush was reported as STATUS_IO_TIMEOUT.
+  - Client: listing shares closes the server service pipe when the listing fails, and a pipe whose bind fails is
+    closed.
+  - DFS: `SMB2DfsFileStore` is asynchronous; `ConnectToTarget` is now
+    `protected virtual Task<ISMBFileStore?> ConnectToTargetAsync(serverName, shareName, cancellationToken)`.
+  - Cloudless.SMB.Win32: `NTDirectoryFileSystem` waits for a folder change on a thread of its own and ends the wait by
+    alerting that thread when the token is cancelled or the folder is closed. It no longer needs
+    `NtCancelSynchronousIoFile` or a Windows version check. Closing the folder ends its watch with
+    STATUS_NOTIFY_CLEANUP. `PendingRequestCollection.GetRequestsByHandle` read its list without the lock.
+  - Server fix: SET_INFO for security information passed the open file object to the store instead of its handle.
+  - Tests: all converted to the async API. New: `ChangeNotifyTests` (5: change reported, folder closed, cancelled,
+    client disconnects, store without change notification), `NTFileStoreTests` on a real folder (4: cancelled while
+    waiting, cancelled before waiting, folder closed, change reported; replaces `TestCancel`),
+    `ParallelTreeRequestsTests` (2: CANCEL and disconnect cancel the store's call), `ServerRequestTests` (2: list
+    shares, `StopAsync` waits for open files to close), `DirectoryListingTests.CancelWhileTheStoreReads_EndsTheListing`,
+    `FileTransferTests` (2: lock and unlock reach the store, a failed flush returns the server's status) and
+    `SMB2ClientResponseTests.When_CreateIsCancelledAndTheServerOpensTheFileAnyway_ClientClosesTheHandle`.
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

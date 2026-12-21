@@ -13,10 +13,15 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class ChangeNotifyHelper
 {
+    /// <summary>
+    /// Starts watching the directory. The store's answer goes back at once when it has one; otherwise the client gets
+    /// an interim response, and the final response follows when the store completes, the request is cancelled or the
+    /// file is closed.
+    /// </summary>
     /// <remarks>
     /// 'NoRemoteChangeNotify' can be set in the registry to prevent the client from sending ChangeNotify requests altogether.
     /// </remarks>
-    internal static SMB2Command GetChangeNotifyInterimResponse(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetChangeNotifyResponseAsync(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -25,85 +30,130 @@ internal class ChangeNotifyHelper
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_FILE_CLOSED);
         }
         bool watchTree = (request.Flags & ChangeNotifyFlags.WatchTree) > 0;
-        SMB2AsyncContext? asyncContext = state.CreateAsyncContext(request.FileId, state, request.Header.SessionID, request.Header.TreeID);
+        SMB2AsyncContext? asyncContext = state.CreateAsyncContext(request.Header.MessageID, request.FileId, request.Header.SessionID, request.Header.TreeID);
         if (asyncContext == null)
         {
             // Every async ID is in use
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_INSUFFICIENT_RESOURCES);
         }
-        // We have to make sure that we don't send an interim response after the final response.
-        lock (asyncContext)
+
+        // The watch is cancelled by SMB2 CANCEL for its async ID, by closing the file and by the connection closing,
+        // not by what cancels this lane's request
+        Task<NTResult<byte[]>> notify = share.FileStore.NotifyChangeAsync(openFile.Handle, request.CompletionFilter, watchTree, (int)request.OutputBufferLength, asyncContext.CancellationToken).AsTask();
+        if (notify.IsCompleted)
         {
-            NTStatus status = share.FileStore.NotifyChange(out asyncContext.IORequest, openFile.Handle, request.CompletionFilter, watchTree, (int)request.OutputBufferLength, OnNotifyChangeCompleted, asyncContext);
-            if (status == NTStatus.STATUS_PENDING)
+            NTResult<byte[]> result;
+            try
             {
-                state.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' started. AsyncID: {2}.", share.Name, openFile.Path, asyncContext.AsyncID);
+                result = await notify.ConfigureAwait(false);
             }
-            else if (status == NTStatus.STATUS_NOT_SUPPORTED)
-            {
-                // [MS-SMB2] If the underlying object store does not support change notifications, the server MUST fail this request with STATUS_NOT_SUPPORTED.
-                // Unfortunately, Windows 7 / 8 / 10 will immediately retry sending another ChangeNotify request upon getting STATUS_NOT_SUPPORTED,
-                // To prevent flooding, we must return a valid interim response (Status set to STATUS_PENDING and SMB2_FLAGS_ASYNC_COMMAND bit is set in Flags).
-                status = NTStatus.STATUS_PENDING;
-            }
-            else
+            catch
             {
                 state.RemoveAsyncContext(asyncContext);
+                asyncContext.Dispose();
+                throw;
+            }
+            if (result.Status != NTStatus.STATUS_NOT_SUPPORTED)
+            {
+                state.RemoveAsyncContext(asyncContext);
+                asyncContext.Dispose();
+                state.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' completed at once. NTStatus: {2}.", share.Name, openFile.Path, result.Status);
+                return CreateResponse(request.CommandName, result.Status, result.Value);
+            }
+            // [MS-SMB2] If the underlying object store does not support change notifications, the server MUST fail this request with STATUS_NOT_SUPPORTED.
+            // Unfortunately, Windows 7 / 8 / 10 will immediately retry sending another ChangeNotify request upon getting STATUS_NOT_SUPPORTED,
+            // To prevent flooding, we must return a valid interim response (Status set to STATUS_PENDING and SMB2_FLAGS_ASYNC_COMMAND bit is set in Flags).
+            // The request then waits until it is cancelled or its file is closed.
+            notify = WaitUntilCancelledAsync(asyncContext.CancellationToken);
+        }
+
+        state.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' started. AsyncID: {2}.", share.Name, openFile.Path, asyncContext.AsyncID);
+        _ = CompleteAsync(notify, asyncContext, share.Name, openFile.Path);
+        ErrorResponse interimResponse = new ErrorResponse(request.CommandName, NTStatus.STATUS_PENDING);
+        interimResponse.Header.IsAsync = true;
+        interimResponse.Header.AsyncID = asyncContext.AsyncID;
+        return interimResponse;
+    }
+
+    private static async Task<NTResult<byte[]>> WaitUntilCancelledAsync(CancellationToken cancellationToken)
+    {
+        await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+        throw new InvalidOperationException("An infinite wait ended without being cancelled");
+    }
+
+    /// <summary>
+    /// Sends the final response once the store completes the watch, after the interim response.
+    /// </summary>
+    private static async Task CompleteAsync(Task<NTResult<byte[]>> notify, SMB2AsyncContext asyncContext, string shareName, string path)
+    {
+        SMB2ConnectionState connection = asyncContext.Connection;
+        try
+        {
+            NTStatus status;
+            byte[]? buffer = null;
+            try
+            {
+                NTResult<byte[]> result = await notify.ConfigureAwait(false);
+                status = result.Status;
+                buffer = result.Value;
+            }
+            catch (OperationCanceledException) when (asyncContext.CancellationToken.IsCancellationRequested)
+            {
+                status = NTStatus.STATUS_CANCELLED;
+            }
+            if (asyncContext.IsCleanup && status == NTStatus.STATUS_CANCELLED)
+            {
+                // [MS-FSA] 2.1.5.4 The file was closed
+                status = NTStatus.STATUS_NOTIFY_CLEANUP;
             }
 
-            ErrorResponse response = new ErrorResponse(request.CommandName, status);
-            if (status == NTStatus.STATUS_PENDING)
+            // The final response must not overtake the interim one
+            await asyncContext.InterimResponseQueued.WaitAsync(connection.ConnectionClosing).ConfigureAwait(false);
+            connection.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' completed. NTStatus: {2}. AsyncID: {3}", shareName, path, status, asyncContext.AsyncID);
+            SMB2Session? session = connection.GetSession(asyncContext.SessionID);
+            if (session == null)
             {
-                response.Header.IsAsync = true;
-                response.Header.AsyncID = asyncContext.AsyncID;
+                // The session ended, and its requests with it
+                return;
             }
-            return response;
+            SMB2Command response = CreateResponse(SMB2CommandName.ChangeNotify, status, buffer);
+            response.Header.IsAsync = true;
+            response.Header.AsyncID = asyncContext.AsyncID;
+            response.Header.MessageID = asyncContext.MessageID;
+            response.Header.SessionID = asyncContext.SessionID;
+            response.Header.IsSigned = session.SigningRequired;
+            SMBServer.EnqueueResponse(connection, response);
+        }
+        catch (OperationCanceledException) when (connection.ConnectionClosing.IsCancellationRequested)
+        {
+            // The connection closed before the interim response went out: there is no one to answer
+        }
+        catch (Exception ex)
+        {
+            // This runs on its own, so an exception would end the whole process. Disconnect this client only, as a
+            // request lane does.
+            connection.LogToServer(Severity.Error, "Unhandled exception while watching '{0}{1}': {2}", shareName, path, ex.ToString());
+            connection.ClientSocket.Close();
+        }
+        finally
+        {
+            connection.RemoveAsyncContext(asyncContext);
+            asyncContext.Dispose();
         }
     }
 
-    private static void OnNotifyChangeCompleted(NTStatus status, byte[]? buffer, object context)
+    private static SMB2Command CreateResponse(SMB2CommandName commandName, NTStatus status, byte[]? buffer)
     {
-        SMB2AsyncContext asyncContext = (SMB2AsyncContext)context;
-        // Wait until the interim response has been sent
-        lock (asyncContext)
+        if (status == NTStatus.STATUS_SUCCESS ||
+            status == NTStatus.STATUS_NOTIFY_CLEANUP ||
+            status == NTStatus.STATUS_NOTIFY_ENUM_DIR)
         {
-            SMB2ConnectionState connection = asyncContext.Connection;
-            connection.RemoveAsyncContext(asyncContext);
-            SMB2Session? session = connection.GetSession(asyncContext.SessionID);
-            if (session != null)
-            {
-                OpenFileObject? openFile = session.GetOpenFileObject(asyncContext.FileID);
-                if (openFile != null)
-                {
-                    connection.LogToServer(Severity.Verbose, "NotifyChange: Monitoring of '{0}{1}' completed. NTStatus: {2}. AsyncID: {3}", openFile.ShareName, openFile.Path, status, asyncContext.AsyncID);
-                }
-
-                if (status == NTStatus.STATUS_SUCCESS ||
-                    status == NTStatus.STATUS_NOTIFY_CLEANUP ||
-                    status == NTStatus.STATUS_NOTIFY_ENUM_DIR)
-                {
-                    ChangeNotifyResponse response = new ChangeNotifyResponse();
-                    response.Header.Status = status;
-                    response.Header.IsAsync = true;
-                    response.Header.IsSigned = session.SigningRequired;
-                    response.Header.AsyncID = asyncContext.AsyncID;
-                    response.Header.SessionID = asyncContext.SessionID;
-                    response.OutputBuffer = buffer ?? [];
-
-                    SMBServer.EnqueueResponse(connection, response);
-                }
-                else
-                {
-                    // [MS-SMB2] If the object store returns an error, the server MUST fail the request with the error code received.
-                    ErrorResponse response = new ErrorResponse(SMB2CommandName.ChangeNotify);
-                    response.Header.Status = status;
-                    response.Header.IsAsync = true;
-                    response.Header.IsSigned = session.SigningRequired;
-                    response.Header.AsyncID = asyncContext.AsyncID;
-
-                    SMBServer.EnqueueResponse(connection, response);
-                }
-            }
+            ChangeNotifyResponse response = new ChangeNotifyResponse();
+            response.Header.Status = status;
+            response.OutputBuffer = buffer ?? [];
+            return response;
         }
+        // [MS-SMB2] If the object store returns an error, the server MUST fail the request with the error code received.
+        return new ErrorResponse(commandName, status);
     }
 }

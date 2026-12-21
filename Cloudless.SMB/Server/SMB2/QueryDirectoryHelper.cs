@@ -14,7 +14,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class QueryDirectoryHelper
 {
-    internal static SMB2Command GetQueryDirectoryResponse(QueryDirectoryRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetQueryDirectoryResponseAsync(QueryDirectoryRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -35,17 +35,17 @@ internal class QueryDirectoryHelper
         if (isNewSearch)
         {
             // [MS-SMB2] 3.3.5.18: SMB2_RESTART_SCANS and SMB2_REOPEN restart the scan with the search pattern specified
-            IEnumerable<QueryDirectoryFileInformation>? entries;
-            NTStatus searchStatus = share.FileStore.QueryDirectory(out entries, openFile.Handle, request.FileName, request.FileInformationClass);
-            if (searchStatus != NTStatus.STATUS_SUCCESS)
+            // A listing in progress on the handle ends before another starts reading through it
+            await session.RemoveOpenSearchAsync(fileID).ConfigureAwait(false);
+            NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> searchResult = await share.FileStore.QueryDirectoryAsync(openFile.Handle, request.FileName, request.FileInformationClass, cancellationToken).ConfigureAwait(false);
+            if (!searchResult.IsSuccess)
             {
-                session.RemoveOpenSearch(fileID);
-                state.LogToServer(Severity.Verbose, "Query Directory on '{0}{1}', Searched for '{2}', NTStatus: {3}", share.Name, openFile.Path, request.FileName, searchStatus.ToString());
-                return new ErrorResponse(request.CommandName, searchStatus);
+                state.LogToServer(Severity.Verbose, "Query Directory on '{0}{1}', Searched for '{2}', NTStatus: {3}", share.Name, openFile.Path, request.FileName, searchResult.Status.ToString());
+                return new ErrorResponse(request.CommandName, searchResult.Status);
             }
             state.LogToServer(Severity.Information, "Query Directory on '{0}{1}', Searched for '{2}'", share.Name, openFile.Path, request.FileName);
-            openSearch = new OpenSearch(entries!, request.FileInformationClass, null);
-            session.AddOpenSearch(fileID, openSearch);
+            openSearch = new OpenSearch(searchResult.Value!, request.FileInformationClass);
+            await session.AddOpenSearchAsync(fileID, openSearch).ConfigureAwait(false);
         }
         else if (request.FileInformationClass != openSearch!.FileInformationClass)
         {
@@ -57,13 +57,13 @@ internal class QueryDirectoryHelper
         int pageLength = 0;
         try
         {
-            QueryDirectoryFileInformation? fileInformation = openSearch!.Peek();
+            QueryDirectoryFileInformation? fileInformation = await openSearch!.PeekAsync(cancellationToken).ConfigureAwait(false);
             if (fileInformation == null)
             {
                 if (isNewSearch)
                 {
                     // [MS-SMB2] If there are no entries to return [..] the server MUST fail the request with STATUS_NO_SUCH_FILE.
-                    session.RemoveOpenSearch(fileID);
+                    await session.RemoveOpenSearchAsync(fileID).ConfigureAwait(false);
                     return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_SUCH_FILE);
                 }
                 return new ErrorResponse(request.CommandName, NTStatus.STATUS_NO_MORE_FILES);
@@ -90,14 +90,25 @@ internal class QueryDirectoryHelper
                 {
                     break;
                 }
-                fileInformation = openSearch.Peek();
+                fileInformation = await openSearch.PeekAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (NTStatusException ex)
         {
-            session.RemoveOpenSearch(fileID);
+            await session.RemoveOpenSearchAsync(fileID).ConfigureAwait(false);
             state.LogToServer(Severity.Verbose, "Query Directory on '{0}{1}' failed while reading entries. NTStatus: {2}", share.Name, openFile.Path, ex.Status.ToString());
             return new ErrorResponse(request.CommandName, ex.Status);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // A read cancelled part way leaves the listing where it cannot go on
+            await session.RemoveOpenSearchAsync(fileID).ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception ex) when ((ex is OperationCanceledException || ex is ObjectDisposedException) && openSearch!.IsEnded)
+        {
+            // A logoff or a tree disconnect closed the file, which ended its listing, while this request read it
+            return new ErrorResponse(request.CommandName, NTStatus.STATUS_FILE_CLOSED);
         }
         QueryDirectoryResponse response = new QueryDirectoryResponse();
         response.SetFileInformationList(page);

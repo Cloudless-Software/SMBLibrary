@@ -49,20 +49,20 @@ public class DirectoryListingTests
     /// client held every entry until it returned them: about 300 bytes for each file, in each.
     /// </summary>
     [TestMethod]
-    public void HugeFolder_MemoryStaysFlat()
+    public async Task HugeFolder_MemoryStaysFlat()
     {
         const int FileCount = 300000;
         const long AllowedGrowth = 16 * 1024 * 1024;
         m_store.FileCount = FileCount;
-        SMB2Client client = ConnectSMB2(out ISMBFileStore share);
-        object handle = OpenFolder(share);
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
         long baseline = GC.GetTotalMemory(true);
 
-        NTStatus status = share.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> entries, handle, "*", FileInformationClass.FileDirectoryInformation);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, entries.Status);
         int count = 0;
         long largest = 0;
-        foreach (QueryDirectoryFileInformation entry in entries)
+        await foreach (QueryDirectoryFileInformation entry in entries.Value)
         {
             Assert.AreEqual(ListingFileStore.GetFileName(count), ((FileDirectoryInformation)entry).FileName);
             count++;
@@ -74,61 +74,61 @@ public class DirectoryListingTests
 
         Assert.AreEqual(FileCount, count);
         Assert.IsLessThan(AllowedGrowth, largest - baseline, "Memory grew with the number of files listed");
-        share.CloseFile(handle);
+        await share.CloseFileAsync(handle, CancellationToken.None);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void ListAgainOnTheSameHandle_StartsFromTheFirstEntry()
+    public async Task ListAgainOnTheSameHandle_StartsFromTheFirstEntry()
     {
         // More than fits in one page, so the first listing is still open on the server
         m_store.FileCount = 50000;
-        SMB2Client client = ConnectSMB2(out ISMBFileStore share);
-        object handle = OpenFolder(share);
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
 
-        share.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> entries, handle, "*", FileInformationClass.FileDirectoryInformation);
-        Assert.AreEqual(10, entries.Take(10).Count());
-        NTStatus status = share.QueryDirectory(out entries, handle, "*", FileInformationClass.FileDirectoryInformation);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
+        Assert.AreEqual(10, await CountAsync(entries.Value.Take(10)));
+        entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
 
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        Assert.AreEqual(50000, entries.Count());
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, entries.Status);
+        Assert.AreEqual(50000, await CountAsync(entries.Value));
         // The server ended the first listing when the second started
         Assert.AreEqual(2, m_store.EndedListings);
-        share.CloseFile(handle);
+        await share.CloseFileAsync(handle, CancellationToken.None);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void CloseDuringListing_EndsTheServerListing()
+    public async Task CloseDuringListing_EndsTheServerListing()
     {
         m_store.FileCount = 50000;
-        SMB2Client client = ConnectSMB2(out ISMBFileStore share);
-        object handle = OpenFolder(share);
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
 
-        share.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> entries, handle, "*", FileInformationClass.FileDirectoryInformation);
-        Assert.AreEqual(10, entries.Take(10).Count());
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
+        Assert.AreEqual(10, await CountAsync(entries.Value.Take(10)));
         Assert.AreEqual(0, m_store.EndedListings);
-        share.CloseFile(handle);
+        await share.CloseFileAsync(handle, CancellationToken.None);
 
         Assert.AreEqual(1, m_store.EndedListings);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void StoreFailsPartWay_EnumerationThrowsTheStatus()
+    public async Task StoreFailsPartWay_EnumerationThrowsTheStatus()
     {
         // The failure comes after the first page
         m_store.FileCount = 50000;
         m_store.FailAfter = 30000;
-        SMB2Client client = ConnectSMB2(out ISMBFileStore share);
-        object handle = OpenFolder(share);
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
 
-        NTStatus status = share.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> entries, handle, "*", FileInformationClass.FileDirectoryInformation);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, entries.Status);
         int count = 0;
-        NTStatusException exception = Assert.ThrowsExactly<NTStatusException>(() =>
+        NTStatusException exception = await Assert.ThrowsExactlyAsync<NTStatusException>(async () =>
         {
-            foreach (QueryDirectoryFileInformation entry in entries)
+            await foreach (QueryDirectoryFileInformation entry in entries.Value)
             {
                 count++;
             }
@@ -136,46 +136,92 @@ public class DirectoryListingTests
 
         Assert.AreEqual(NTStatus.STATUS_DATA_ERROR, exception.Status);
         Assert.IsLessThanOrEqualTo(30000, count);
-        share.CloseFile(handle);
+        await share.CloseFileAsync(handle, CancellationToken.None);
         client.Disconnect();
     }
 
     [TestMethod]
-    public void NothingMatches_ReturnsNoSuchFile()
+    public async Task NothingMatches_ReturnsNoSuchFile()
     {
         m_store.FileCount = 0;
-        SMB2Client client = ConnectSMB2(out ISMBFileStore share);
-        object handle = OpenFolder(share);
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
 
-        NTStatus status = share.QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> entries, handle, "*", FileInformationClass.FileDirectoryInformation);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
 
-        Assert.AreEqual(NTStatus.STATUS_NO_SUCH_FILE, status);
-        Assert.IsNull(entries);
-        share.CloseFile(handle);
+        Assert.AreEqual(NTStatus.STATUS_NO_SUCH_FILE, entries.Status);
+        Assert.IsNull(entries.Value);
+        await share.CloseFileAsync(handle, CancellationToken.None);
         client.Disconnect();
     }
 
-    private SMB2Client ConnectSMB2(out ISMBFileStore share)
+    /// <summary>
+    /// A listing that waits for its file store is cancelled by SMB2 CANCEL: the client's token ends it, and the server
+    /// ends the store's listing.
+    /// </summary>
+    [TestMethod]
+    public async Task CancelWhileTheStoreReads_EndsTheListing()
     {
-        SMB2Client client = new SMB2Client();
-        Assert.IsTrue(client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        share = client.TreeConnect("Folder", out NTStatus status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        return client;
+        m_store.FileCount = 50000;
+        m_store.BlockAfter = 20000;
+        (SMB2Client client, ISMBFileStore share) = await ConnectSMB2Async();
+        object handle = await OpenFolderAsync(share);
+        NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>> entries = await share.QueryDirectoryAsync(handle, "*", FileInformationClass.FileDirectoryInformation, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, entries.Status);
+
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        Task<int> listing = CountAsync(entries.Value, cancellation.Token);
+        Assert.IsTrue(await m_store.Blocked.WaitAsync(TimeSpan.FromSeconds(10)), "The store was not asked for the blocked entry");
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => listing);
+        // The server cancels the store's wait and ends the listing
+        await WaitUntilAsync(() => m_store.EndedListings == 1);
+        await share.CloseFileAsync(handle, CancellationToken.None);
+        client.Disconnect();
     }
 
-    private static object OpenFolder(ISMBFileStore share)
+    private static async Task<int> CountAsync(IAsyncEnumerable<QueryDirectoryFileInformation> entries, CancellationToken cancellationToken = default)
     {
-        NTStatus status = share.CreateFile(out object handle, out FileStatus fileStatus, "", AccessMask.GENERIC_READ, FileAttributes.Directory, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        return handle;
+        int count = 0;
+        await foreach (QueryDirectoryFileInformation entry in entries.WithCancellation(cancellationToken))
+        {
+            count++;
+        }
+        return count;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            Assert.IsLessThan(deadline, DateTime.UtcNow, "Timed out");
+            await Task.Delay(10);
+        }
+    }
+
+    private async Task<(SMB2Client, ISMBFileStore)> ConnectSMB2Async()
+    {
+        SMB2Client client = new SMB2Client();
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
+        NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Folder", CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.Status);
+        return (client, share.Value);
+    }
+
+    private static async Task<object> OpenFolderAsync(ISMBFileStore share)
+    {
+        NTResult<CreatedFile> folder = await share.CreateFileAsync("", AccessMask.GENERIC_READ, FileAttributes.Directory, ShareAccess.Read | ShareAccess.Write, CreateDisposition.FILE_OPEN, CreateOptions.FILE_DIRECTORY_FILE, null, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, folder.Status);
+        return folder.Value.Handle;
     }
 
     /// <summary>
     /// A folder of FileCount files, made as they are listed.
     /// </summary>
-    private class ListingFileStore : INTFileStore
+    private class ListingFileStore : TestFileStore
     {
         private static readonly DateTime s_fileTime = new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc);
         private int m_endedListings;
@@ -188,38 +234,44 @@ public class DirectoryListingTests
         /// </summary>
         public int? FailAfter { get; set; }
 
+        /// <summary>
+        /// The listing waits after this many entries until it is cancelled.
+        /// </summary>
+        public int? BlockAfter { get; set; }
+
+        /// <summary>
+        /// Released when the listing starts to wait.
+        /// </summary>
+        public SemaphoreSlim Blocked { get; } = new SemaphoreSlim(0);
+
         public int EndedListings => Volatile.Read(ref m_endedListings);
 
         public int OpenHandles => Volatile.Read(ref m_openHandles);
 
         public static string GetFileName(int index) => "File" + index.ToString("D7") + ".txt";
 
-        public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+        public override ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref m_openHandles);
-            handle = new object();
-            fileStatus = FileStatus.FILE_OPENED;
-            return NTStatus.STATUS_SUCCESS;
+            return Success(new CreatedFile(new object(), FileStatus.FILE_OPENED));
         }
 
-        public NTStatus CloseFile(object handle)
+        public override ValueTask<NTStatus> CloseFileAsync(object handle, CancellationToken cancellationToken)
         {
             Interlocked.Decrement(ref m_openHandles);
-            return NTStatus.STATUS_SUCCESS;
+            return Status(NTStatus.STATUS_SUCCESS);
         }
 
-        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass)
+        public override ValueTask<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>> QueryDirectoryAsync(object handle, string fileName, FileInformationClass informationClass, CancellationToken cancellationToken)
         {
             if (informationClass != FileInformationClass.FileDirectoryInformation)
             {
-                result = null;
-                return NTStatus.STATUS_INVALID_INFO_CLASS;
+                return ValueTask.FromResult<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>>(NTStatus.STATUS_INVALID_INFO_CLASS);
             }
-            result = ReadEntries(FileCount, FailAfter);
-            return NTStatus.STATUS_SUCCESS;
+            return Success(ReadEntriesAsync(FileCount, FailAfter, BlockAfter, CancellationToken.None));
         }
 
-        private IEnumerable<QueryDirectoryFileInformation> ReadEntries(int fileCount, int? failAfter)
+        private async IAsyncEnumerable<QueryDirectoryFileInformation> ReadEntriesAsync(int fileCount, int? failAfter, int? blockAfter, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             try
             {
@@ -228,6 +280,11 @@ public class DirectoryListingTests
                     if (index == failAfter)
                     {
                         throw new NTStatusException(NTStatus.STATUS_DATA_ERROR, "Test failure");
+                    }
+                    if (index == blockAfter)
+                    {
+                        Blocked.Release();
+                        await Task.Delay(Timeout.Infinite, cancellationToken);
                     }
                     FileDirectoryInformation entry = new FileDirectoryInformation();
                     entry.FileName = GetFileName(index);
@@ -246,65 +303,9 @@ public class DirectoryListingTests
             }
         }
 
-        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+        public override ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
         {
-            numberOfBytesRead = 0;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
-        {
-            numberOfBytesWritten = 0;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus FlushFileBuffers(object handle) => NTStatus.STATUS_SUCCESS;
-
-        public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus UnlockFile(object handle, long byteOffset, long length) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
-        {
-            if (informationClass == FileInformationClass.FileNetworkOpenInformation)
-            {
-                result = new FileNetworkOpenInformation { FileAttributes = FileAttributes.Directory };
-                return NTStatus.STATUS_SUCCESS;
-            }
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus SetFileInformation(object handle, FileInformation information) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass)
-        {
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus SetFileSystemInformation(FileSystemInformation information) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation)
-        {
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
-        {
-            ioRequest = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
-        }
-
-        public NTStatus Cancel(object ioRequest) => NTStatus.STATUS_NOT_SUPPORTED;
-
-        public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength)
-        {
-            output = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
+            return FolderInformation(informationClass);
         }
     }
 }

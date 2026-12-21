@@ -32,8 +32,6 @@ internal class SMB2Session
     // Key is the volatile portion of the FileID
     private Dictionary<ulong, OpenSearch> m_openSearches = new Dictionary<ulong, OpenSearch>();
 
-    // Key is TreeID
-    private Dictionary<uint, TreeRequestQueue> m_treeRequestQueues = new Dictionary<uint, TreeRequestQueue>();
 
     public SMB2Session(SMB2ConnectionState connection, ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey)
     {
@@ -80,41 +78,79 @@ internal class SMB2Session
     public ISMBShare? GetConnectedTree(uint treeID)
     {
         ISMBShare? result;
-        m_connectedTrees.TryGetValue(treeID, out result);
+        lock (m_connectedTrees)
+        {
+            m_connectedTrees.TryGetValue(treeID, out result);
+        }
         return result;
     }
 
-    public void DisconnectTree(uint treeID)
+    /// <summary>
+    /// Closes the files opened on the tree, then removes it. Once started it is not cancelled: a file left half closed
+    /// would stay open in the store with nothing to close it.
+    /// </summary>
+    public async Task DisconnectTreeAsync(uint treeID)
     {
-        ISMBShare? share;
-        m_connectedTrees.TryGetValue(treeID, out share);
-        if (share != null)
+        ISMBShare? share = GetConnectedTree(treeID);
+        if (share == null)
         {
-            lock (m_openFiles)
+            return;
+        }
+        List<KeyValuePair<ulong, OpenFileObject>> openFiles = new List<KeyValuePair<ulong, OpenFileObject>>();
+        lock (m_openFiles)
+        {
+            foreach (KeyValuePair<ulong, OpenFileObject> openFile in m_openFiles)
             {
-                List<ulong> fileIDList = new List<ulong>(m_openFiles.Keys);
-                foreach (ulong fileID in fileIDList)
+                if (openFile.Value.TreeID == treeID)
                 {
-                    OpenFileObject openFile = m_openFiles[fileID];
-                    if (openFile.TreeID == treeID)
-                    {
-                        // A listing in progress reads through the handle, so it ends first
-                        RemoveOpenSearch(new FileID { Volatile = fileID });
-                        share.FileStore.CloseFile(openFile.Handle);
-                        m_openFiles.Remove(fileID);
-                    }
+                    openFiles.Add(openFile);
                 }
             }
-            lock (m_connectedTrees)
+            // Removed before they are closed, so no other request uses them meanwhile
+            foreach (KeyValuePair<ulong, OpenFileObject> openFile in openFiles)
             {
-                m_connectedTrees.Remove(treeID);
+                m_openFiles.Remove(openFile.Key);
             }
+        }
+        foreach (KeyValuePair<ulong, OpenFileObject> openFile in openFiles)
+        {
+            await CloseOpenFileAsync(share, new FileID { Volatile = openFile.Key }, openFile.Value).ConfigureAwait(false);
+        }
+        lock (m_connectedTrees)
+        {
+            m_connectedTrees.Remove(treeID);
         }
     }
 
+    /// <summary>
+    /// Closes a file that has been removed from the open files. A failure is logged: the client is not waiting for an
+    /// answer, as it disconnected the tree, logged off or dropped the connection.
+    /// </summary>
+    private async Task CloseOpenFileAsync(ISMBShare share, FileID fileID, OpenFileObject openFile)
+    {
+        NTStatus status;
+        try
+        {
+            // A listing in progress reads through the handle, and a change notification waits on it, so both end first
+            await EndOpenFileActivityAsync(fileID).ConfigureAwait(false);
+            status = await share.FileStore.CloseFileAsync(openFile.Handle, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            m_connection.LogToServer(Severity.Error, "Closing '{0}{1}' failed: {2}", share.Name, openFile.Path, ex.ToString());
+            return;
+        }
+        if (status != NTStatus.STATUS_SUCCESS)
+        {
+            m_connection.LogToServer(Severity.Warning, "Closing '{0}{1}' failed. NTStatus: {2}.", share.Name, openFile.Path, status);
+        }
+    }
     public bool IsTreeConnected(uint treeID)
     {
-        return m_connectedTrees.ContainsKey(treeID);
+        lock (m_connectedTrees)
+        {
+            return m_connectedTrees.ContainsKey(treeID);
+        }
     }
 
     // VolatileFileID MUST be unique for all volatile handles within the scope of a session
@@ -158,7 +194,10 @@ internal class SMB2Session
     public OpenFileObject? GetOpenFileObject(FileID fileID)
     {
         OpenFileObject? result;
-        m_openFiles.TryGetValue(fileID.Volatile, out result);
+        lock (m_openFiles)
+        {
+            m_openFiles.TryGetValue(fileID.Volatile, out result);
+        }
         return result;
     }
 
@@ -168,7 +207,16 @@ internal class SMB2Session
         {
             m_openFiles.Remove(fileID.Volatile);
         }
-        RemoveOpenSearch(fileID);
+    }
+
+    /// <summary>
+    /// Before a file is closed: its listing ends, and its change notifications end with STATUS_NOTIFY_CLEANUP
+    /// ([MS-FSA] 2.1.5.4).
+    /// </summary>
+    public async Task EndOpenFileActivityAsync(FileID fileID)
+    {
+        await RemoveOpenSearchAsync(fileID).ConfigureAwait(false);
+        m_connection.CleanupAsyncContexts(m_sessionID, fileID);
     }
 
     public List<OpenFileInformation> GetOpenFilesInformation()
@@ -187,7 +235,7 @@ internal class SMB2Session
     /// <summary>
     /// Starts a listing on the open file. A listing already in progress on it ends.
     /// </summary>
-    public void AddOpenSearch(FileID fileID, OpenSearch openSearch)
+    public async Task AddOpenSearchAsync(FileID fileID, OpenSearch openSearch)
     {
         OpenSearch? previous;
         lock (m_openSearches)
@@ -195,7 +243,10 @@ internal class SMB2Session
             m_openSearches.Remove(fileID.Volatile, out previous);
             m_openSearches.Add(fileID.Volatile, openSearch);
         }
-        previous?.Dispose();
+        if (previous != null)
+        {
+            await previous.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     public OpenSearch? GetOpenSearch(FileID fileID)
@@ -208,65 +259,23 @@ internal class SMB2Session
         return openSearch;
     }
 
-    public void RemoveOpenSearch(FileID fileID)
+    public async Task RemoveOpenSearchAsync(FileID fileID)
     {
         OpenSearch? openSearch;
         lock (m_openSearches)
         {
             m_openSearches.Remove(fileID.Volatile, out openSearch);
         }
-        openSearch?.Dispose();
-    }
-
-    /// <summary>
-    /// Adds a request chain to the tree's queue.
-    /// Returns true if the caller should start processing the queue (i.e. no thread is currently processing it).
-    /// </summary>
-    public bool EnqueueTreeRequest(uint treeID, List<SMB2Command> requestChain)
-    {
-        lock (m_treeRequestQueues)
+        if (openSearch != null)
         {
-            TreeRequestQueue? queue;
-            if (!m_treeRequestQueues.TryGetValue(treeID, out queue))
-            {
-                queue = new TreeRequestQueue();
-                m_treeRequestQueues.Add(treeID, queue);
-            }
-            queue.Requests.Enqueue(requestChain);
-            if (queue.IsProcessing)
-            {
-                return false;
-            }
-            queue.IsProcessing = true;
-            return true;
+            await openSearch.DisposeAsync().ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Returns the next request chain of the tree, or null (and stops processing) if there are no more.
+    /// Closes every open file of the session.
     /// </summary>
-    public List<SMB2Command>? DequeueTreeRequest(uint treeID)
-    {
-        lock (m_treeRequestQueues)
-        {
-            TreeRequestQueue? queue;
-            if (!m_treeRequestQueues.TryGetValue(treeID, out queue))
-            {
-                return null;
-            }
-            if (queue.Requests.Count == 0)
-            {
-                m_treeRequestQueues.Remove(treeID);
-                return null;
-            }
-            return queue.Requests.Dequeue();
-        }
-    }
-
-    /// <summary>
-    /// Free all resources used by this session
-    /// </summary>
-    public void Close()
+    public async Task CloseAsync()
     {
         List<uint> treeIDList;
         lock (m_connectedTrees)
@@ -275,10 +284,9 @@ internal class SMB2Session
         }
         foreach (uint treeID in treeIDList)
         {
-            DisconnectTree(treeID);
+            await DisconnectTreeAsync(treeID).ConfigureAwait(false);
         }
     }
-
     public byte[]? SessionKey
     {
         get

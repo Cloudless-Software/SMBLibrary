@@ -13,7 +13,7 @@ namespace Cloudless.SMB.Server.SMB2;
 
 internal class IOCtlHelper
 {
-    internal static SMB2Command GetIOCtlResponse(IOCtlRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    internal static async ValueTask<SMB2Command> GetIOCtlResponseAsync(IOCtlRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         string ctlCode = Enum.IsDefined(typeof(IoControlCode), request.CtlCode) ? ((IoControlCode)request.CtlCode).ToString() : ("0x" + request.CtlCode.ToString("X8"));
         if (!request.IsFSCtl)
@@ -57,8 +57,8 @@ internal class IOCtlHelper
         }
 
         int maxOutputLength = (int)request.MaxOutputResponse;
-        byte[]? output;
-        NTStatus status = share.FileStore.DeviceIOControl(handle, request.CtlCode, request.Input, out output, maxOutputLength);
+        NTResult<byte[]> result = await share.FileStore.DeviceIOControlAsync(handle, request.CtlCode, request.Input, maxOutputLength, cancellationToken).ConfigureAwait(false);
+        NTStatus status = result.Status;
         if (status != NTStatus.STATUS_SUCCESS && status != NTStatus.STATUS_BUFFER_OVERFLOW)
         {
             state.LogToServer(Severity.Verbose, "IOCTL failed. CTL Code: {0}. NTStatus: {1}.", ctlCode, status);
@@ -70,7 +70,7 @@ internal class IOCtlHelper
         response.Header.Status = status;
         response.CtlCode = request.CtlCode;
         response.FileId = request.FileId;
-        response.Output = output!;
+        response.Output = result.Value!;
         return response;
     }
 }

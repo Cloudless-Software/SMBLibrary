@@ -62,10 +62,19 @@ internal class ConnectionState
     }
 
     /// <summary>
-    /// Free all resources used by the active sessions in this connection
+    /// Free all resources used by the active sessions in this connection. Their open files are closed in the
+    /// background: <see cref="SessionsClosed"/> completes once they are.
     /// </summary>
     public virtual void CloseSessions()
     {
+    }
+
+    public virtual Task SessionsClosed
+    {
+        get
+        {
+            return Task.CompletedTask;
+        }
     }
 
     public virtual List<SessionInformation> GetSessionsInformation()

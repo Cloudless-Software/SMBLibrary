@@ -33,11 +33,14 @@ internal class SMB2DfsFileStore : ISMBFileStore
     private SMB2Client? m_ownedClient;
 
     // Connections and tree connections established while following referrals to other targets.
+    // Only changed while m_connectLock is held; read under a lock on m_targetFileStores.
     private Dictionary<string, SMB2Client> m_targetClients;
     private Dictionary<string, ISMBFileStore> m_targetFileStores;
     // Whether each target above is itself a DFS namespace root, and so expects DFS paths too.
     private Dictionary<string, bool> m_dfsRootTargets;
-
+    // Files may be opened by several callers at once: only one connects to a target at a time, so a target is
+    // connected to once
+    private readonly SemaphoreSlim m_connectLock = new SemaphoreSlim(1, 1);
     internal SMB2DfsFileStore(SMB2Client client, string serverName, string shareName, ISMBFileStore dfsFileStore)
     {
         m_client = client;
@@ -100,11 +103,8 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return (relativePath.Length > 0) ? sharePath + @"\" + relativePath : sharePath;
     }
 
-    public NTStatus CreateFile(out object? handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext)
+    public async ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext? securityContext, CancellationToken cancellationToken)
     {
-        handle = null;
-        fileStatus = FileStatus.FILE_DOES_NOT_EXIST;
-
         ISMBFileStore fileStore = m_dfsFileStore;
         string currentServer = m_serverName;
         string currentShare = m_shareName;
@@ -115,76 +115,76 @@ internal class SMB2DfsFileStore : ISMBFileStore
 
         for (int hopCount = 0; ; hopCount++)
         {
-            object? innerHandle;
             string name = currentIsDfsRoot ? GetDfsName(currentServer, currentShare, effectivePath) : effectivePath;
-            NTStatus status = fileStore.CreateFile(out innerHandle, out fileStatus, name, desiredAccess, fileAttributes, shareAccess, createDisposition, createOptions, securityContext);
-            if (status != NTStatus.STATUS_PATH_NOT_COVERED)
+            NTResult<CreatedFile> result = await fileStore.CreateFileAsync(name, desiredAccess, fileAttributes, shareAccess, createDisposition, createOptions, securityContext, cancellationToken).ConfigureAwait(false);
+            if (result.Status != NTStatus.STATUS_PATH_NOT_COVERED)
             {
-                if (status == NTStatus.STATUS_SUCCESS)
+                if (result.IsSuccess)
                 {
-                    handle = new DfsHandle(fileStore, innerHandle!);
+                    return NTResult<CreatedFile>.Success(new CreatedFile(new DfsHandle(fileStore, result.Value.Handle), result.Value.FileStatus));
                 }
-                return status;
+                return result;
             }
 
             if (hopCount >= MaxReferralHopCount)
             {
-                return status;
+                return result;
             }
 
             // Same normalization as the CREATE name above: a leading separator here would produce
             // \\server\share\\path and the server would fail to resolve the referral.
             string dfsPath = BuildUncPath(currentServer, currentShare, NormalizePathWithinShare(effectivePath));
-            List<DfsPath> targets;
-            if (!TryGetReferralTargets(fileStore, dfsPath, out targets))
+            List<DfsPath> targets = await GetReferralTargetsAsync(fileStore, dfsPath, cancellationToken).ConfigureAwait(false);
+            if (targets.Count == 0)
             {
-                return status;
+                return result;
             }
 
             // MS-DFSC 3.1.5.4.3: targets are listed in order of preference, try the next target when a target is unreachable
-            ISMBFileStore? targetFileStore = null;
+            ConnectedTarget? connectedTarget = null;
             DfsPath? target = null;
-            bool targetIsDfsRoot = false;
-            // TryGetReferralTargets only lists targets that name a share
+            // GetReferralTargets only lists targets that name a share
             foreach (DfsPath referralTarget in targets)
             {
-                targetFileStore = GetOrConnectFileStore(referralTarget.ServerName, referralTarget.ShareName!, out targetIsDfsRoot);
-                if (targetFileStore != null)
+                connectedTarget = await GetOrConnectFileStoreAsync(referralTarget.ServerName, referralTarget.ShareName!, cancellationToken).ConfigureAwait(false);
+                if (connectedTarget != null)
                 {
                     target = referralTarget;
                     break;
                 }
             }
 
-            if (targetFileStore == null || target == null)
+            if (connectedTarget == null || target == null)
             {
-                return status;
+                return result;
             }
 
-            fileStore = targetFileStore;
+            fileStore = connectedTarget.FileStore;
             currentServer = target.ServerName;
             currentShare = target.ShareName!;
             effectivePath = target.PathWithinShare;
-            currentIsDfsRoot = targetIsDfsRoot;
+            currentIsDfsRoot = connectedTarget.IsDfsRoot;
         }
     }
 
-    private static bool TryGetReferralTargets(ISMBFileStore fileStore, string dfsPath, out List<DfsPath> targets)
+    /// <returns>The targets the referral names, or none when there is no usable referral.</returns>
+    private static async Task<List<DfsPath>> GetReferralTargetsAsync(ISMBFileStore fileStore, string dfsPath, CancellationToken cancellationToken)
     {
-        targets = new List<DfsPath>();
-        ResponseGetDfsReferral? referralResponse;
+        List<DfsPath> targets = new List<DfsPath>();
+        ResponseGetDfsReferral referralResponse;
         try
         {
-            NTStatus status = DfsReferralHelper.GetDfsReferral(fileStore, dfsPath, out referralResponse);
-            if (status != NTStatus.STATUS_SUCCESS || referralResponse == null)
+            NTResult<ResponseGetDfsReferral> referral = await DfsReferralHelper.GetDfsReferralAsync(fileStore, dfsPath, cancellationToken).ConfigureAwait(false);
+            if (!referral.IsSuccess || referral.Value == null)
             {
-                return false;
+                return targets;
             }
+            referralResponse = referral.Value;
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // e.g. a malformed referral response buffer
-            return false;
+            return targets;
         }
 
         DfsPath requestedPath = new DfsPath(dfsPath);
@@ -209,64 +209,72 @@ internal class SMB2DfsFileStore : ISMBFileStore
             targets.Add(target);
         }
 
-        return targets.Count > 0;
+        return targets;
     }
 
-    private ISMBFileStore? GetOrConnectFileStore(string serverName, string shareName, out bool isDfsRoot)
+    private async Task<ConnectedTarget?> GetOrConnectFileStoreAsync(string serverName, string shareName, CancellationToken cancellationToken)
     {
         string key = BuildUncPath(serverName, shareName, null);
-        ISMBFileStore? fileStore;
-        if (m_targetFileStores.TryGetValue(key, out fileStore))
+        await m_connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            isDfsRoot = m_dfsRootTargets[key];
-            return fileStore;
-        }
+            ISMBFileStore? fileStore;
+            if (m_targetFileStores.TryGetValue(key, out fileStore))
+            {
+                return new ConnectedTarget(fileStore, m_dfsRootTargets[key]);
+            }
 
-        fileStore = ConnectToTarget(serverName, shareName);
-        if (fileStore == null)
+            fileStore = await ConnectToTargetAsync(serverName, shareName, cancellationToken).ConfigureAwait(false);
+            if (fileStore == null)
+            {
+                return null;
+            }
+
+            bool isDfsRoot = false;
+            if (fileStore is SMB2DfsFileStore dfsFileStore)
+            {
+                // Use the underlying file store, referrals from the target are followed (and hop-limited) by this instance.
+                // The target is a namespace root of its own, so it expects DFS paths just like the root we started from,
+                // unless it decided otherwise (a target addressed by IP).
+                isDfsRoot = dfsFileStore.m_useDfsPaths;
+                fileStore = dfsFileStore.m_dfsFileStore;
+            }
+
+            lock (m_targetFileStores)
+            {
+                m_targetFileStores.Add(key, fileStore);
+                m_dfsRootTargets.Add(key, isDfsRoot);
+            }
+            return new ConnectedTarget(fileStore, isDfsRoot);
+        }
+        finally
         {
-            isDfsRoot = false;
-            return null;
+            m_connectLock.Release();
         }
-
-        isDfsRoot = false;
-        if (fileStore is SMB2DfsFileStore dfsFileStore)
-        {
-            // Use the underlying file store, referrals from the target are followed (and hop-limited) by this instance.
-            // The target is a namespace root of its own, so it expects DFS paths just like the root we started from,
-            // unless it decided otherwise (a target addressed by IP).
-            isDfsRoot = dfsFileStore.m_useDfsPaths;
-            fileStore = dfsFileStore.m_dfsFileStore;
-        }
-
-        m_targetFileStores.Add(key, fileStore);
-        m_dfsRootTargets.Add(key, isDfsRoot);
-        return fileStore;
     }
 
     /// <summary>
     /// Tree connects to a referral target share, reusing an existing connection to the target server when possible.
     /// </summary>
-    protected virtual ISMBFileStore? ConnectToTarget(string serverName, string shareName)
+    protected virtual async Task<ISMBFileStore?> ConnectToTargetAsync(string serverName, string shareName, CancellationToken cancellationToken)
     {
-        SMB2Client? client = GetOrConnectClient(serverName);
+        SMB2Client? client = await GetOrConnectClientAsync(serverName, cancellationToken).ConfigureAwait(false);
         if (client == null)
         {
             return null;
         }
 
-        NTStatus status;
         // A referral is already being followed here, so a target share that is not found is a
         // dead end to move past rather than the start of another referral chain.
-        ISMBFileStore? fileStore = client.TreeConnect(shareName, false, out status);
-        if (status != NTStatus.STATUS_SUCCESS)
+        NTResult<ISMBFileStore> fileStore = await client.TreeConnectAsync(shareName, false, cancellationToken).ConfigureAwait(false);
+        if (!fileStore.IsSuccess)
         {
             return null;
         }
-        return fileStore;
+        return fileStore.Value;
     }
 
-    private SMB2Client? GetOrConnectClient(string serverName)
+    private async Task<SMB2Client?> GetOrConnectClientAsync(string serverName, CancellationToken cancellationToken)
     {
         if (String.Equals(serverName, m_serverName, StringComparison.OrdinalIgnoreCase))
         {
@@ -279,13 +287,16 @@ internal class SMB2DfsFileStore : ISMBFileStore
             return client;
         }
 
-        client = m_client.ConnectAndLoginToDfsTarget(serverName);
+        client = await m_client.ConnectAndLoginToDfsTargetAsync(serverName, cancellationToken).ConfigureAwait(false);
         if (client == null)
         {
             return null;
         }
 
-        m_targetClients.Add(serverName, client);
+        lock (m_targetFileStores)
+        {
+            m_targetClients.Add(serverName, client);
+        }
         return client;
     }
 
@@ -299,98 +310,89 @@ internal class SMB2DfsFileStore : ISMBFileStore
         return uncPath;
     }
 
-    public NTStatus CloseFile(object handle)
+    public ValueTask<NTStatus> CloseFileAsync(object handle, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.CloseFile(dfsHandle.Handle);
+        return dfsHandle.FileStore.CloseFileAsync(dfsHandle.Handle, cancellationToken);
     }
 
-    public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer)
+    public ValueTask<NTResult<int>> ReadFileAsync(object handle, long offset, Memory<byte> buffer, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.ReadFile(out numberOfBytesRead, dfsHandle.Handle, offset, buffer);
+        return dfsHandle.FileStore.ReadFileAsync(dfsHandle.Handle, offset, buffer, cancellationToken);
     }
 
-    public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data)
+    public ValueTask<NTResult<int>> WriteFileAsync(object handle, long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.WriteFile(out numberOfBytesWritten, dfsHandle.Handle, offset, data);
+        return dfsHandle.FileStore.WriteFileAsync(dfsHandle.Handle, offset, data, cancellationToken);
     }
 
-    public NTStatus FlushFileBuffers(object handle)
+    public ValueTask<NTStatus> FlushFileBuffersAsync(object handle, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.FlushFileBuffers(dfsHandle.Handle);
+        return dfsHandle.FileStore.FlushFileBuffersAsync(dfsHandle.Handle, cancellationToken);
     }
 
-    public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock)
+    public ValueTask<NTStatus> LockFileAsync(object handle, long byteOffset, long length, bool exclusiveLock, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.LockFile(dfsHandle.Handle, byteOffset, length, exclusiveLock);
+        return dfsHandle.FileStore.LockFileAsync(dfsHandle.Handle, byteOffset, length, exclusiveLock, cancellationToken);
     }
 
-    public NTStatus UnlockFile(object handle, long byteOffset, long length)
+    public ValueTask<NTStatus> UnlockFileAsync(object handle, long byteOffset, long length, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.UnlockFile(dfsHandle.Handle, byteOffset, length);
+        return dfsHandle.FileStore.UnlockFileAsync(dfsHandle.Handle, byteOffset, length, cancellationToken);
     }
 
-    public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation>? result, object handle, string fileName, FileInformationClass informationClass)
+    public ValueTask<NTResult<IAsyncEnumerable<QueryDirectoryFileInformation>>> QueryDirectoryAsync(object handle, string fileName, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.QueryDirectory(out result, dfsHandle.Handle, fileName, informationClass);
+        return dfsHandle.FileStore.QueryDirectoryAsync(dfsHandle.Handle, fileName, informationClass, cancellationToken);
     }
 
-    public NTStatus GetFileInformation(out FileInformation? result, object handle, FileInformationClass informationClass)
+    public ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.GetFileInformation(out result, dfsHandle.Handle, informationClass);
+        return dfsHandle.FileStore.GetFileInformationAsync(dfsHandle.Handle, informationClass, cancellationToken);
     }
 
-    public NTStatus SetFileInformation(object handle, FileInformation information)
+    public ValueTask<NTStatus> SetFileInformationAsync(object handle, FileInformation information, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.SetFileInformation(dfsHandle.Handle, information);
+        return dfsHandle.FileStore.SetFileInformationAsync(dfsHandle.Handle, information, cancellationToken);
     }
 
-    public NTStatus GetFileSystemInformation(out FileSystemInformation? result, FileSystemInformationClass informationClass)
+    public ValueTask<NTResult<FileSystemInformation>> GetFileSystemInformationAsync(FileSystemInformationClass informationClass, CancellationToken cancellationToken)
     {
-        return m_dfsFileStore.GetFileSystemInformation(out result, informationClass);
+        return m_dfsFileStore.GetFileSystemInformationAsync(informationClass, cancellationToken);
     }
 
-    public NTStatus SetFileSystemInformation(FileSystemInformation information)
+    public ValueTask<NTStatus> SetFileSystemInformationAsync(FileSystemInformation information, CancellationToken cancellationToken)
     {
-        return m_dfsFileStore.SetFileSystemInformation(information);
+        return m_dfsFileStore.SetFileSystemInformationAsync(information, cancellationToken);
     }
 
-    public NTStatus GetSecurityInformation(out SecurityDescriptor? result, object handle, SecurityInformation securityInformation)
-    {
-        DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.GetSecurityInformation(out result, dfsHandle.Handle, securityInformation);
-    }
-
-    public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor)
+    public ValueTask<NTResult<SecurityDescriptor>> GetSecurityInformationAsync(object handle, SecurityInformation securityInformation, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.SetSecurityInformation(dfsHandle.Handle, securityInformation, securityDescriptor);
+        return dfsHandle.FileStore.GetSecurityInformationAsync(dfsHandle.Handle, securityInformation, cancellationToken);
     }
 
-    public NTStatus NotifyChange(out object? ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context)
+    public ValueTask<NTStatus> SetSecurityInformationAsync(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor, CancellationToken cancellationToken)
     {
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        object? innerIoRequest;
-        NTStatus status = dfsHandle.FileStore.NotifyChange(out innerIoRequest, dfsHandle.Handle, completionFilter, watchTree, outputBufferSize, onNotifyChangeCompleted, context);
-        ioRequest = (innerIoRequest != null) ? new DfsHandle(dfsHandle.FileStore, innerIoRequest) : null;
-        return status;
+        return dfsHandle.FileStore.SetSecurityInformationAsync(dfsHandle.Handle, securityInformation, securityDescriptor, cancellationToken);
     }
 
-    public NTStatus Cancel(object ioRequest)
+    public ValueTask<NTResult<byte[]>> NotifyChangeAsync(object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, CancellationToken cancellationToken)
     {
-        DfsHandle dfsHandle = GetDfsHandle(ioRequest);
-        return dfsHandle.FileStore.Cancel(dfsHandle.Handle);
+        DfsHandle dfsHandle = GetDfsHandle(handle);
+        return dfsHandle.FileStore.NotifyChangeAsync(dfsHandle.Handle, completionFilter, watchTree, outputBufferSize, cancellationToken);
     }
 
-    public NTStatus DeviceIOControl(object? handle, uint ctlCode, byte[] input, out byte[]? output, int maxOutputLength)
+    public ValueTask<NTResult<byte[]>> DeviceIOControlAsync(object? handle, uint ctlCode, byte[] input, int maxOutputLength, CancellationToken cancellationToken)
     {
         if (handle == null)
         {
@@ -398,33 +400,42 @@ internal class SMB2DfsFileStore : ISMBFileStore
         }
 
         DfsHandle dfsHandle = GetDfsHandle(handle);
-        return dfsHandle.FileStore.DeviceIOControl(dfsHandle.Handle, ctlCode, input, out output, maxOutputLength);
+        return dfsHandle.FileStore.DeviceIOControlAsync(dfsHandle.Handle, ctlCode, input, maxOutputLength, cancellationToken);
     }
 
-    public NTStatus Disconnect()
+    public async ValueTask<NTStatus> DisconnectAsync(CancellationToken cancellationToken)
     {
-        foreach (ISMBFileStore fileStore in m_targetFileStores.Values)
+        List<ISMBFileStore> targetFileStores;
+        List<SMB2Client> targetClients;
+        lock (m_targetFileStores)
+        {
+            targetFileStores = new List<ISMBFileStore>(m_targetFileStores.Values);
+            targetClients = new List<SMB2Client>(m_targetClients.Values);
+            m_targetFileStores.Clear();
+            m_dfsRootTargets.Clear();
+            m_targetClients.Clear();
+        }
+
+        foreach (ISMBFileStore fileStore in targetFileStores)
         {
             try
             {
-                fileStore.Disconnect();
+                await fileStore.DisconnectAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (InvalidOperationException)
             {
                 // The connection to the target has already been lost
             }
         }
-        m_targetFileStores.Clear();
 
-        foreach (SMB2Client client in m_targetClients.Values)
+        foreach (SMB2Client client in targetClients)
         {
-            client.LogoffAndDisconnect();
+            await client.LogoffAndDisconnectAsync().ConfigureAwait(false);
         }
-        m_targetClients.Clear();
 
         try
         {
-            return m_dfsFileStore.Disconnect();
+            return await m_dfsFileStore.DisconnectAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -432,12 +443,11 @@ internal class SMB2DfsFileStore : ISMBFileStore
             // gone, which is exactly when the client still needs closing.
             if (m_ownedClient != null)
             {
-                m_ownedClient.LogoffAndDisconnect();
+                await m_ownedClient.LogoffAndDisconnectAsync().ConfigureAwait(false);
                 m_ownedClient = null;
             }
         }
     }
-
     private DfsHandle GetDfsHandle(object handle)
     {
         DfsHandle? dfsHandle = handle as DfsHandle;
@@ -454,9 +464,12 @@ internal class SMB2DfsFileStore : ISMBFileStore
         get
         {
             uint maxReadSize = m_dfsFileStore.MaxReadSize;
-            foreach (ISMBFileStore fileStore in m_targetFileStores.Values)
+            lock (m_targetFileStores)
             {
-                maxReadSize = Math.Min(maxReadSize, fileStore.MaxReadSize);
+                foreach (ISMBFileStore fileStore in m_targetFileStores.Values)
+                {
+                    maxReadSize = Math.Min(maxReadSize, fileStore.MaxReadSize);
+                }
             }
             return maxReadSize;
         }
@@ -467,16 +480,21 @@ internal class SMB2DfsFileStore : ISMBFileStore
         get
         {
             uint maxWriteSize = m_dfsFileStore.MaxWriteSize;
-            foreach (ISMBFileStore fileStore in m_targetFileStores.Values)
+            lock (m_targetFileStores)
             {
-                maxWriteSize = Math.Min(maxWriteSize, fileStore.MaxWriteSize);
+                foreach (ISMBFileStore fileStore in m_targetFileStores.Values)
+                {
+                    maxWriteSize = Math.Min(maxWriteSize, fileStore.MaxWriteSize);
+                }
             }
             return maxWriteSize;
         }
     }
 
+    private sealed record ConnectedTarget(ISMBFileStore FileStore, bool IsDfsRoot);
+
     /// <summary>
-    /// Associates a handle (or NotifyChange ioRequest) with the file store that produced it, so that
+    /// Associates a handle with the file store that produced it, so that
     /// subsequent operations are routed to the referral target the handle was opened against.
     /// </summary>
     private class DfsHandle

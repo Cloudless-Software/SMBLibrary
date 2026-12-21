@@ -1,5 +1,5 @@
 /* Copyright (C) 2026 Cloudless Software. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
@@ -13,9 +13,14 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Cloudless.SMB.Tests.IntegrationTests;
 
+/// <summary>
+/// The server's request lanes: each tree connect's requests are processed in their own lane, and a request waiting
+/// for its file store is cancelled by SMB2 CANCEL and when the connection closes.
+/// </summary>
 [TestClass]
 public class ParallelTreeRequestsTests
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static Random s_seedGenerator = new Random();
 
     private int m_serverPort;
@@ -30,7 +35,7 @@ public class ParallelTreeRequestsTests
         SMBShareCollection shares = new SMBShareCollection();
         shares.Add(new FileSystemShare("Slow", m_slowStore));
         BlockingFileStore fastStore = new BlockingFileStore();
-        fastStore.Release.Set();
+        fastStore.Release.TrySetResult();
         shares.Add(new FileSystemShare("Fast", fastStore));
         IGSSMechanism gssMechanism = new IndependentNTLMAuthenticationProvider((username) => "password");
         GSSProvider gssProvider = new GSSProvider(gssMechanism);
@@ -41,119 +46,129 @@ public class ParallelTreeRequestsTests
     [TestCleanup]
     public void Cleanup()
     {
-        m_slowStore.Release.Set();
+        m_slowStore.Release.TrySetResult();
         m_server.Stop();
     }
 
     [TestMethod]
-    public void When_RequestToOneShareIsBlocked_RequestsToOtherSharesOnTheSameConnectionAreProcessed()
+    public async Task When_RequestToOneShareIsBlocked_RequestsToOtherSharesOnTheSameConnectionAreProcessed()
     {
         // Arrange
-        SMB2Client client = new SMB2Client();
-        client.Connect(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, client.Login("", "John", "password"));
-        NTStatus status;
-        ISMBFileStore slowShare = client.TreeConnect("Slow", out status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
-        ISMBFileStore fastShare = client.TreeConnect("Fast", out status);
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, status);
+        SMB2Client client = await ConnectAsync();
+        ISMBFileStore slowShare = await TreeConnectAsync(client, "Slow");
+        ISMBFileStore fastShare = await TreeConnectAsync(client, "Fast");
 
-        NTStatus slowStatus = NTStatus.STATUS_PENDING;
-        Thread slowThread = new Thread(delegate()
-        {
-            slowStatus = OpenAndClose(slowShare, "File.txt");
-        });
-        slowThread.Start();
-        Assert.IsTrue(m_slowStore.Entered.WaitOne(5000));
+        Task<NTStatus> slow = OpenAndCloseAsync(slowShare, CancellationToken.None);
+        await m_slowStore.Entered.Task.WaitAsync(Timeout);
 
         // Act
-        NTStatus fastStatus = NTStatus.STATUS_PENDING;
-        Thread fastThread = new Thread(delegate()
-        {
-            fastStatus = OpenAndClose(fastShare, "File.txt");
-        });
-        fastThread.Start();
-        bool fastCompleted = fastThread.Join(5000);
+        NTStatus fastStatus = await OpenAndCloseAsync(fastShare, CancellationToken.None).WaitAsync(Timeout);
 
         // Assert
-        Assert.IsTrue(fastCompleted);
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, fastStatus);
-        Assert.IsTrue(slowThread.IsAlive);
+        Assert.IsFalse(slow.IsCompleted);
 
-        m_slowStore.Release.Set();
-        Assert.IsTrue(slowThread.Join(5000));
-        Assert.AreEqual(NTStatus.STATUS_SUCCESS, slowStatus);
+        m_slowStore.Release.TrySetResult();
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await slow.WaitAsync(Timeout));
         client.Disconnect();
     }
 
-    private static NTStatus OpenAndClose(ISMBFileStore share, string path)
+    /// <summary>
+    /// Before, SMB2 CANCEL only reached a change notification: a request waiting for its file store waited until the
+    /// store returned, and held up every request behind it on the share.
+    /// </summary>
+    [TestMethod]
+    public async Task CancelWhileTheStoreWaits_CancelsTheStoreCall()
     {
-        object handle;
-        FileStatus fileStatus;
-        NTStatus status = share.CreateFile(out handle, out fileStatus, path, AccessMask.GENERIC_READ, FileAttributes.Normal, ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE, null);
-        if (status == NTStatus.STATUS_SUCCESS)
+        SMB2Client client = await ConnectAsync();
+        ISMBFileStore slowShare = await TreeConnectAsync(client, "Slow");
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        Task<NTStatus> slow = OpenAndCloseAsync(slowShare, cancellation.Token);
+        await m_slowStore.Entered.Task.WaitAsync(Timeout);
+
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => slow.WaitAsync(Timeout));
+        // The CANCEL reached the store's call
+        await m_slowStore.Cancelled.Task.WaitAsync(Timeout);
+        // The share's lane goes on with the next request
+        m_slowStore.Release.TrySetResult();
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await OpenAndCloseAsync(slowShare, CancellationToken.None).WaitAsync(Timeout));
+        client.Disconnect();
+    }
+
+    [TestMethod]
+    public async Task ClientDisconnectsWhileTheStoreWaits_CancelsTheStoreCall()
+    {
+        SMB2Client client = await ConnectAsync();
+        ISMBFileStore slowShare = await TreeConnectAsync(client, "Slow");
+        Task<NTStatus> slow = OpenAndCloseAsync(slowShare, CancellationToken.None);
+        await m_slowStore.Entered.Task.WaitAsync(Timeout);
+
+        client.Disconnect();
+
+        await m_slowStore.Cancelled.Task.WaitAsync(Timeout);
+        Assert.AreEqual(NTStatus.STATUS_CONNECTION_DISCONNECTED, await slow.WaitAsync(Timeout));
+    }
+
+    private async Task<SMB2Client> ConnectAsync()
+    {
+        SMB2Client client = new SMB2Client();
+        Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, CancellationToken.None));
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
+        return client;
+    }
+
+    private static async Task<ISMBFileStore> TreeConnectAsync(SMB2Client client, string shareName)
+    {
+        NTResult<ISMBFileStore> share = await client.TreeConnectAsync(shareName, CancellationToken.None);
+        Assert.AreEqual(NTStatus.STATUS_SUCCESS, share.Status);
+        return share.Value;
+    }
+
+    private static async Task<NTStatus> OpenAndCloseAsync(ISMBFileStore share, CancellationToken cancellationToken)
+    {
+        NTResult<CreatedFile> file = await share.CreateFileAsync("File.txt", AccessMask.GENERIC_READ, FileAttributes.Normal, ShareAccess.Read, CreateDisposition.FILE_OPEN, CreateOptions.FILE_NON_DIRECTORY_FILE, null, cancellationToken);
+        if (file.IsSuccess)
         {
-            share.CloseFile(handle);
+            await share.CloseFileAsync(file.Value.Handle, CancellationToken.None);
         }
-        return status;
+        return file.Status;
     }
 
     /// <summary>
-    /// A file store whose CreateFile waits until Release is signaled.
+    /// A file store whose CreateFile waits until Release is set, or its token is cancelled.
     /// </summary>
-    private class BlockingFileStore : INTFileStore
+    private class BlockingFileStore : TestFileStore
     {
-        public ManualResetEvent Entered = new ManualResetEvent(false);
-        public ManualResetEvent Release = new ManualResetEvent(false);
+        public TaskCompletionSource Entered { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public NTStatus CreateFile(out object handle, out FileStatus fileStatus, string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext)
+        public TaskCompletionSource Release { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Cancelled { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<NTResult<CreatedFile>> CreateFileAsync(string path, AccessMask desiredAccess, FileAttributes fileAttributes, ShareAccess shareAccess, CreateDisposition createDisposition, CreateOptions createOptions, SecurityContext securityContext, CancellationToken cancellationToken)
         {
-            Entered.Set();
-            Release.WaitOne(30000);
-            handle = new object();
-            fileStatus = FileStatus.FILE_OPENED;
-            return NTStatus.STATUS_SUCCESS;
+            Entered.TrySetResult();
+            try
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled.TrySetResult();
+                throw;
+            }
+            return NTResult<CreatedFile>.Success(new CreatedFile(new object(), FileStatus.FILE_OPENED));
         }
 
-        public NTStatus CloseFile(object handle) { return NTStatus.STATUS_SUCCESS; }
-
-        public NTStatus ReadFile(out int numberOfBytesRead, object handle, long offset, Memory<byte> buffer) { numberOfBytesRead = 0; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus WriteFile(out int numberOfBytesWritten, object handle, long offset, ReadOnlyMemory<byte> data) { numberOfBytesWritten = 0; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus FlushFileBuffers(object handle) { return NTStatus.STATUS_SUCCESS; }
-
-        public NTStatus LockFile(object handle, long byteOffset, long length, bool exclusiveLock) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus UnlockFile(object handle, long byteOffset, long length) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus QueryDirectory(out IEnumerable<QueryDirectoryFileInformation> result, object handle, string fileName, FileInformationClass informationClass) { result = null; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus GetFileInformation(out FileInformation result, object handle, FileInformationClass informationClass)
+        public override ValueTask<NTResult<FileInformation>> GetFileInformationAsync(object handle, FileInformationClass informationClass, CancellationToken cancellationToken)
         {
             if (informationClass == FileInformationClass.FileNetworkOpenInformation)
             {
-                result = new FileNetworkOpenInformation();
-                return NTStatus.STATUS_SUCCESS;
+                return Success<FileInformation>(new FileNetworkOpenInformation());
             }
-            result = null;
-            return NTStatus.STATUS_NOT_SUPPORTED;
+            return NotSupported<FileInformation>();
         }
-
-        public NTStatus SetFileInformation(object handle, FileInformation information) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus GetFileSystemInformation(out FileSystemInformation result, FileSystemInformationClass informationClass) { result = null; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus SetFileSystemInformation(FileSystemInformation information) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus GetSecurityInformation(out SecurityDescriptor result, object handle, SecurityInformation securityInformation) { result = null; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus SetSecurityInformation(object handle, SecurityInformation securityInformation, SecurityDescriptor securityDescriptor) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus NotifyChange(out object ioRequest, object handle, NotifyChangeFilter completionFilter, bool watchTree, int outputBufferSize, OnNotifyChangeCompleted onNotifyChangeCompleted, object context) { ioRequest = null; return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus Cancel(object ioRequest) { return NTStatus.STATUS_NOT_SUPPORTED; }
-
-        public NTStatus DeviceIOControl(object handle, uint ctlCode, byte[] input, out byte[] output, int maxOutputLength) { output = null; return NTStatus.STATUS_NOT_SUPPORTED; }
     }
 }
