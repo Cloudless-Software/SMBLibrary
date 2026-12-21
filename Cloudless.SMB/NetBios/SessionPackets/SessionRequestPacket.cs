@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -15,8 +17,8 @@ namespace Cloudless.SMB.NetBios;
 /// </summary>
 public class SessionRequestPacket : SessionPacket
 {
-    public string CalledName;
-    public string CallingName;
+    public string CalledName = String.Empty;
+    public string CallingName = String.Empty;
 
     public SessionRequestPacket()
     {
@@ -25,8 +27,10 @@ public class SessionRequestPacket : SessionPacket
 
     public SessionRequestPacket(byte[] buffer, int offset) : base(buffer, offset)
     {
-        CalledName = NetBiosUtils.DecodeName(this.Trailer, ref offset);
-        CallingName = NetBiosUtils.DecodeName(this.Trailer, ref offset);
+        // The names are in the trailer, which starts at 0 whatever the packet's offset in buffer.
+        int trailerOffset = 0;
+        CalledName = NetBiosUtils.DecodeName(this.Trailer, ref trailerOffset);
+        CallingName = NetBiosUtils.DecodeName(this.Trailer, ref trailerOffset);
     }
 
     public override byte[] GetBytes()

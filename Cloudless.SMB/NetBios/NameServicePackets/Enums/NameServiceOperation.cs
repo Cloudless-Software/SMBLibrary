@@ -1,4 +1,6 @@
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 public enum NameServiceOperation : byte

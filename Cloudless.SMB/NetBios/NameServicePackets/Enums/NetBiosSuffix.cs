@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>

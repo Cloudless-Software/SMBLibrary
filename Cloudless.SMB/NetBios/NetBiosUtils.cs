@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 public class NetBiosUtils
@@ -161,7 +163,7 @@ public class NetBiosUtils
             // The high order two bits of the length field must be zero
             if (labelLength > 63)
             {
-                throw new ArgumentException("Invalid NetBIOS label length");
+                throw new InvalidDataException("Invalid NetBIOS label length");
             }
 
             string label = ByteReader.ReadAnsiString(buffer, offset, labelLength);
@@ -176,6 +178,11 @@ public class NetBiosUtils
 
     public static string FirstLevelDecoding(string name)
     {
+        if (name.Length % 2 != 0)
+        {
+            throw new InvalidDataException("Invalid first-level encoded NetBIOS name length");
+        }
+
         StringBuilder builder = new StringBuilder();
 
         for(int index = 0; index < name.Length; index += 2)

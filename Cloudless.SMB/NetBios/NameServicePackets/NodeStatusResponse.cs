@@ -9,6 +9,8 @@
 using System.Text;
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -65,7 +67,7 @@ public class NodeStatusResponse
         stream.WriteByte((byte)Names.Count);
         foreach (KeyValuePair<string, NameFlags> entry in Names)
         {
-            ByteWriter.WriteAnsiString(stream, entry.Key);
+            ByteWriter.WriteAnsiString(stream, entry.Key, 16);
             BigEndianWriter.WriteUInt16(stream, (ushort)entry.Value);
         }
 

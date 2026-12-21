@@ -1,13 +1,15 @@
 /* Copyright (C) 2014-2024 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using System.Buffers;
 using Cloudless.SMB.Utilities;
+
+#nullable enable
 
 namespace Cloudless.SMB.NetBios;
 
@@ -16,7 +18,7 @@ namespace Cloudless.SMB.NetBios;
 /// </remarks>
 public class NBTConnectionReceiveBuffer : IDisposable
 {
-    private byte[] m_buffer;
+    private byte[]? m_buffer;
     private int m_readOffset = 0;
     private int m_bytesInBuffer = 0;
     private int? m_packetLength;
@@ -38,14 +40,15 @@ public class NBTConnectionReceiveBuffer : IDisposable
 
     public void IncreaseBufferSize(int bufferLength)
     {
+        byte[] oldBuffer = Buffer;
         byte[] buffer = ArrayPool<byte>.Shared.Rent(bufferLength);
         if (m_bytesInBuffer > 0)
         {
-            Array.Copy(m_buffer, m_readOffset, buffer, 0, m_bytesInBuffer);
+            Array.Copy(oldBuffer, m_readOffset, buffer, 0, m_bytesInBuffer);
             m_readOffset = 0;
         }
 
-        ArrayPool<byte>.Shared.Return(m_buffer);
+        ArrayPool<byte>.Shared.Return(oldBuffer);
         m_buffer = buffer;
     }
 
@@ -60,7 +63,7 @@ public class NBTConnectionReceiveBuffer : IDisposable
         {
             if (!m_packetLength.HasValue)
             {
-                m_packetLength = SessionPacket.GetSessionPacketLength(m_buffer, m_readOffset);
+                m_packetLength = SessionPacket.GetSessionPacketLength(Buffer, m_readOffset);
             }
             return m_bytesInBuffer >= m_packetLength.Value;
         }
@@ -70,13 +73,13 @@ public class NBTConnectionReceiveBuffer : IDisposable
     /// <summary>
     /// HasCompletePacket must be called and return true before calling DequeuePacket
     /// </summary>
-    /// <exception cref="System.IO.InvalidDataException"></exception>
+    /// <exception cref="System.IO.InvalidDataException">The packet is malformed.</exception>
     public SessionPacket DequeuePacket()
     {
         SessionPacket packet;
         try
         {
-            packet = SessionPacket.GetSessionPacket(m_buffer, m_readOffset);
+            packet = SessionPacket.GetSessionPacket(Buffer, m_readOffset);
         }
         catch (Exception ex) when (ex is IndexOutOfRangeException || ex is ArgumentOutOfRangeException)
         {
@@ -87,30 +90,31 @@ public class NBTConnectionReceiveBuffer : IDisposable
     }
 
     /// <summary>
-    /// HasCompletePDU must be called and return true before calling DequeuePDUBytes
+    /// HasCompletePacket must be called and return true before calling DequeuePacketBytes
     /// </summary>
     public byte[] DequeuePacketBytes()
     {
-        byte[] packetBytes = ByteReader.ReadBytes(m_buffer, m_readOffset, m_packetLength.Value);
+        byte[] packetBytes = ByteReader.ReadBytes(Buffer, m_readOffset, PacketLength);
         RemovePacketBytes();
         return packetBytes;
     }
 
     private void RemovePacketBytes()
     {
-        m_bytesInBuffer -= m_packetLength.Value;
+        int packetLength = PacketLength;
+        m_bytesInBuffer -= packetLength;
+        m_packetLength = null;
         if (m_bytesInBuffer == 0)
         {
             m_readOffset = 0;
-            m_packetLength = null;
         }
         else
         {
-            m_readOffset += m_packetLength.Value;
-            m_packetLength = null;
+            m_readOffset += packetLength;
             if (!HasCompletePacket())
             {
-                Array.Copy(m_buffer, m_readOffset, m_buffer, 0, m_bytesInBuffer);
+                byte[] buffer = Buffer;
+                Array.Copy(buffer, m_readOffset, buffer, 0, m_bytesInBuffer);
                 m_readOffset = 0;
             }
         }
@@ -125,10 +129,24 @@ public class NBTConnectionReceiveBuffer : IDisposable
         }
     }
 
+    private int PacketLength
+    {
+        get
+        {
+            if (!m_packetLength.HasValue)
+            {
+                throw new InvalidOperationException("HasCompletePacket must return true before a packet is dequeued");
+            }
+            return m_packetLength.Value;
+        }
+    }
+
+    /// <exception cref="ObjectDisposedException">The buffer was disposed.</exception>
     public byte[] Buffer
     {
         get
         {
+            ObjectDisposedException.ThrowIf(m_buffer == null, this);
             return m_buffer;
         }
     }
@@ -153,7 +171,7 @@ public class NBTConnectionReceiveBuffer : IDisposable
     {
         get
         {
-            return m_buffer.Length - (m_readOffset + m_bytesInBuffer);
+            return Buffer.Length - (m_readOffset + m_bytesInBuffer);
         }
     }
 }

@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -15,7 +17,7 @@ namespace Cloudless.SMB.NetBios;
 /// </summary>
 public class QuestionSection
 {
-    public string Name;
+    public string Name = String.Empty;
     public NameRecordType Type;
     public QuestionClass Class;
 

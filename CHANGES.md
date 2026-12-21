@@ -39,6 +39,18 @@ changed as follows:
   `ArgumentNullException` on null.
 - Nullable reference checks are on for every file in `Utilities` (`#nullable enable`).
 - New tests: `ByteUtilsTests` (14 tests of the byte helpers).
+- NetBIOS fixes:
+  - `SessionRequestPacket`, `NegativeSessionResponsePacket` and `SessionRetargetResponsePacket` read their fields
+    from the start of the trailer. They used the packet's offset in the receive buffer, so a packet that was not
+    first in the buffer was read wrongly.
+  - `NodeStatistics` reads `NumberOfGoodSends` and `NumberOfGoodReceives` as 32-bit values, as RFC 1002 defines
+    them and as they were already written. Every field after them was read from the wrong place.
+  - `NodeStatusResponse` writes each name as a fixed 16-byte field.
+  - A malformed NetBIOS name (label longer than 63 bytes, odd encoded length) throws `InvalidDataException`.
+  - `NBTConnectionReceiveBuffer` throws `ObjectDisposedException` when used after `Dispose` (it was a
+    `NullReferenceException`), and `InvalidOperationException` if a packet is dequeued before `HasCompletePacket`.
+- Nullable reference checks are on for every file in `NetBios`.
+- New tests in `NetBiosTests` (9 tests: RFC 1001 name encoding, session packets, receive buffer, node status).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
   was removed; the modern branch is kept.
 - Renamed to Cloudless.SMB. The namespaces `SMBLibrary.*` are now `Cloudless.SMB.*`, and the `Utilities` namespace is

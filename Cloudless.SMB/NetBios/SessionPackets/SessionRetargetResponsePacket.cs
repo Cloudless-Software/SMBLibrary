@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -25,8 +27,8 @@ public class SessionRetargetResponsePacket : SessionPacket
 
     public SessionRetargetResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
     {
-        IPAddress = BigEndianConverter.ToUInt32(this.Trailer, offset + 0);
-        Port = BigEndianConverter.ToUInt16(this.Trailer, offset + 4);
+        IPAddress = BigEndianConverter.ToUInt32(this.Trailer, 0);
+        Port = BigEndianConverter.ToUInt16(this.Trailer, 4);
     }
 
     public override byte[] GetBytes()

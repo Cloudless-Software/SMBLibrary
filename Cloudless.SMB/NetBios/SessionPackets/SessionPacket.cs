@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -25,7 +27,7 @@ public abstract class SessionPacket
 
     public SessionPacketTypeName Type;
     private int TrailerLength; // Session packet: 17 bits, Direct TCP transport packet: 3 bytes
-    public byte[] Trailer;
+    public byte[] Trailer = Array.Empty<byte>();
 
     public SessionPacket()
     {

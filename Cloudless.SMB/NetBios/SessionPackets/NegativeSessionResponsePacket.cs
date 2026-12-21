@@ -8,6 +8,8 @@
  */
 using Cloudless.SMB.Utilities;
 
+#nullable enable
+
 namespace Cloudless.SMB.NetBios;
 
 /// <summary>
@@ -24,7 +26,7 @@ public class NegativeSessionResponsePacket : SessionPacket
 
     public NegativeSessionResponsePacket(byte[] buffer, int offset) : base(buffer, offset)
     {
-        ErrorCode = ByteReader.ReadByte(this.Trailer, offset + 0);
+        ErrorCode = ByteReader.ReadByte(this.Trailer, 0);
     }
 
     public override byte[] GetBytes()
