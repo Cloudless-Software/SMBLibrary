@@ -34,7 +34,7 @@ public class ConnectionRejectionTests
         SMBShareCollection shares = new SMBShareCollection();
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
+        m_server.Start(IPAddress.Loopback, m_serverPort, null);
     }
 
     [TestCleanup]
@@ -150,6 +150,17 @@ public class ConnectionRejectionTests
     }
 
     [TestMethod]
+    public async Task NetBiosSessionRequest_IsDisconnected()
+    {
+        // The server serves Direct TCP only ([MS-SMB2] 2.1), which has no NetBIOS session setup
+        SessionRequestPacket request = new SessionRequestPacket();
+        request.CalledName = NetBiosUtils.GetMSNetBiosName("*SMBSERVER", NetBiosSuffix.FileServerService);
+        request.CallingName = NetBiosUtils.GetMSNetBiosName("CLIENT", NetBiosSuffix.WorkstationService);
+        AssertServerDisconnects(request.GetBytes());
+        await AssertServerStillAcceptsLogonsAsync();
+    }
+
+    [TestMethod]
     public async Task SMB1Negotiate_WithoutSMB2Dialects_IsDisconnected()
     {
         AssertServerDisconnects(CreateSMB1Message(0x72, CreateDialects("PC NETWORK PROGRAM 1.0", "NT LM 0.12")));
@@ -188,7 +199,7 @@ public class ConnectionRejectionTests
             int port = ((IPEndPoint)freePort.LocalEndpoint).Port;
             freePort.Stop();
             SMBServer server = new SMBServer(new SMBShareCollection(), new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password")));
-            server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, port, null);
+            server.Start(IPAddress.Loopback, port, null);
             using Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             Task connect = socket.ConnectAsync(IPAddress.Loopback, port);
             server.Stop();

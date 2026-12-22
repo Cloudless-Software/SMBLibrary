@@ -8,15 +8,10 @@ Cloudless.SMB is an open-source C# SMB 3 server (SMB 3.1.1 and 3.0) and client (
 It gives .NET developers an easy way to share a directory / file system / virtual file system or to connect to an existing share, with any operating system that supports the SMB protocol.  
 It is modular, you can take advantage of Integrated Windows Authentication and the Windows storage subsystem on a Windows host (Cloudless.SMB.Win32) or use independent implementations that allow for cross-platform compatibility.  
 
-Supported SMB / CIFS transport methods:
-=======================================
-- NetBIOS over TCP (port 139)  
-- Direct TCP hosting (port 445)
-
-###### 'NetBIOS over TCP' and 'Direct TCP hosting' are almost identical, the only differences:
-- A 'session request' packet is initiating the NBT connection.
-- A 'keep alive' packet is sent from time to time over NBT connections.
-- SMB2: Direct TCP hosting supports large MTUs.
+Supported SMB transport methods:
+================================
+- Server: Direct TCP hosting (port 445) only.
+- Client: Direct TCP hosting (port 445), and NetBIOS over TCP (port 139) for older NAS devices.
 
 Building:
 =========

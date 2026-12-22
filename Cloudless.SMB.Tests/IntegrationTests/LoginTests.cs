@@ -31,7 +31,7 @@ public class LoginTests
         IGSSMechanism gssMechanism = new IndependentNTLMAuthenticationProvider((username) => "password");
         GSSProvider gssProvider = new GSSProvider(gssMechanism);
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
+        m_server.Start(IPAddress.Loopback, m_serverPort, null);
     }
 
     [TestCleanup]

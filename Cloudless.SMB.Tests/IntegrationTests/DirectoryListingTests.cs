@@ -35,7 +35,7 @@ public class DirectoryListingTests
         shares.Add(new FileSystemShare("Folder", m_store));
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(shares, gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
+        m_server.Start(IPAddress.Loopback, m_serverPort, null);
     }
 
     [TestCleanup]

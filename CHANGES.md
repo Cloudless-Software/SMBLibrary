@@ -407,6 +407,13 @@ changed as follows:
     also run encrypted (1 MB reads and writes, interim and final responses, CANCEL).
   - Checked with Windows 11's own SMB client (build 26100) against the server on another port: SMB 3.1.1 logon,
     folder listing, and a 5 MB file copied both ways byte for byte, signed and with `EncryptData`.
+- The server no longer serves NetBIOS over TCP (port 139). It listens on Direct TCP only, port 445 by default
+  ([MS-SMB2] 2.1). `SMBServer.Start(IPAddress[, TimeSpan?])` replaces `Start(IPAddress, SMBTransportType[, TimeSpan?])`,
+  and the protected `Start(IPAddress, int, TimeSpan?)` lost its transport parameter. The NetBIOS name server
+  (`Server.NameServer`) is removed. A NetBIOS session request or keep alive disconnects the connection, as it did on
+  Direct TCP before. The server always offers large reads and writes (1 MB, LargeMTU), as it did on Direct TCP. The
+  client keeps NetBIOS over TCP and `NameServiceClient`, for NAS devices that serve SMB on port 139. The SMBServer
+  sample has no transport choice and no name server. Test: `ConnectionRejectionTests.NetBiosSessionRequest_IsDisconnected`.
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

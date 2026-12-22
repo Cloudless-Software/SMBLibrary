@@ -32,7 +32,7 @@ public class ServerConnectionTests
         m_serverPort = 1000 + new Random(s_seedGenerator.Next()).Next(50000);
         GSSProvider gssProvider = new GSSProvider(new IndependentNTLMAuthenticationProvider((username) => "password"));
         m_server = new SMBServer(new SMBShareCollection(), gssProvider);
-        m_server.Start(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, m_serverPort, null);
+        m_server.Start(IPAddress.Loopback, m_serverPort, null);
     }
 
     [TestCleanup]

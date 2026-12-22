@@ -29,8 +29,7 @@ namespace SMBServer
         private void InitializeComponent()
         {
             this.comboIPAddress = new System.Windows.Forms.ComboBox();
-            this.rbtNetBiosOverTCP = new System.Windows.Forms.RadioButton();
-            this.rbtDirectTCPTransport = new System.Windows.Forms.RadioButton();
+            this.lblTransportType = new System.Windows.Forms.Label();
             this.btnStart = new System.Windows.Forms.Button();
             this.btnStop = new System.Windows.Forms.Button();
             this.lblTransport = new System.Windows.Forms.Label();
@@ -47,27 +46,14 @@ namespace SMBServer
             this.comboIPAddress.Size = new System.Drawing.Size(121, 21);
             this.comboIPAddress.TabIndex = 0;
             // 
-            // rbtNetBiosOverTCP
+            // lblTransportType
             // 
-            this.rbtNetBiosOverTCP.AutoSize = true;
-            this.rbtNetBiosOverTCP.Checked = true;
-            this.rbtNetBiosOverTCP.Location = new System.Drawing.Point(79, 38);
-            this.rbtNetBiosOverTCP.Name = "rbtNetBiosOverTCP";
-            this.rbtNetBiosOverTCP.Size = new System.Drawing.Size(164, 17);
-            this.rbtNetBiosOverTCP.TabIndex = 2;
-            this.rbtNetBiosOverTCP.TabStop = true;
-            this.rbtNetBiosOverTCP.Text = "NetBIOS over TCP (Port 139)";
-            this.rbtNetBiosOverTCP.UseVisualStyleBackColor = true;
-            // 
-            // rbtDirectTCPTransport
-            // 
-            this.rbtDirectTCPTransport.AutoSize = true;
-            this.rbtDirectTCPTransport.Location = new System.Drawing.Point(79, 61);
-            this.rbtDirectTCPTransport.Name = "rbtDirectTCPTransport";
-            this.rbtDirectTCPTransport.Size = new System.Drawing.Size(174, 17);
-            this.rbtDirectTCPTransport.TabIndex = 3;
-            this.rbtDirectTCPTransport.Text = "Direct TCP Transport (Port 445)";
-            this.rbtDirectTCPTransport.UseVisualStyleBackColor = true;
+            this.lblTransportType.AutoSize = true;
+            this.lblTransportType.Location = new System.Drawing.Point(79, 40);
+            this.lblTransportType.Name = "lblTransportType";
+            this.lblTransportType.Size = new System.Drawing.Size(160, 13);
+            this.lblTransportType.TabIndex = 2;
+            this.lblTransportType.Text = "Direct TCP Transport (Port 445)";
             // 
             // btnStart
             // 
@@ -125,12 +111,11 @@ namespace SMBServer
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.ClientSize = new System.Drawing.Size(444, 145);
             this.Controls.Add(this.chkIntegratedWindowsAuthentication);
-            this.Controls.Add(this.lblTransport);
+            this.Controls.Add(this.lblTransportType);
             this.Controls.Add(this.lblAddress);
             this.Controls.Add(this.btnStop);
             this.Controls.Add(this.btnStart);
-            this.Controls.Add(this.rbtDirectTCPTransport);
-            this.Controls.Add(this.rbtNetBiosOverTCP);
+            this.Controls.Add(this.lblTransport);
             this.Controls.Add(this.comboIPAddress);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
             this.MaximizeBox = false;
@@ -148,8 +133,7 @@ namespace SMBServer
         #endregion
 
         private System.Windows.Forms.ComboBox comboIPAddress;
-        private System.Windows.Forms.RadioButton rbtNetBiosOverTCP;
-        private System.Windows.Forms.RadioButton rbtDirectTCPTransport;
+        private System.Windows.Forms.Label lblTransportType;
         private System.Windows.Forms.Button btnStart;
         private System.Windows.Forms.Button btnStop;
         private System.Windows.Forms.Label lblTransport;

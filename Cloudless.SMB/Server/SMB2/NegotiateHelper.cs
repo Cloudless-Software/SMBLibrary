@@ -20,18 +20,33 @@ internal class NegotiateHelper
 {
     public const string SMB2002Dialect = "SMB 2.002";
     public const string SMB2xxxDialect = "SMB 2.???";
-    public const uint ServerMaxTransactSize = 65536;
-    public const uint ServerMaxReadSize = 65536;
-    public const uint ServerMaxWriteSize = 65536;
     public const uint ServerMaxTransactSizeLargeMTU = 1048576;
     public const uint ServerMaxReadSizeLargeMTU = 1048576;
     public const uint ServerMaxWriteSizeLargeMTU = 1048576;
 
     /// <summary>
+    /// Direct TCP carries messages of up to 16 MB ([MS-SMB2] 2.1), so the server always offers large reads and writes.
+    /// </summary>
+    private static void SetLargeMTU(NegotiateResponse response, ConnectionState state)
+    {
+        response.Capabilities |= Capabilities.LargeMTU;
+        response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
+        response.MaxReadSize = ServerMaxReadSizeLargeMTU;
+        response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
+        state.MaxReadSize = ServerMaxReadSizeLargeMTU;
+        state.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
+        // [MS-SMB2] 3.3.5.2 Receiving Any Message - If the length of the message exceeds Connection.MaxTransactSize + 256, the server MUST disconnect the connection.
+        int maxPacketSize = SessionPacket.HeaderLength + (int)ServerMaxTransactSizeLargeMTU + 256;
+        if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
+        {
+            state.ReceiveBuffer.IncreaseBufferSize(maxPacketSize);
+        }
+    }
+    /// <summary>
     /// [MS-SMB2] 3.3.5.3.1 The answer to an SMB1 negotiate that lists "SMB 2.???": dialect 0x02FF, after which the client
     /// sends an SMB2 NEGOTIATE that lists the SMB 3 dialects. The dialect stays unset until then.
     /// </summary>
-    internal static SMB2Command GetWildcardNegotiateResponse(GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
+    internal static SMB2Command GetWildcardNegotiateResponse(GSSProvider securityProvider, ConnectionState state, Guid serverGuid, DateTime serverStartTime)
     {
         NegotiateResponse response = new NegotiateResponse();
         response.Header.Credits = 1;
@@ -39,29 +54,7 @@ internal class NegotiateHelper
         // [MS-SMB2] 3.3.5.4 The server requires every session to be signed (RequireMessageSigning)
         response.SecurityMode = SecurityMode.SigningEnabled | SecurityMode.SigningRequired;
         response.ServerGuid = serverGuid;
-        if (transportType == SMBTransportType.DirectTCPTransport)
-        {
-            response.Capabilities = Capabilities.LargeMTU;
-            response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
-            response.MaxReadSize = ServerMaxReadSizeLargeMTU;
-            response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
-            state.MaxReadSize = ServerMaxReadSizeLargeMTU;
-            state.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
-            // [MS-SMB2] 3.3.5.2 Receiving Any Message - If the length of the message exceeds Connection.MaxTransactSize + 256, the server MUST disconnect the connection.
-            int maxPacketSize = SessionPacket.HeaderLength + (int)ServerMaxTransactSizeLargeMTU + 256;
-            if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
-            {
-                state.ReceiveBuffer.IncreaseBufferSize(maxPacketSize);
-            }
-        }
-        else
-        {
-            response.MaxTransactSize = ServerMaxTransactSize;
-            response.MaxReadSize = ServerMaxReadSize;
-            response.MaxWriteSize = ServerMaxWriteSize;
-            state.MaxReadSize = ServerMaxReadSize;
-            state.MaxWriteSize = ServerMaxWriteSize;
-        }
+        SetLargeMTU(response, state);
         response.SystemTime = DateTime.Now;
         response.ServerStartTime = serverStartTime;
         response.SecurityBuffer = securityProvider.GetSPNEGOTokenInitBytes();
@@ -77,7 +70,7 @@ internal class NegotiateHelper
     /// SMB 3.1.1 is served, or SMB 3.0 to a client without it. SMB 2.0.2 and 2.1 are not supported: they have no
     /// encryption.
     /// </summary>
-    internal static SMB2Command GetNegotiateResponse(NegotiateRequest request, GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
+    internal static SMB2Command GetNegotiateResponse(NegotiateRequest request, GSSProvider securityProvider, ConnectionState state, Guid serverGuid, DateTime serverStartTime)
     {
         NegotiateResponse response = new NegotiateResponse();
         if (request.Dialects.Contains(SMB2Dialect.SMB311))
@@ -115,29 +108,7 @@ internal class NegotiateHelper
             // For SMB 3.1.1 the encryption context carries the cipher instead, and the flag is not sent
             response.Capabilities |= Capabilities.Encryption;
         }
-        if (transportType == SMBTransportType.DirectTCPTransport)
-        {
-            response.Capabilities |= Capabilities.LargeMTU;
-            response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
-            response.MaxReadSize = ServerMaxReadSizeLargeMTU;
-            response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
-            state.MaxReadSize = ServerMaxReadSizeLargeMTU;
-            state.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
-            // [MS-SMB2] 3.3.5.2 Receiving Any Message - If the length of the message exceeds Connection.MaxTransactSize + 256, the server MUST disconnect the connection.
-            int maxPacketSize = SessionPacket.HeaderLength + (int)ServerMaxTransactSizeLargeMTU + 256;
-            if (maxPacketSize > state.ReceiveBuffer.Buffer.Length)
-            {
-                state.ReceiveBuffer.IncreaseBufferSize(maxPacketSize);
-            }
-        }
-        else
-        {
-            response.MaxTransactSize = ServerMaxTransactSize;
-            response.MaxReadSize = ServerMaxReadSize;
-            response.MaxWriteSize = ServerMaxWriteSize;
-            state.MaxReadSize = ServerMaxReadSize;
-            state.MaxWriteSize = ServerMaxWriteSize;
-        }
+        SetLargeMTU(response, state);
         response.SystemTime = DateTime.Now;
         response.ServerStartTime = serverStartTime;
         response.SecurityBuffer = securityProvider.GetSPNEGOTokenInitBytes();

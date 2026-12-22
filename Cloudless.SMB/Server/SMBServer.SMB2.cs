@@ -42,7 +42,7 @@ public partial class SMBServer
             return;
         }
 
-        SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
+        SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_serverGuid, m_serverStartTime);
         if (state.Dialect != SMBDialect.NotSet)
         {
             state = new SMB2ConnectionState(state);

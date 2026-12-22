@@ -19,7 +19,6 @@ namespace Cloudless.SMB.Server;
 
 public partial class SMBServer
 {
-    public static readonly int NetBiosOverTCPPort = 139;
     public static readonly int DirectTCPPort = 445;
     private static readonly TimeSpan InactivityMonitoringInterval = TimeSpan.FromSeconds(30);
 
@@ -32,7 +31,6 @@ public partial class SMBServer
     private CancellationTokenSource? m_sendSMBKeepAliveCancellationTokenSource;
 
     private IPAddress? m_serverAddress;
-    private SMBTransportType m_transport;
     private Socket? m_listenerSocket;
     private bool m_listening;
     private DateTime m_serverStartTime;
@@ -57,12 +55,12 @@ public partial class SMBServer
     public bool EncryptData { get; set; }
 
     /// <summary>
-    /// Starts the server. It serves SMB 3.1.1, and SMB 3.0 to clients without it; SMB1, SMB 2.0.2 and SMB 2.1 are
-    /// not supported.
+    /// Starts the server on Direct TCP, port 445. It serves SMB 3.1.1, and SMB 3.0 to clients without it; SMB1,
+    /// SMB 2.0.2, SMB 2.1 and NetBIOS over TCP (port 139) are not supported.
     /// </summary>
-    public void Start(IPAddress serverAddress, SMBTransportType transport)
+    public void Start(IPAddress serverAddress)
     {
-        Start(serverAddress, transport, null);
+        Start(serverAddress, (TimeSpan?)null);
     }
 
     /// <param name="connectionInactivityTimeout">
@@ -71,19 +69,17 @@ public partial class SMBServer
     /// to prevent such connections from hanging around indefinitely, this parameter can be used.
     /// </param>
     /// <exception cref="System.Net.Sockets.SocketException"></exception>
-    public void Start(IPAddress serverAddress, SMBTransportType transport, TimeSpan? connectionInactivityTimeout)
+    public void Start(IPAddress serverAddress, TimeSpan? connectionInactivityTimeout)
     {
-        int port = (transport == SMBTransportType.DirectTCPTransport ? DirectTCPPort : NetBiosOverTCPPort);
-        Start(serverAddress, transport, port, connectionInactivityTimeout);
+        Start(serverAddress, DirectTCPPort, connectionInactivityTimeout);
     }
 
-    protected internal void Start(IPAddress serverAddress, SMBTransportType transport, int port, TimeSpan? connectionInactivityTimeout)
+    protected internal void Start(IPAddress serverAddress, int port, TimeSpan? connectionInactivityTimeout)
     {
         if (!m_listening)
         {
             Log(Severity.Information, "Starting server");
             m_serverAddress = serverAddress;
-            m_transport = transport;
             m_listening = true;
             m_serverStartTime = DateTime.Now;
 
@@ -236,8 +232,7 @@ public partial class SMBServer
                 int numberOfBytesReceived;
                 try
                 {
-                    // Direct TCP transport packet is actually an NBT Session Message Packet,
-                    // So in either case (NetBios over TCP or Direct TCP Transport) we will receive an NBT packet.
+                    // [MS-SMB2] 2.1 A Direct TCP message has the 4-byte header of an NBT session message packet
                     Memory<byte> available = receiveBuffer.Buffer.AsMemory(receiveBuffer.WriteOffset, receiveBuffer.AvailableLength);
                     numberOfBytesReceived = await clientSocket.ReceiveAsync(available, SocketFlags.None).ConfigureAwait(false);
                 }
@@ -516,7 +511,7 @@ public partial class SMBServer
                 if (smb2Dialects.Contains(SMB2.NegotiateHelper.SMB2xxxDialect))
                 {
                     state.LogToServer(Severity.Verbose, "SMB1 negotiate received, moving to SMB2");
-                    SMB2Command response = SMB2.NegotiateHelper.GetWildcardNegotiateResponse(m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
+                    SMB2Command response = SMB2.NegotiateHelper.GetWildcardNegotiateResponse(m_securityProvider, state, m_serverGuid, m_serverStartTime);
                     EnqueueResponse(state, response);
                     return;
                 }
@@ -532,18 +527,10 @@ public partial class SMBServer
                 m_connectionManager.ReleaseConnection(state);
             }
         }
-        else if (packet is SessionRequestPacket && m_transport == SMBTransportType.NetBiosOverTCP)
-        {
-            PositiveSessionResponsePacket response = new PositiveSessionResponsePacket();
-            state.SendQueue.Enqueue(response);
-        }
-        else if (packet is SessionKeepAlivePacket && m_transport == SMBTransportType.NetBiosOverTCP)
-        {
-            // [RFC 1001] NetBIOS session keep alives do not require a response from the NetBIOS peer
-        }
         else
         {
-            state.LogToServer(Severity.Warning, "Inappropriate NetBIOS session packet");
+            // [MS-SMB2] 2.1 Direct TCP carries only session messages
+            state.LogToServer(Severity.Warning, "Rejected packet that is not a Direct TCP session message");
             m_connectionManager.ReleaseConnection(state);
             return;
         }

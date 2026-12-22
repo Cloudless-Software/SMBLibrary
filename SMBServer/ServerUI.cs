@@ -9,7 +9,6 @@
 using System.ComponentModel;
 using System.Drawing;
 using System.Net;
-using System.Net.Sockets;
 using System.Windows.Forms;
 using Cloudless.SMB;
 using Cloudless.SMB.Authentication.GSSAPI;
@@ -24,7 +23,6 @@ namespace SMBServer;
 public partial class ServerUI : Form
 {
     private Cloudless.SMB.Server.SMBServer m_server;
-    private Cloudless.SMB.Server.NameServer m_nameServer;
     private LogWriter m_logWriter;
 
     public ServerUI()
@@ -49,15 +47,7 @@ public partial class ServerUI : Form
     private void btnStart_Click(object sender, EventArgs e)
     {
         IPAddress serverAddress = (IPAddress)comboIPAddress.SelectedValue;
-        SMBTransportType transportType;
-        if (rbtNetBiosOverTCP.Checked)
-        {
-            transportType = SMBTransportType.NetBiosOverTCP;
-        }
-        else
-        {
-            transportType = SMBTransportType.DirectTCPTransport;
-        }
+
 
         NTLMAuthenticationProviderBase authenticationMechanism;
         if (chkIntegratedWindowsAuthentication.Checked)
@@ -107,16 +97,7 @@ public partial class ServerUI : Form
 
         try
         {
-            m_server.Start(serverAddress, transportType);
-            if (transportType == SMBTransportType.NetBiosOverTCP)
-            {
-                if (serverAddress.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Equals(serverAddress, IPAddress.Any))
-                {
-                    IPAddress subnetMask = NetworkInterfaceHelper.GetSubnetMask(serverAddress);
-                    m_nameServer = new NameServer(serverAddress, subnetMask);
-                    m_nameServer.Start();
-                }
-            }
+            m_server.Start(serverAddress);
         }
         catch (Exception ex)
         {
@@ -127,8 +108,6 @@ public partial class ServerUI : Form
         btnStart.Enabled = false;
         btnStop.Enabled = true;
         comboIPAddress.Enabled = false;
-        rbtDirectTCPTransport.Enabled = false;
-        rbtNetBiosOverTCP.Enabled = false;
         chkIntegratedWindowsAuthentication.Enabled = false;
     }
 
@@ -139,14 +118,8 @@ public partial class ServerUI : Form
         btnStart.Enabled = true;
         btnStop.Enabled = false;
         comboIPAddress.Enabled = true;
-        rbtDirectTCPTransport.Enabled = true;
-        rbtNetBiosOverTCP.Enabled = true;
         chkIntegratedWindowsAuthentication.Enabled = true;
 
-        if (m_nameServer != null)
-        {
-            m_nameServer.Stop();
-        }
     }
 
     public static FileSystemShare InitializeShare(ShareSettings shareSettings)
