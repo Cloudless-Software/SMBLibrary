@@ -364,6 +364,10 @@ public partial class SMBServer
             m_connectionManager.ReleaseConnection(state);
             return true;
         }
+        if (state is SMB2ConnectionState signedState)
+        {
+            CheckRequestSignatures(message, requestChain, signedState);
+        }
         int packetLength = packetBytes.Length;
         receiveBuffer.RemovePacket();
 

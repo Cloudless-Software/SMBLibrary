@@ -64,6 +64,28 @@ public class AesCmacTests
         CollectionAssert.AreEqual(RfcMessage, message);
     }
 
+    /// <summary>
+    /// The MAC of two parts read one after the other is the MAC of the whole message.
+    /// </summary>
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(16, 0)]
+    [DataRow(64, 0)]
+    [DataRow(64, 1)]
+    [DataRow(64, 16)]
+    [DataRow(64, 4100)]
+    [DataRow(4096, 33)]
+    public void CalculateAesCmac_TwoParts_MatchesTheWholeMessage(int firstLength, int secondLength)
+    {
+        byte[] key = new byte[16];
+        byte[] message = new byte[firstLength + secondLength];
+        new Random(firstLength).NextBytes(key);
+        new Random(secondLength).NextBytes(message);
+
+        byte[] expected = CalculateBlockByBlock(key, message);
+        CollectionAssert.AreEqual(expected, AesCmac.CalculateAesCmac(key, message.AsSpan(0, firstLength), message.AsSpan(firstLength)));
+    }
+
     private static byte[] CalculateBlockByBlock(byte[] key, byte[] message)
     {
         using Aes aes = Aes.Create();

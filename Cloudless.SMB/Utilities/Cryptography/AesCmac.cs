@@ -32,6 +32,21 @@ public static class AesCmac
     /// </summary>
     public static byte[] CalculateAesCmac(byte[] key, ReadOnlySpan<byte> data)
     {
+        return CalculateAesCmac(key, ReadOnlySpan<byte>.Empty, data);
+    }
+
+    /// <summary>
+    /// The MAC of the two parts read one after the other, so a message can be read in place with its first part
+    /// changed in a copy (such as a header with its signature field cleared).
+    /// </summary>
+    /// <param name="first">A whole number of 16-byte blocks</param>
+    public static byte[] CalculateAesCmac(byte[] key, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
+    {
+        if (first.Length % BlockSize != 0)
+        {
+            throw new ArgumentException("The first part must be a whole number of 16-byte blocks", nameof(first));
+        }
+
         using Aes aes = Aes.Create();
         aes.Key = key;
 
@@ -44,30 +59,27 @@ public static class AesCmac
         ShiftLeftAndReduce(secondSubkey);
 
         // RFC 4493 2.4: every block but the last is CBC encrypted with a zero IV; only the last cipher block is kept
-        int blockCount = Math.Max(1, (data.Length + BlockSize - 1) / BlockSize);
-        bool isLastBlockComplete = data.Length > 0 && data.Length % BlockSize == 0;
-        ReadOnlySpan<byte> leadingBlocks = data.Slice(0, (blockCount - 1) * BlockSize);
+        int length = first.Length + second.Length;
+        int blockCount = Math.Max(1, (length + BlockSize - 1) / BlockSize);
+        bool isLastBlockComplete = length > 0 && length % BlockSize == 0;
+        int leadingLength = (blockCount - 1) * BlockSize;
         Span<byte> chainValue = stackalloc byte[BlockSize];
-        byte[] cipherText = ArrayPool<byte>.Shared.Rent(Math.Min(ChunkSize, Math.Max(BlockSize, leadingBlocks.Length)));
-        try
+        ReadOnlySpan<byte> lastData;
+        if (leadingLength >= first.Length)
         {
-            while (leadingBlocks.Length > 0)
-            {
-                int length = Math.Min(ChunkSize, leadingBlocks.Length);
-                Span<byte> output = cipherText.AsSpan(0, length);
-                aes.EncryptCbc(leadingBlocks.Slice(0, length), chainValue, output, PaddingMode.None);
-                output.Slice(length - BlockSize).CopyTo(chainValue);
-                leadingBlocks = leadingBlocks.Slice(length);
-            }
+            EncryptCbc(aes, first, chainValue);
+            EncryptCbc(aes, second.Slice(0, leadingLength - first.Length), chainValue);
+            lastData = second.Slice(leadingLength - first.Length);
         }
-        finally
+        else
         {
-            ArrayPool<byte>.Shared.Return(cipherText);
+            // The second part is empty, and the last block is the first part's last block
+            EncryptCbc(aes, first.Slice(0, leadingLength), chainValue);
+            lastData = first.Slice(leadingLength);
         }
 
         // The last block is XORed with K1 when it is complete, or padded with 10^i and XORed with K2
         Span<byte> lastBlock = stackalloc byte[BlockSize];
-        ReadOnlySpan<byte> lastData = data.Slice((blockCount - 1) * BlockSize);
         lastData.CopyTo(lastBlock);
         ReadOnlySpan<byte> subkey = firstSubkey;
         if (!isLastBlockComplete)
@@ -85,6 +97,32 @@ public static class AesCmac
         return mac;
     }
 
+    /// <summary>
+    /// CBC encrypts whole blocks, chaining from and into chainValue.
+    /// </summary>
+    private static void EncryptCbc(Aes aes, ReadOnlySpan<byte> blocks, Span<byte> chainValue)
+    {
+        if (blocks.Length == 0)
+        {
+            return;
+        }
+        byte[] cipherText = ArrayPool<byte>.Shared.Rent(Math.Min(ChunkSize, blocks.Length));
+        try
+        {
+            while (blocks.Length > 0)
+            {
+                int length = Math.Min(ChunkSize, blocks.Length);
+                Span<byte> output = cipherText.AsSpan(0, length);
+                aes.EncryptCbc(blocks.Slice(0, length), chainValue, output, PaddingMode.None);
+                output.Slice(length - BlockSize).CopyTo(chainValue);
+                blocks = blocks.Slice(length);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(cipherText);
+        }
+    }
     /// <summary>
     /// Shifts the block left by one bit, and XORs the last byte with 0x87 if the bit shifted out was set.
     /// </summary>

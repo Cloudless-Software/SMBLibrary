@@ -31,6 +31,17 @@ public partial class SMBServer
             return;
         }
 
+        if (request.Header.IsSigned)
+        {
+            // [MS-SMB2] 3.3.5.2.4 If the request is an SMB2 NEGOTIATE with SMB2_FLAGS_SIGNED set, the server MUST fail
+            // the request with STATUS_INVALID_PARAMETER.
+            state.LogToServer(Severity.Verbose, "Rejected signed NEGOTIATE request");
+            ErrorResponse errorResponse = new ErrorResponse(request.CommandName, NTStatus.STATUS_INVALID_PARAMETER);
+            UpdateSMB2Header(errorResponse, request, state);
+            EnqueueResponse(state, errorResponse);
+            return;
+        }
+
         SMB2Command response = NegotiateHelper.GetNegotiateResponse(request, m_securityProvider, state, m_transport, m_serverGuid, m_serverStartTime);
         if (state.Dialect != SMBDialect.NotSet)
         {
@@ -39,6 +50,59 @@ public partial class SMBServer
         }
         UpdateSMB2Header(response, request, state);
         EnqueueResponse(state, response);
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.2.4 Checks the signature of every request in the chain, while its bytes are still in the receive
+    /// buffer. A request whose signature is wrong, or that is not signed on a session that must be signed, is failed
+    /// when its turn comes, with the status set here.
+    /// </summary>
+    private static void CheckRequestSignatures(ReadOnlySpan<byte> message, List<SMB2Command> requestChain, SMB2ConnectionState state)
+    {
+        int offset = 0;
+        ulong previousSessionID = 0;
+        foreach (SMB2Command request in requestChain)
+        {
+            // Each request is signed from its header to the next request's header (padding included), or to the end
+            int length = (request.Header.NextCommand != 0) ? (int)request.Header.NextCommand : message.Length - offset;
+            ulong sessionID = request.Header.SessionID;
+            if (request.Header.IsRelatedOperations && sessionID == UInt64.MaxValue)
+            {
+                // [MS-SMB2] 3.3.5.2.7.2 A related request uses the session of the request before it
+                sessionID = previousSessionID;
+            }
+            previousSessionID = sessionID;
+            request.SignatureCheckStatus = GetSignatureCheckStatus(message.Slice(offset, length), request, sessionID, state);
+            offset += length;
+        }
+    }
+
+    private static NTStatus GetSignatureCheckStatus(ReadOnlySpan<byte> messageBytes, SMB2Command request, ulong sessionID, SMB2ConnectionState state)
+    {
+        SMB2Session? session = (sessionID != 0) ? state.GetSession(sessionID) : null;
+        if (request.Header.IsSigned)
+        {
+            if (session == null)
+            {
+                return NTStatus.STATUS_USER_SESSION_DELETED;
+            }
+            if (session.SigningKey == null)
+            {
+                // A guest session has no signing key
+                return NTStatus.STATUS_NOT_SUPPORTED;
+            }
+            if (!SMB2Cryptography.VerifySignature(messageBytes, ToSMB2Dialect(state.Dialect), session.SigningKey))
+            {
+                return NTStatus.STATUS_ACCESS_DENIED;
+            }
+            return NTStatus.STATUS_SUCCESS;
+        }
+
+        if (session != null && session.SigningRequired)
+        {
+            return NTStatus.STATUS_ACCESS_DENIED;
+        }
+        return NTStatus.STATUS_SUCCESS;
     }
 
     private async Task ProcessSMB2RequestChainAsync(QueuedRequestChain requestChain, SMB2ConnectionState state)
@@ -138,6 +202,12 @@ public partial class SMBServer
     /// <param name="cancellationToken">Cancelled by SMB2 CANCEL for the request, and when the connection closes</param>
     private async ValueTask<SMB2Command?> ProcessSMB2CommandAsync(SMB2Command command, SMB2ConnectionState state, CancellationToken cancellationToken)
     {
+        if (command.SignatureCheckStatus != NTStatus.STATUS_SUCCESS)
+        {
+            state.LogToServer(Severity.Warning, "{0} refused, its signature is wrong or missing: {1}. (SessionID: {2}, MessageID: {3})", command.CommandName, command.SignatureCheckStatus, command.Header.SessionID, command.Header.MessageID);
+            // [MS-SMB2] 3.3.5.16 A CANCEL gets no response
+            return (command is CancelRequest) ? null : new ErrorResponse(command.CommandName, command.SignatureCheckStatus);
+        }
         if (cancellationToken.IsCancellationRequested)
         {
             // Cancelled while it waited in its lane
@@ -196,7 +266,13 @@ public partial class SMBServer
             state.LogToServer(Severity.Information, "Logoff: User '{0}' logged off. (SessionID: {1})", session.UserName, command.Header.SessionID);
             m_securityProvider.DeleteSecurityContext(ref session.SecurityContext.AuthenticationContext);
             await state.RemoveSessionAsync(command.Header.SessionID).ConfigureAwait(false);
-            return new LogoffResponse();
+            LogoffResponse logoffResponse = new LogoffResponse();
+            if (session.SigningRequired)
+            {
+                // The session is gone, but its last response is signed like the ones before it
+                logoffResponse.EndedSessionSigningKey = session.SigningKey;
+            }
+            return logoffResponse;
         }
         else if (command.Header.IsAsync)
         {
@@ -281,10 +357,7 @@ public partial class SMBServer
             if (sessionID != 0)
             {
                 SMB2Session? session = ((SMB2ConnectionState)state).GetSession(sessionID);
-                if (session != null)
-                {
-                    signingKey = session.SigningKey;
-                }
+                signingKey = responseChain[0].EndedSessionSigningKey ?? session?.SigningKey;
             }
         }
 
@@ -345,7 +418,7 @@ public partial class SMBServer
         if (state is SMB2ConnectionState)
         {
             SMB2Session? session = ((SMB2ConnectionState)state).GetSession(response.Header.SessionID);
-            if (session != null && session.SigningRequired)
+            if ((session != null && session.SigningRequired) || response.EndedSessionSigningKey != null)
             {
                 signingRequired = true;
             }

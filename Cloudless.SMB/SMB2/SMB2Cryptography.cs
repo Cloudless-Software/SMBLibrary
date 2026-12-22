@@ -26,15 +26,24 @@ internal class SMB2Cryptography
         return ByteReader.ReadBytes(hash, 0, SMB2Header.SignatureLength);
     }
 
-    /// <remarks>
-    /// The signature field of the message is cleared.
-    /// </remarks>
-    public static bool VerifySignature(Span<byte> messageBytes, SMB2Dialect dialect, byte[] signingKey)
+    /// <summary>
+    /// [MS-SMB2] 3.1.5.1 Checks the signature of one message: from its SMB2 header to the next message of the chain,
+    /// or to the end. The message is read in place and is not changed.
+    /// </summary>
+    public static bool VerifySignature(ReadOnlySpan<byte> messageBytes, SMB2Dialect dialect, byte[] signingKey)
     {
-        byte[] signature = ByteReader.ReadBytes(messageBytes, SMB2Header.SignatureOffset, SMB2Header.SignatureLength);
-        messageBytes.Slice(SMB2Header.SignatureOffset, SMB2Header.SignatureLength).Clear();
-        byte[] expectedSignature = CalculateSignature(signingKey, dialect, messageBytes, 0, messageBytes.Length);
-        return ByteUtils.AreByteArraysEqual(signature, expectedSignature);
+        RequireSMB3(dialect);
+        if (messageBytes.Length < SMB2Header.Length)
+        {
+            return false;
+        }
+        // The signature is computed with the signature field set to zero. The header is a whole number of AES blocks,
+        // so a copy of it is read first and the rest of the message in place.
+        Span<byte> header = stackalloc byte[SMB2Header.Length];
+        messageBytes.Slice(0, SMB2Header.Length).CopyTo(header);
+        header.Slice(SMB2Header.SignatureOffset, SMB2Header.SignatureLength).Clear();
+        byte[] mac = AesCmac.CalculateAesCmac(signingKey, header, messageBytes.Slice(SMB2Header.Length));
+        return CryptographicOperations.FixedTimeEquals(mac.AsSpan(0, SMB2Header.SignatureLength), messageBytes.Slice(SMB2Header.SignatureOffset, SMB2Header.SignatureLength));
     }
 
     public static byte[] GenerateSigningKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)

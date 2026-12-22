@@ -36,7 +36,8 @@ internal class NegotiateHelper
         NegotiateResponse response = new NegotiateResponse();
         response.Header.Credits = 1;
         response.DialectRevision = SMB2Dialect.SMB2xx;
-        response.SecurityMode = SecurityMode.SigningEnabled;
+        // [MS-SMB2] 3.3.5.4 The server requires every session to be signed (RequireMessageSigning)
+        response.SecurityMode = SecurityMode.SigningEnabled | SecurityMode.SigningRequired;
         response.ServerGuid = serverGuid;
         if (transportType == SMBTransportType.DirectTCPTransport)
         {
@@ -84,7 +85,8 @@ internal class NegotiateHelper
             state.LogToServer(Severity.Verbose, "Negotiate failure: the client does not offer SMB 3.0");
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
         }
-        response.SecurityMode = SecurityMode.SigningEnabled;
+        // [MS-SMB2] 3.3.5.4 The server requires every session to be signed (RequireMessageSigning)
+        response.SecurityMode = SecurityMode.SigningEnabled | SecurityMode.SigningRequired;
         response.ServerGuid = serverGuid;
         if (transportType == SMBTransportType.DirectTCPTransport)
         {

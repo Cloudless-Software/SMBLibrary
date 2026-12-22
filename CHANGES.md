@@ -351,6 +351,23 @@ changed as follows:
     connection list, where it was not yet).
   - New tests: `ServerConnectionTests` (2: 100 idle connections do not each hold a thread, which fails on the old
     code; stopping the server closes its clients).
+- The server requires message signing ([MS-SMB2] RequireMessageSigning), and checks the signature of every request.
+  Before, it signed only when the client asked for it, and it never checked a request's signature, so a request
+  changed on the way was carried out.
+  - NEGOTIATE answers with SIGNING_REQUIRED, and every session that is not a guest session is signed, whatever
+    the client asked for. A guest session has no key to sign with and stays unsigned, as in [MS-SMB2] 3.3.5.5.3.
+  - [MS-SMB2] 3.3.5.2.4: a request with a wrong signature, or an unsigned request on a session that must be signed,
+    fails with STATUS_ACCESS_DENIED and the connection stays open; a signed request for an unknown session fails
+    with STATUS_USER_SESSION_DELETED, and one on a guest session with STATUS_NOT_SUPPORTED. Such a CANCEL is
+    dropped, since a CANCEL gets no response. A signed NEGOTIATE fails with STATUS_INVALID_PARAMETER.
+  - Each request of a compound is checked on its own bytes, read in place in the receive buffer.
+  - The LOGOFF response is signed with the key of the session it ends.
+  - `SMB2Cryptography.VerifySignature` takes a `ReadOnlySpan<byte>` and leaves the message as it is (it used to
+    clear the signature field), and compares in constant time. `AesCmac.CalculateAesCmac` has a two-part overload.
+  - Tests: `RequireSigningTests` (3 new, which fail on the old code: a client that does not require signing still
+    signs, a request changed on the way and a request with its signature removed both fail with
+    STATUS_ACCESS_DENIED; plus a guest session stays unsigned) and `AesCmacTests` (7 cases: two parts give the MAC
+    of the whole message).
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)

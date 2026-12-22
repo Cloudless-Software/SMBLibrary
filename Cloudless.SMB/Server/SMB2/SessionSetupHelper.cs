@@ -85,10 +85,11 @@ internal class SessionSetupHelper
                     // A logon that is not a guest logon always has a user name and a session key, the signing key is made from it.
                     throw new InvalidOperationException("The security provider authenticated a user without a user name or session key");
                 }
-                bool signingRequired = (request.SecurityMode & SecurityMode.SigningRequired) > 0;
+                // [MS-SMB2] 3.3.5.5.3 The server requires signing (RequireMessageSigning), so every session that is not a
+                // guest session is signed, whatever the client asked for
                 SMB2Dialect smb2Dialect = SMBServer.ToSMB2Dialect(state.Dialect);
                 byte[] signingKey = SMB2Cryptography.GenerateSigningKey(sessionKey, smb2Dialect, null);
-                state.CreateSession(sessionID, userName, machineName, sessionKey, accessToken, signingRequired, signingKey);
+                state.CreateSession(sessionID, userName, machineName, sessionKey, accessToken, true, signingKey);
             }
             else
             {

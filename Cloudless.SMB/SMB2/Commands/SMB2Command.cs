@@ -15,6 +15,18 @@ public abstract class SMB2Command
 {
     public SMB2Header Header;
 
+    /// <summary>
+    /// Set by the server when it receives the request: STATUS_SUCCESS, or the status to fail the request with because
+    /// its signature is wrong or missing ([MS-SMB2] 3.3.5.2.4).
+    /// </summary>
+    internal NTStatus SignatureCheckStatus = NTStatus.STATUS_SUCCESS;
+
+    /// <summary>
+    /// Set by the server on a response whose session ended with it (LOGOFF): the key of that session, which the
+    /// response is still signed with.
+    /// </summary>
+    internal byte[]? EndedSessionSigningKey;
+
     public SMB2Command(SMB2CommandName commandName)
     {
         Header = new SMB2Header(commandName);

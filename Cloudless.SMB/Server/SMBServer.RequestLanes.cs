@@ -76,6 +76,12 @@ public partial class SMBServer
     {
         if (requestChain.Count == 1 && requestChain[0] is CancelRequest cancelRequest)
         {
+            if (cancelRequest.SignatureCheckStatus != NTStatus.STATUS_SUCCESS)
+            {
+                // [MS-SMB2] 3.3.5.16 A CANCEL gets no response, so a CANCEL that fails the signature check is dropped
+                state.LogToServer(Severity.Warning, "CANCEL ignored, its signature is wrong or missing: {0}. (SessionID: {1}, MessageID: {2})", cancelRequest.SignatureCheckStatus, cancelRequest.Header.SessionID, cancelRequest.Header.MessageID);
+                return true;
+            }
             CancelHelper.CancelRequest(cancelRequest, state);
             return true;
         }
