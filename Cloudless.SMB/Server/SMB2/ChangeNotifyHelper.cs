@@ -21,7 +21,8 @@ internal class ChangeNotifyHelper
     /// <remarks>
     /// 'NoRemoteChangeNotify' can be set in the registry to prevent the client from sending ChangeNotify requests altogether.
     /// </remarks>
-    internal static async ValueTask<SMB2Command> GetChangeNotifyResponseAsync(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session)
+    /// <param name="cancellationToken">Cancelled by an SMB2 CANCEL that names the request by its MessageID</param>
+    internal static async ValueTask<SMB2Command> GetChangeNotifyResponseAsync(ChangeNotifyRequest request, ISMBShare share, SMB2ConnectionState state, SMB2Session session, CancellationToken cancellationToken)
     {
         OpenFileObject? openFile = session.GetOpenFileObject(request.FileId);
         if (openFile == null)
@@ -30,15 +31,16 @@ internal class ChangeNotifyHelper
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_FILE_CLOSED);
         }
         bool watchTree = (request.Flags & ChangeNotifyFlags.WatchTree) > 0;
-        SMB2AsyncContext? asyncContext = state.CreateAsyncContext(request.Header.MessageID, request.FileId, request.Header.SessionID, request.Header.TreeID);
+        SMB2AsyncContext? asyncContext = state.CreateAsyncContext(request.Header.MessageID, request.FileId, request.Header.SessionID, request.Header.TreeID, request.IsEncrypted, cancellationToken);
         if (asyncContext == null)
         {
             // Every async ID is in use
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_INSUFFICIENT_RESOURCES);
         }
 
-        // The watch is cancelled by SMB2 CANCEL for its async ID, by closing the file and by the connection closing,
-        // not by what cancels this lane's request
+        // The watch is cancelled by SMB2 CANCEL, by closing the file and by the connection closing. A CANCEL that
+        // arrives while the request is still in its lane cancels it through the lane's token, which the context is
+        // linked to; one that arrives later finds the context by MessageID or async ID.
         Task<NTResult<byte[]>> notify = share.FileStore.NotifyChangeAsync(openFile.Handle, request.CompletionFilter, watchTree, (int)request.OutputBufferLength, asyncContext.CancellationToken).AsTask();
         if (notify.IsCompleted)
         {
@@ -121,7 +123,9 @@ internal class ChangeNotifyHelper
             response.Header.AsyncID = asyncContext.AsyncID;
             response.Header.MessageID = asyncContext.MessageID;
             response.Header.SessionID = asyncContext.SessionID;
-            response.Header.IsSigned = session.SigningRequired;
+            // [MS-SMB2] 3.3.4.1.4 Encrypted like the request, or because the session must be encrypted
+            response.IsEncrypted = asyncContext.IsEncrypted || session.EncryptData;
+            response.Header.IsSigned = session.SigningRequired && !response.IsEncrypted;
             SMBServer.EnqueueResponse(connection, response);
         }
         catch (OperationCanceledException) when (connection.ConnectionClosing.IsCancellationRequested)

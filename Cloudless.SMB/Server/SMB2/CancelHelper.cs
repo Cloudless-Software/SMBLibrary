@@ -34,9 +34,12 @@ internal class CancelHelper
         }
         else
         {
-            // The request has had no interim response: it is waiting in its lane or being processed, and has the
-            // CANCEL's MessageID
-            if (state.CancelQueuedRequest(request.Header.MessageID, request.Header.SessionID))
+            // The client has not had the interim response: the request is waiting in its lane or being processed, or
+            // has gone async since. Before, a CANCEL that came after the request went async was lost, and the request
+            // went on.
+            bool queued = state.CancelQueuedRequest(request.Header.MessageID, request.Header.SessionID);
+            bool isAsync = state.CancelAsyncRequest(request.Header.MessageID, request.Header.SessionID);
+            if (queued || isAsync)
             {
                 state.LogToServer(Severity.Information, "Cancel: Cancelling MessageID {0}.", request.Header.MessageID);
             }

@@ -18,7 +18,44 @@ namespace Cloudless.SMB.Server.SMB2;
 /// </summary>
 internal class SessionSetupHelper
 {
-    internal static SMB2Command GetSessionSetupResponse(SessionSetupRequest request, GSSProvider securityProvider, SMB2ConnectionState state)
+    /// <param name="encryptData">
+    /// [MS-SMB2] 3.3.1.5 EncryptData and RejectUnencryptedAccess: every session that is not a guest session is
+    /// encrypted, and a client that cannot encrypt is refused
+    /// </param>
+    internal static SMB2Command GetSessionSetupResponse(SessionSetupRequest request, GSSProvider securityProvider, SMB2ConnectionState state, bool encryptData)
+    {
+        // [MS-SMB2] 3.3.5.5.3 SMB 3.1.1: each session setup request is hashed into the hash of its session setup,
+        // which starts from the hash of the NEGOTIATE
+        byte[]? sessionHash = null;
+        if (state.Dialect == SMBDialect.SMB311)
+        {
+            byte[]? previousHash = (request.Header.SessionID == 0) ? state.PreauthIntegrityHashValue : state.GetPreauthSessionHash(request.Header.SessionID);
+            if (previousHash == null || request.ReceivedMessageBytes == null)
+            {
+                // A session setup that the server did not start, or one already finished
+                return new ErrorResponse(request.CommandName, NTStatus.STATUS_USER_SESSION_DELETED);
+            }
+            sessionHash = SMB2Cryptography.ComputePreauthIntegrityHash(previousHash, request.ReceivedMessageBytes);
+        }
+
+        SMB2Command result = GetSessionSetupResponse(request, securityProvider, state, encryptData, sessionHash);
+        if (sessionHash != null)
+        {
+            if (result.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)
+            {
+                // The response is hashed in once it is written (see SMBServer.EnqueueResponseChain)
+                state.SetPreauthSessionHash(result.Header.SessionID, sessionHash);
+            }
+            else if (request.Header.SessionID != 0)
+            {
+                // The session setup is over, whether it succeeded or failed
+                state.RemovePreauthSessionHash(request.Header.SessionID);
+            }
+        }
+        return result;
+    }
+
+    private static SMB2Command GetSessionSetupResponse(SessionSetupRequest request, GSSProvider securityProvider, SMB2ConnectionState state, bool encryptData, byte[]? sessionHash)
     {
         // [MS-SMB2] Windows [..] will also accept raw Kerberos messages and implicit NTLM messages as part of GSS authentication.
         SessionSetupResponse response = new SessionSetupResponse();
@@ -85,16 +122,37 @@ internal class SessionSetupHelper
                     // A logon that is not a guest logon always has a user name and a session key, the signing key is made from it.
                     throw new InvalidOperationException("The security provider authenticated a user without a user name or session key");
                 }
-                // [MS-SMB2] 3.3.5.5.3 The server requires signing (RequireMessageSigning), so every session that is not a
-                // guest session is signed, whatever the client asked for
                 SMB2Dialect smb2Dialect = SMBServer.ToSMB2Dialect(state.Dialect);
-                byte[] signingKey = SMB2Cryptography.GenerateSigningKey(sessionKey, smb2Dialect, null);
-                state.CreateSession(sessionID, userName, machineName, sessionKey, accessToken, true, signingKey);
+                byte[] signingKey = SMB2Cryptography.GenerateSigningKey(sessionKey, smb2Dialect, sessionHash);
+                // [MS-SMB2] 3.3.5.5.3 The encryption keys are made when the client can encrypt
+                SMB2Cipher? encryptor = null;
+                SMB2Cipher? decryptor = null;
+                if (state.Cipher.HasValue)
+                {
+                    encryptor = new SMB2Cipher(state.Cipher.Value, SMB2Cryptography.GenerateServerToClientCipherKey(sessionKey, smb2Dialect, sessionHash));
+                    decryptor = new SMB2Cipher(state.Cipher.Value, SMB2Cryptography.GenerateClientToServerCipherKey(sessionKey, smb2Dialect, sessionHash));
+                }
+                // [MS-SMB2] 3.3.5.5.3 The server requires signing (RequireMessageSigning), so every session that is not a
+                // guest session is signed, whatever the client asked for. When it encrypts every session (EncryptData),
+                // the session is encrypted instead.
+                bool signingRequired = true;
+                if (encryptData)
+                {
+                    if (encryptor == null)
+                    {
+                        state.LogToServer(Severity.Information, "Session Setup: User '{0}' refused: the server encrypts every session, and the client cannot encrypt (Workstation: '{1}', OS version: '{2}').", userName, machineName, osVersion);
+                        return new ErrorResponse(request.CommandName, NTStatus.STATUS_ACCESS_DENIED);
+                    }
+                    response.SessionFlags = SessionFlags.EncryptData;
+                    signingRequired = false;
+                }
+                state.CreateSession(sessionID, userName, machineName, sessionKey, accessToken, signingRequired, signingKey, encryptor, decryptor, encryptData);
             }
             else
             {
                 state.LogToServer(Severity.Information, "Session Setup: User '{0}' failed authentication (Domain: '{1}', Workstation: '{2}', OS version: '{3}'), logged in as guest.", userName, domainName, machineName, osVersion);
-                state.CreateSession(sessionID, "Guest", machineName, sessionKey, accessToken, false, null);
+                // [MS-SMB2] 3.3.5.5.3 A guest session is neither signed nor encrypted
+                state.CreateSession(sessionID, "Guest", machineName, sessionKey, accessToken, false, null, null, null, false);
                 response.SessionFlags = SessionFlags.IsGuest;
             }
         }

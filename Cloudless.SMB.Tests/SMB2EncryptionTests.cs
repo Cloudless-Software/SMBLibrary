@@ -1,106 +1,214 @@
 /* Copyright (C) 2020 Tal Aloni <tal.aloni.il@gmail.com>. All rights reserved.
- * 
+ *
  * You can redistribute this program and/or modify it under the terms of
  * the GNU Lesser Public License as published by the Free Software Foundation,
  * either version 3 of the License, or (at your option) any later version.
- * 
+ *
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
 using Cloudless.SMB.SMB2;
-using Cloudless.SMB.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Cloudless.SMB.Tests;
 
+/// <summary>
+/// Keys, encryption and decryption checked against Microsoft's published examples:
+/// SMB 3.0: https://learn.microsoft.com/en-us/archive/blogs/openspecification/encryption-in-smb-3-0-a-protocol-perspective
+/// SMB 3.1.1: https://learn.microsoft.com/en-us/archive/blogs/openspecification/smb-3-1-1-encryption-in-windows-10 and
+/// https://learn.microsoft.com/en-us/archive/blogs/openspecification/smb-3-1-1-pre-authentication-integrity-in-windows-10
+/// </summary>
 [TestClass]
-// https://docs.microsoft.com/en-us/archive/blogs/openspecification/encryption-in-smb-3-0-a-protocol-perspective
 public class SMB2EncryptionTests
 {
+    private static readonly byte[] SMB30SessionKey = Convert.FromHexString("B4546771B515F766A86735532DD6C4F0");
+
     [TestMethod]
-    public void TestEncryptionKeyGeneration()
+    public void SMB30_ClientToServerKey()
     {
-        byte[] sessionKey = new byte[]{ 0xB4, 0x54, 0x67, 0x71, 0xB5, 0x15, 0xF7, 0x66, 0xA8, 0x67, 0x35, 0x53, 0x2D, 0xD6, 0xC4, 0xF0};
-
-        byte[] expectedEncryptionKey = new byte[] { 0x26, 0x1B, 0x72, 0x35, 0x05, 0x58, 0xF2, 0xE9, 0xDC, 0xF6, 0x13, 0x07, 0x03, 0x83, 0xED, 0xBF };
-        
-        byte[] encryptionKey = SMB2Cryptography.GenerateClientEncryptionKey(sessionKey, SMB2Dialect.SMB300, null);
-
-        Assert.IsTrue(ByteUtils.AreByteArraysEqual(expectedEncryptionKey, encryptionKey));
+        byte[] key = SMB2Cryptography.GenerateClientToServerCipherKey(SMB30SessionKey, SMB2Dialect.SMB300, null);
+        CollectionAssert.AreEqual(Convert.FromHexString("261B72350558F2E9DCF613070383EDBF"), key);
     }
 
     [TestMethod]
-    public void TestDecryptionKeyGeneration()
+    public void SMB30_ServerToClientKey()
     {
-        byte[] sessionKey = new byte[] { 0xB4, 0x54, 0x67, 0x71, 0xB5, 0x15, 0xF7, 0x66, 0xA8, 0x67, 0x35, 0x53, 0x2D, 0xD6, 0xC4, 0xF0 };
-
-        byte[] decryptionKey = SMB2Cryptography.GenerateClientDecryptionKey(sessionKey, SMB2Dialect.SMB300, null);
-
-        byte[] expectedDecryptionKey = new byte[] { 0x8F, 0xE2, 0xB5, 0x7E, 0xC3, 0x4D, 0x2D, 0xB5, 0xB1, 0xA9, 0x72, 0x7F, 0x52, 0x6B, 0xBD, 0xB5 };
-
-        Assert.IsTrue(ByteUtils.AreByteArraysEqual(expectedDecryptionKey, decryptionKey));
+        byte[] key = SMB2Cryptography.GenerateServerToClientCipherKey(SMB30SessionKey, SMB2Dialect.SMB300, null);
+        CollectionAssert.AreEqual(Convert.FromHexString("8FE2B57EC34D2DB5B1A9727F526BBDB5"), key);
     }
 
     [TestMethod]
-    public void TestEncryption()
+    public void SMB30_Encrypt_AesCcm()
     {
-        byte[] encryptionKey = new byte[] { 0x26, 0x1B, 0x72, 0x35, 0x05, 0x58, 0xF2, 0xE9, 0xDC, 0xF6, 0x13, 0x07, 0x03, 0x83, 0xED, 0xBF };
-        byte[] nonce = new byte[] { 0x66, 0xE6, 0x9A, 0x11, 0x18, 0x92, 0x58, 0x4F, 0xB5, 0xED, 0x52 };
-        ulong sessionID = 0x8e40014000011;
+        SMB2Cipher cipher = new SMB2Cipher(CipherAlgorithm.Aes128Ccm, Convert.FromHexString("261B72350558F2E9DCF613070383EDBF"));
+        byte[] nonce = Convert.FromHexString("66E69A111892584FB5ED52");
+        byte[] message = Convert.FromHexString(
+            "FE534D4240000100000000000900400008000000000000000400000000000000FFFE0000010000001100001400E40800" +
+            "000000000000000000000000000000003100700017000000000000000000000015010000390000020100000039020000" +
+            "00000000000000007000000000000000536D623320656E6372797074696F6E2074657374696E67");
+        byte[] encrypted = new byte[SMB2Cipher.GetEncryptedLength(message.Length)];
 
-        byte[] message = new byte[] { 0xFE, 0x53, 0x4D, 0x42, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x40, 0x00,
-                                      0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0xFF, 0xFE, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x14, 0x00, 0xE4, 0x08, 0x00,
-                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x31, 0x00, 0x70, 0x00, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x15, 0x01, 0x00, 0x00, 0x39, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x00, 0x39, 0x02, 0x00, 0x00,
-                                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x70, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                      0x53, 0x6D, 0x62, 0x33, 0x20, 0x65, 0x6E, 0x63, 0x72, 0x79, 0x70, 0x74, 0x69, 0x6F, 0x6E, 0x20,
-                                      0x74, 0x65, 0x73, 0x74, 0x69, 0x6E, 0x67};
+        cipher.Encrypt(nonce, message, 0x8e40014000011, encrypted);
 
-        byte[] expectedEncrypted = new byte[] { 0x25, 0xC8, 0xFE, 0xE1, 0x66, 0x05, 0xA4, 0x37, 0x83, 0x2D, 0x1C, 0xD5, 0x2D, 0xA9, 0xF4, 0x64,
-                                                0x53, 0x33, 0x48, 0x2A, 0x17, 0x5F, 0xE5, 0x38, 0x45, 0x63, 0xF4, 0x5F, 0xCD, 0xAF, 0xAE, 0xF3,
-                                                0x8B, 0xC6, 0x2B, 0xA4, 0xD5, 0xC6, 0x28, 0x97, 0x99, 0x66, 0x25, 0xA4, 0x4C, 0x29, 0xBE, 0x56,
-                                                0x58, 0xDE, 0x2E, 0x61, 0x17, 0x58, 0x57, 0x79, 0xE7, 0xB5, 0x9F, 0xFD, 0x97, 0x12, 0x78, 0xD0,
-                                                0x85, 0x80, 0xD7, 0xFA, 0x89, 0x9E, 0x41, 0x0E, 0x91, 0x0E, 0xAB, 0xF5, 0xAA, 0x1D, 0xB4, 0x30,
-                                                0x50, 0xB3, 0x3B, 0x49, 0x18, 0x26, 0x37, 0x75, 0x9A, 0xC1, 0x5D, 0x84, 0xBF, 0xCD, 0xF5, 0xB6,
-                                                0xB2, 0x38, 0x99, 0x3C, 0x0F, 0x4C, 0xF4, 0xD6, 0x01, 0x20, 0x23, 0xF6, 0xC6, 0x27, 0x29, 0x70,
-                                                0x75, 0xD8, 0x4B, 0x78, 0x03, 0x91, 0x2D, 0x0A, 0x96, 0x39, 0x63, 0x44, 0x53, 0x59, 0x5E, 0xF3,
-                                                0xE3, 0x3F, 0xFE, 0x4E, 0x7A, 0xC2, 0xAB };
-
-        byte[] expectedSignature = new byte[] { 0x81, 0xA2, 0x86, 0x53, 0x54, 0x15, 0x44, 0x5D, 0xAE, 0x39, 0x39, 0x21, 0xE4, 0x4F, 0xA4, 0x2E };
-
-        byte[] signature;
-        byte[] encryptedMessage = SMB2Cryptography.EncryptMessage(encryptionKey, nonce, message, sessionID, out signature);
-
-        Assert.IsTrue(ByteUtils.AreByteArraysEqual(expectedEncrypted, encryptedMessage));
-        // The associated data in this sample include non-zero nonce padding so we ignore signature validation
+        // The published associated data has non-zero nonce padding, so only the encrypted message is compared
+        CollectionAssert.AreEqual(Convert.FromHexString(
+            "25C8FEE16605A437832D1CD52DA9F4645333482A175FE5384563F45FCDAFAEF38BC62BA4D5C628979966" +
+            "25A44C29BE5658DE2E6117585779E7B59FFD971278D08580D7FA899E410E910EABF5AA1DB43050B33B49182637759AC1" +
+            "5D84BFCDF5B6B238993C0F4CF4D6012023F6C627297075D84B7803912D0A963963445359" + "5EF3E33FFE4E7AC2AB"),
+            encrypted.AsSpan(SMB2TransformHeader.Length).ToArray());
     }
 
     [TestMethod]
-    public void TestDecryption()
+    public void SMB30_Decrypt_AesCcm()
     {
-        byte[] decryptionKey = new byte[] { 0x8F, 0xE2, 0xB5, 0x7E, 0xC3, 0x4D, 0x2D, 0xB5, 0xB1, 0xA9, 0x72, 0x7F, 0x52, 0x6B, 0xBD, 0xB5 };
+        SMB2Cipher cipher = new SMB2Cipher(CipherAlgorithm.Aes128Ccm, Convert.FromHexString("8FE2B57EC34D2DB5B1A9727F526BBDB5"));
+        byte[] encryptedMessage = Convert.FromHexString(
+            "FD534D42A6015530A18F6D9AFFE22AFAE8E66484860000000000000011000014" +
+            "00E4080050000000000001001100001400E40800DBF46435C5F14169293CE079" +
+            "E344479BF670227E49873F458672C3098DAC467DD5809F369D67409166515787" +
+            "1483E01F7BECD02064EAC3E235F913668BBC2F097980D4B378F1993EFF6E60D1" +
+            "77309E5B");
 
-        byte[] transformedPacket = new byte[] { 0xFD, 0x53, 0x4D, 0x42, 0xA6, 0x01, 0x55, 0x30, 0xA1, 0x8F, 0x6D, 0x9A, 0xFF, 0xE2, 0x2A, 0xFA,
-                                                0xE8, 0xE6, 0x64, 0x84, 0x86, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x14,
-                                                0x00, 0xE4, 0x08, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x11, 0x00, 0x00, 0x14,
-                                                0x00, 0xE4, 0x08, 0x00, 0xDB, 0xF4, 0x64, 0x35, 0xC5, 0xF1, 0x41, 0x69, 0x29, 0x3C, 0xE0, 0x79,
-                                                0xE3, 0x44, 0x47, 0x9B, 0xF6, 0x70, 0x22, 0x7E, 0x49, 0x87, 0x3F, 0x45, 0x86, 0x72, 0xC3, 0x09,
-                                                0x8D, 0xAC, 0x46, 0x7D, 0xD5, 0x80, 0x9F, 0x36, 0x9D, 0x67, 0x40, 0x91, 0x66, 0x51, 0x57, 0x87,
-                                                0x14, 0x83, 0xE0, 0x1F, 0x7B, 0xEC, 0xD0, 0x20, 0x64, 0xEA, 0xC3, 0xE2, 0x35, 0xF9, 0x13, 0x66,
-                                                0x8B, 0xBC, 0x2F, 0x09, 0x79, 0x80, 0xD4, 0xB3, 0x78, 0xF1, 0x99, 0x3E, 0xFF, 0x6E, 0x60, 0xD1,
-                                                0x77, 0x30, 0x9E, 0x5B };
+        Assert.IsTrue(SMB2Cipher.TryReadTransformHeader(encryptedMessage, out ulong sessionID, out int originalMessageSize));
+        byte[] decrypted = new byte[originalMessageSize];
+        Assert.IsTrue(cipher.TryDecrypt(encryptedMessage, decrypted));
 
-        byte[] expectedDecryptedMessage = new byte[] { 0xFE, 0x53, 0x4D, 0x42, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x21, 0x00,
-                                                       0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                       0xFF, 0xFE, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x11, 0x00, 0x00, 0x14, 0x00, 0xE4, 0x08, 0x00,
-                                                       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                       0x11, 0x00, 0x00, 0x00, 0x17, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        Assert.AreEqual(0x8e40014000011UL, sessionID);
+        CollectionAssert.AreEqual(Convert.FromHexString(
+            "FE534D4240000100000000000900210009000000000000000400000000000000FFFE0000010000001100001400E40800" +
+            "0000000000000000000000000000000011000000170000000000000000000000"), decrypted);
+    }
 
-        SMB2TransformHeader transformHeader = new SMB2TransformHeader(transformedPacket, 0);
-        byte[] encryptedMessage = ByteReader.ReadBytes(transformedPacket, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
-        byte[] decryptedMessage = SMB2Cryptography.DecryptMessage(decryptionKey, transformHeader, encryptedMessage);
+    /// <summary>
+    /// SMB 3.1.1 keys are made with the hash of the NEGOTIATE and the session setup as context
+    /// </summary>
+    [TestMethod]
+    [DataRow("419FDDF34C1E001909D362AE7FB6AF79",
+             "B23F3CBFD69487D9832B79B1594A367CDD950909B774C3A4C412B4FCEA9EDDDBA7DB256BA2EA30E977F11F9B113247578E0E915C6D2A513B8F2FCA5707DC8770",
+             "8765949DFEAEE105CE9118B45BE988F0", "A2F5E80E5D59103034F32E52F698E5EC", "748C50868C90F302962A5C35F5F9A8BF")]
+    [DataRow("07B7F69C1E2581662DF6987E88F9E891",
+             "DECF98A420718718F22090D3580FCC5E484BD310FA1268210C6E86335A8891E767F5BCD99FA5A7859D665AD07A73EA94E1BCDB7CFA69A6962A28A244138340B1",
+             "3DCC82C5795AE27F383242761078C59B", "DFAAA31AAE40A2485D47AC4DF09FDA1D", "95C544AEF6072680DA1CE49A68A97FA6")]
+    public void SMB311_Keys(string sessionKey, string preauthIntegrityHash, string signingKey, string clientToServerKey, string serverToClientKey)
+    {
+        byte[] key = Convert.FromHexString(sessionKey);
+        byte[] hash = Convert.FromHexString(preauthIntegrityHash);
 
-        Assert.IsTrue(ByteUtils.AreByteArraysEqual(expectedDecryptedMessage, decryptedMessage));
+        CollectionAssert.AreEqual(Convert.FromHexString(signingKey), SMB2Cryptography.GenerateSigningKey(key, SMB2Dialect.SMB311, hash));
+        CollectionAssert.AreEqual(Convert.FromHexString(clientToServerKey), SMB2Cryptography.GenerateClientToServerCipherKey(key, SMB2Dialect.SMB311, hash));
+        CollectionAssert.AreEqual(Convert.FromHexString(serverToClientKey), SMB2Cryptography.GenerateServerToClientCipherKey(key, SMB2Dialect.SMB311, hash));
+    }
+
+    [TestMethod]
+    [DataRow("270E1BA896585EEB7AF3472D3B4C75A7",
+             "0DD13628CC3ED218EF9DF9772D436D0887AB9814BFAE63A80AA845F36909DB7928622DDDAD522D9751640A459762C5A9D6BB084CBB3CE6BDADEF5D5BCE3C6C01",
+             "73FE7A9A77BEF0BDE49C650D8CCB5F76")]
+    [DataRow("FD67875E7DF37605F5A9D226991A8782",
+             "BD57317658D28E7599C2491165F5D6FB36AD0AD65833774A6684D07F83EF2EBAB8726C1D76704AF325285A70FCBAD053F39EF4C031AE67C56006C50C6D349EC6",
+             "D9AE56D84460F692E15673D7AC357904")]
+    public void SMB311_SigningKey(string sessionKey, string preauthIntegrityHash, string signingKey)
+    {
+        byte[] key = SMB2Cryptography.GenerateSigningKey(Convert.FromHexString(sessionKey), SMB2Dialect.SMB311, Convert.FromHexString(preauthIntegrityHash));
+        CollectionAssert.AreEqual(Convert.FromHexString(signingKey), key);
+    }
+
+    [TestMethod]
+    public void SMB311_Encrypt_AesGcm()
+    {
+        SMB2Cipher cipher = new SMB2Cipher(CipherAlgorithm.Aes128Gcm, Convert.FromHexString("A2F5E80E5D59103034F32E52F698E5EC"));
+        byte[] message = Convert.FromHexString(
+            "FE534D4240000100000000000900010008000000000000000500000000000000FFFE000001000000250000000010000000000000000000000000000000000000" +
+            "310070001700000000000000000000000600000004000000010000000400000000000000000000007000000000000000536D623320656E6372797074696F6E2074657374696E67");
+        byte[] encrypted = new byte[SMB2Cipher.GetEncryptedLength(message.Length)];
+
+        cipher.Encrypt(Convert.FromHexString("C7D6822D269CAF48904C664C"), message, 0x100000000025, encrypted);
+
+        CollectionAssert.AreEqual(Convert.FromHexString(
+            "FD534D42" + "BD73D97D2BC9001BCAFAC0FDFF5FEEBC" + "C7D6822D269CAF48904C664C00000000" + "87000000" + "0000" + "0100" + "2500000000100000" +
+            "6ECDD2A7AFC7B47763057A041B8FD4DAFFE990B70C9E09D36C084E02D14EF247F8BDE38ACF6256F8B1D3B56F77FBDEB312FEA5E92CBCC1ED8FB2EBBFAA75E49A" +
+            "4A394BB44576545567C24D4C014D47C9FBDFDAFD2C4F9B72F8D256452620A299F48E29E53D6B61D1C13A19E91AF013F00D17E3ABC2FC3D36C8C1B6B93973253852DBD442E46EE8"),
+            encrypted);
+    }
+
+    [TestMethod]
+    public void SMB311_Decrypt_AesGcm()
+    {
+        SMB2Cipher cipher = new SMB2Cipher(CipherAlgorithm.Aes128Gcm, Convert.FromHexString("748C50868C90F302962A5C35F5F9A8BF"));
+        byte[] encryptedMessage = Convert.FromHexString(
+            "FD534D42" + "ACBE1CB7ED343ADF1725EF144D90D4B0" + "E06831DD2E8EB7B40000000000000000" + "50000000" + "0000" + "0100" + "2500000000100000" +
+            "26BBBF949983A6C1C796559D0F2C510CB651D1F7B6AC8DED32A2A0B8F2D793A815C6F6B848D69767A215841A42D400AE6DDB5F0B44173A014973321FDD7950DA6179159B82E03C9E18A050FF0EA1C967");
+
+        Assert.IsTrue(SMB2Cipher.TryReadTransformHeader(encryptedMessage, out ulong sessionID, out int originalMessageSize));
+        byte[] decrypted = new byte[originalMessageSize];
+        Assert.IsTrue(cipher.TryDecrypt(encryptedMessage, decrypted));
+
+        Assert.AreEqual(0x100000000025UL, sessionID);
+        // The WRITE response: SMB2 header, then StructureSize 17 and Count 0x17 (23 bytes written)
+        CollectionAssert.AreEqual(Convert.FromHexString(
+            "FE534D4240000100000000000900010001000000000000000500000000000000FFFE000001000000250000000010000000000000000000000000000000000000" +
+            "11000000170000000000000000000000"), decrypted);
+    }
+
+    [TestMethod]
+    [DataRow(CipherAlgorithm.Aes128Gcm)]
+    [DataRow(CipherAlgorithm.Aes128Ccm)]
+    public void EncryptedMessage_ChangedOnTheWay_DoesNotDecrypt(CipherAlgorithm algorithm)
+    {
+        byte[] key = new byte[16];
+        new Random(1).NextBytes(key);
+        SMB2Cipher cipher = new SMB2Cipher(algorithm, key);
+        byte[] message = new byte[200];
+        new Random(2).NextBytes(message);
+        byte[] encrypted = new byte[SMB2Cipher.GetEncryptedLength(message.Length)];
+        cipher.Encrypt(message, 7, encrypted);
+
+        for (int offset = 4; offset < encrypted.Length; offset += 13)
+        {
+            byte[] changed = encrypted.ToArray();
+            changed[offset] ^= 0x01;
+            byte[] decrypted = new byte[message.Length];
+            bool headerAccepted = SMB2Cipher.TryReadTransformHeader(changed, out _, out _);
+            Assert.IsFalse(headerAccepted && cipher.TryDecrypt(changed, decrypted), $"A change at offset {offset} was not detected");
+        }
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 2.2.41 A nonce is never used twice with a key
+    /// </summary>
+    [TestMethod]
+    [DataRow(CipherAlgorithm.Aes128Gcm, 12)]
+    [DataRow(CipherAlgorithm.Aes128Ccm, 11)]
+    public void Encrypt_GivesEachMessageItsOwnNonce(CipherAlgorithm algorithm, int nonceLength)
+    {
+        SMB2Cipher cipher = new SMB2Cipher(algorithm, new byte[16]);
+        byte[] message = new byte[64];
+        HashSet<string> nonces = new HashSet<string>();
+        for (int index = 0; index < 1000; index++)
+        {
+            byte[] encrypted = new byte[SMB2Cipher.GetEncryptedLength(message.Length)];
+            cipher.Encrypt(message, 7, encrypted);
+            Assert.IsTrue(nonces.Add(Convert.ToHexString(encrypted, 20, nonceLength)));
+            // The rest of the 16-byte nonce field is zero
+            Assert.IsTrue(encrypted.AsSpan(20 + nonceLength, 16 - nonceLength).IndexOfAnyExcept((byte)0) < 0);
+
+            byte[] decrypted = new byte[message.Length];
+            Assert.IsTrue(cipher.TryDecrypt(encrypted, decrypted));
+        }
+    }
+
+    /// <summary>
+    /// Before, the ciphers of an SMB2_ENCRYPTION_CAPABILITIES context were read from its CipherCount field on
+    /// </summary>
+    [TestMethod]
+    public void EncryptionCapabilities_ReadsTheCiphers()
+    {
+        EncryptionCapabilities context = new EncryptionCapabilities();
+        context.Ciphers.Add(CipherAlgorithm.Aes128Gcm);
+        context.Ciphers.Add(CipherAlgorithm.Aes128Ccm);
+        byte[] buffer = new byte[context.Length];
+        context.WriteBytes(buffer, 0);
+
+        EncryptionCapabilities read = (EncryptionCapabilities)NegotiateContext.ReadNegotiateContext(buffer, 0);
+
+        CollectionAssert.AreEqual(new[] { CipherAlgorithm.Aes128Gcm, CipherAlgorithm.Aes128Ccm }, read.Ciphers);
     }
 }

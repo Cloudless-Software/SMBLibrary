@@ -155,7 +155,7 @@ public class SMB2ClientResponseTests
 
     private static async Task<(SMB2Client, ISMBFileStore)> LoginAndTreeConnectAsync(ScriptedSMB2Server server)
     {
-        SMB2Client client = new SMB2Client(2000, false, false);
+        SMB2Client client = new SMB2Client(2000, false);
         Assert.IsTrue(await client.ConnectAsync(IPAddress.Loopback, SMBTransportType.DirectTCPTransport, server.Port, CancellationToken.None));
         Assert.AreEqual(NTStatus.STATUS_SUCCESS, await client.LoginAsync("", "John", "password", CancellationToken.None));
         NTResult<ISMBFileStore> share = await client.TreeConnectAsync("Share", CancellationToken.None);

@@ -53,12 +53,21 @@ public partial class SMBServer
     }
 
     /// <summary>
-    /// [MS-SMB2] 3.3.5.2.4 Checks the signature of every request in the chain, while its bytes are still in the receive
-    /// buffer. A request whose signature is wrong, or that is not signed on a session that must be signed, is failed
-    /// when its turn comes, with the status set here.
+    /// [MS-SMB2] 3.3.5.2.4 and 3.3.5.2.9 Checks every request in the chain, while its bytes are still in the receive
+    /// buffer. A request whose signature is wrong, that is not signed on a session that must be signed, or that is not
+    /// encrypted on a session that must be encrypted, is failed when its turn comes, with the status set here.
+    /// An encrypted request was already checked when it was decrypted.
     /// </summary>
-    private static void CheckRequestSignatures(ReadOnlySpan<byte> message, List<SMB2Command> requestChain, SMB2ConnectionState state)
+    private static void CheckRequests(ReadOnlySpan<byte> message, List<SMB2Command> requestChain, SMB2ConnectionState state, bool isEncrypted)
     {
+        if (isEncrypted)
+        {
+            foreach (SMB2Command request in requestChain)
+            {
+                request.IsEncrypted = true;
+            }
+            return;
+        }
         int offset = 0;
         ulong previousSessionID = 0;
         foreach (SMB2Command request in requestChain)
@@ -72,14 +81,26 @@ public partial class SMBServer
                 sessionID = previousSessionID;
             }
             previousSessionID = sessionID;
-            request.SignatureCheckStatus = GetSignatureCheckStatus(message.Slice(offset, length), request, sessionID, state);
+            ReadOnlySpan<byte> requestBytes = message.Slice(offset, length);
+            request.SecurityCheckStatus = GetSecurityCheckStatus(requestBytes, request, sessionID, state);
+            if (state.Dialect == SMBDialect.SMB311 && request is SessionSetupRequest)
+            {
+                // [MS-SMB2] 3.3.5.5.3 Hashed into the hash of the session setup
+                request.ReceivedMessageBytes = requestBytes.ToArray();
+            }
             offset += length;
         }
     }
 
-    private static NTStatus GetSignatureCheckStatus(ReadOnlySpan<byte> messageBytes, SMB2Command request, ulong sessionID, SMB2ConnectionState state)
+    private static NTStatus GetSecurityCheckStatus(ReadOnlySpan<byte> messageBytes, SMB2Command request, ulong sessionID, SMB2ConnectionState state)
     {
         SMB2Session? session = (sessionID != 0) ? state.GetSession(sessionID) : null;
+        if (session != null && session.EncryptData)
+        {
+            // [MS-SMB2] 3.3.5.2.9 If Session.EncryptData is TRUE and Request.IsEncrypted is FALSE, the server MUST fail
+            // the request with STATUS_ACCESS_DENIED
+            return NTStatus.STATUS_ACCESS_DENIED;
+        }
         if (request.Header.IsSigned)
         {
             if (session == null)
@@ -202,11 +223,11 @@ public partial class SMBServer
     /// <param name="cancellationToken">Cancelled by SMB2 CANCEL for the request, and when the connection closes</param>
     private async ValueTask<SMB2Command?> ProcessSMB2CommandAsync(SMB2Command command, SMB2ConnectionState state, CancellationToken cancellationToken)
     {
-        if (command.SignatureCheckStatus != NTStatus.STATUS_SUCCESS)
+        if (command.SecurityCheckStatus != NTStatus.STATUS_SUCCESS)
         {
-            state.LogToServer(Severity.Warning, "{0} refused, its signature is wrong or missing: {1}. (SessionID: {2}, MessageID: {3})", command.CommandName, command.SignatureCheckStatus, command.Header.SessionID, command.Header.MessageID);
+            state.LogToServer(Severity.Warning, "{0} refused, it is not signed or encrypted as its session requires: {1}. (SessionID: {2}, MessageID: {3})", command.CommandName, command.SecurityCheckStatus, command.Header.SessionID, command.Header.MessageID);
             // [MS-SMB2] 3.3.5.16 A CANCEL gets no response
-            return (command is CancelRequest) ? null : new ErrorResponse(command.CommandName, command.SignatureCheckStatus);
+            return (command is CancelRequest) ? null : new ErrorResponse(command.CommandName, command.SecurityCheckStatus);
         }
         if (cancellationToken.IsCancellationRequested)
         {
@@ -238,7 +259,7 @@ public partial class SMBServer
         }
         else if (command is SessionSetupRequest)
         {
-            return SessionSetupHelper.GetSessionSetupResponse((SessionSetupRequest)command, m_securityProvider, state);
+            return SessionSetupHelper.GetSessionSetupResponse((SessionSetupRequest)command, m_securityProvider, state, EncryptData);
         }
         else if (command is EchoRequest)
         {
@@ -266,12 +287,9 @@ public partial class SMBServer
             state.LogToServer(Severity.Information, "Logoff: User '{0}' logged off. (SessionID: {1})", session.UserName, command.Header.SessionID);
             m_securityProvider.DeleteSecurityContext(ref session.SecurityContext.AuthenticationContext);
             await state.RemoveSessionAsync(command.Header.SessionID).ConfigureAwait(false);
+            // The session is gone, but its last response is signed or encrypted like the ones before it
             LogoffResponse logoffResponse = new LogoffResponse();
-            if (session.SigningRequired)
-            {
-                // The session is gone, but its last response is signed like the ones before it
-                logoffResponse.EndedSessionSigningKey = session.SigningKey;
-            }
+            logoffResponse.EndedSession = session;
             return logoffResponse;
         }
         else if (command.Header.IsAsync)
@@ -333,7 +351,7 @@ public partial class SMBServer
         }
         else if (command is ChangeNotifyRequest)
         {
-            return await ChangeNotifyHelper.GetChangeNotifyResponseAsync((ChangeNotifyRequest)command, share, state, session).ConfigureAwait(false);
+            return await ChangeNotifyHelper.GetChangeNotifyResponseAsync((ChangeNotifyRequest)command, share, state, session, cancellationToken).ConfigureAwait(false);
         }
 
         return new ErrorResponse(command.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
@@ -347,19 +365,18 @@ public partial class SMBServer
 
     private static void EnqueueResponseChain(ConnectionState state, List<SMB2Command> responseChain)
     {
-        byte[]? signingKey = null;
-        if (state is SMB2ConnectionState)
+        // Note: multiple sessions MAY be multiplexed on the same connection, so theoretically
+        // we could have compounding unrelated requests from different sessions.
+        // In practice however this is not a real problem.
+        ulong sessionID = responseChain[0].Header.SessionID;
+        SMB2Session? session = null;
+        if (state is SMB2ConnectionState smb2State && sessionID != 0)
         {
-            // Note: multiple sessions MAY be multiplexed on the same connection, so theoretically
-            // we could have compounding unrelated requests from different sessions.
-            // In practice however this is not a real problem.
-            ulong sessionID = responseChain[0].Header.SessionID;
-            if (sessionID != 0)
-            {
-                SMB2Session? session = ((SMB2ConnectionState)state).GetSession(sessionID);
-                signingKey = responseChain[0].EndedSessionSigningKey ?? session?.SigningKey;
-            }
+            session = responseChain[0].EndedSession ?? smb2State.GetSession(sessionID);
         }
+        bool encrypt = responseChain.Exists(response => response.IsEncrypted);
+        // [MS-SMB2] 3.3.4.1.4 An encrypted response is not signed: the encryption protects it
+        byte[]? signingKey = encrypt ? null : session?.SigningKey;
 
         SMB2Dialect smb2Dialect = (signingKey != null) ? ToSMB2Dialect(state.Dialect) : SMB2Dialect.SMB2xx;
         // The chain is written into a pooled buffer, which the sender thread gives back once the packet is sent
@@ -384,16 +401,67 @@ public partial class SMBServer
                 }
             }
         }
+
+        if (encrypt)
+        {
+            SMB2Cipher? encryptor = session?.Encryptor;
+            if (encryptor == null)
+            {
+                // The session ended while the request was processed. The response is not sent unencrypted instead.
+                packet.ReturnBuffer();
+                state.LogToServer(Severity.Verbose, "SMB2 response chain dropped, its session ended: First response: {0}, SessionID: {1}", responseChain[0].CommandName.ToString(), sessionID);
+                return;
+            }
+            PooledSessionMessagePacket encryptedPacket = new PooledSessionMessagePacket(SMB2Cipher.GetEncryptedLength(packet.MessageLength));
+            try
+            {
+                encryptor.Encrypt(packet.MessageBuffer.AsSpan(0, packet.MessageLength), sessionID, encryptedPacket.MessageBuffer.AsSpan(0, encryptedPacket.MessageLength));
+            }
+            catch
+            {
+                encryptedPacket.ReturnBuffer();
+                throw;
+            }
+            finally
+            {
+                packet.ReturnBuffer();
+            }
+            packet = encryptedPacket;
+        }
+        else if (state.Dialect == SMBDialect.SMB311)
+        {
+            UpdatePreauthIntegrityHash(state, responseChain[0], packet.MessageBuffer.AsSpan(0, packet.MessageLength));
+        }
         state.SendQueue.Enqueue(packet);
         state.LogToServer(Severity.Verbose, "SMB2 response chain queued: Response count: {0}, First response: {1}, Packet length: {2}", responseChain.Count, responseChain[0].CommandName.ToString(), packet.Length);
     }
 
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.4 and 3.3.5.5.3 SMB 3.1.1: the NEGOTIATE response is hashed into the hash of the connection, and
+    /// a SESSION_SETUP response that asks for more processing into the hash of its session setup.
+    /// </summary>
+    private static void UpdatePreauthIntegrityHash(ConnectionState state, SMB2Command response, ReadOnlySpan<byte> messageBytes)
+    {
+        if (response is NegotiateResponse)
+        {
+            byte[] previousHash = state.PreauthIntegrityHashValue ?? throw new InvalidOperationException("The SMB 3.1.1 NEGOTIATE request was not hashed");
+            state.PreauthIntegrityHashValue = SMB2Cryptography.ComputePreauthIntegrityHash(previousHash, messageBytes);
+        }
+        else if (response is SessionSetupResponse && response.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED && state is SMB2ConnectionState smb2State)
+        {
+            ulong sessionID = response.Header.SessionID;
+            byte[] previousHash = smb2State.GetPreauthSessionHash(sessionID) ?? throw new InvalidOperationException("The SMB 3.1.1 SESSION_SETUP request was not hashed");
+            smb2State.SetPreauthSessionHash(sessionID, SMB2Cryptography.ComputePreauthIntegrityHash(previousHash, messageBytes));
+        }
+    }
     internal static SMB2Dialect ToSMB2Dialect(SMBDialect smbDialect)
     {
         switch (smbDialect)
         {
             case SMBDialect.SMB300:
                 return SMB2Dialect.SMB300;
+            case SMBDialect.SMB311:
+                return SMB2Dialect.SMB311;
             default:
                 throw new ArgumentException("Unsupported SMB2 Dialect: " + smbDialect.ToString());
         }
@@ -414,21 +482,25 @@ public partial class SMBServer
         {
             response.Header.TreeID = request.Header.TreeID;
         }
-        bool signingRequired = false;
-        if (state is SMB2ConnectionState)
+        SMB2Session? session = response.EndedSession;
+        if (session == null && state is SMB2ConnectionState smb2State)
         {
-            SMB2Session? session = ((SMB2ConnectionState)state).GetSession(response.Header.SessionID);
-            if ((session != null && session.SigningRequired) || response.EndedSessionSigningKey != null)
-            {
-                signingRequired = true;
-            }
+            session = smb2State.GetSession(response.Header.SessionID);
         }
+        // [MS-SMB2] 3.3.4.1.4 The response to an encrypted request is encrypted, and on a session that must be
+        // encrypted, every response but those of the NEGOTIATE and the session setup is
+        response.IsEncrypted = request.IsEncrypted ||
+                               (session != null && session.EncryptData && response.CommandName != SMB2CommandName.Negotiate && response.CommandName != SMB2CommandName.SessionSetup);
+        bool signingRequired = (session != null && session.SigningRequired);
+        // [MS-SMB2] 3.3.5.5.3 The final SESSION_SETUP response of a session that is not a guest session MUST be signed,
+        // also when the session is to be encrypted instead (for SMB 3.1.1 this shows the client that the NEGOTIATE was
+        // not changed on the way)
+        bool isFinalSessionSetupResponse = response is SessionSetupResponse && response.Header.Status == NTStatus.STATUS_SUCCESS && session?.SigningKey != null;
         // [MS-SMB2] The server SHOULD sign the message [..] if the request was signed by the client,
         // and the response is not an interim response to an asynchronously processed request.
         bool isInterimResponse = (response.Header.IsAsync && response.Header.Status == NTStatus.STATUS_PENDING);
-        response.Header.IsSigned = (request.Header.IsSigned || signingRequired) && !isInterimResponse;
+        response.Header.IsSigned = (request.Header.IsSigned || signingRequired || isFinalSessionSetupResponse) && !isInterimResponse && !response.IsEncrypted;
     }
-
     private static bool RequestContainsFileID(SMB2Command command)
     {
         return (command is ChangeNotifyRequest ||

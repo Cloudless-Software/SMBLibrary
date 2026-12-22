@@ -6,6 +6,8 @@
  * 
  * Modified by Cloudless Software in 2026 (see CHANGES.md).
  */
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Cloudless.SMB.Authentication.GSSAPI;
@@ -48,7 +50,15 @@ public partial class SMBServer
     }
 
     /// <summary>
-    /// Starts the server. It serves SMB 3.0; SMB1, SMB 2.0.2 and SMB 2.1 are not supported.
+    /// Encrypt every session that is not a guest session ([MS-SMB2] EncryptData and RejectUnencryptedAccess). A client
+    /// that cannot encrypt cannot log on. When false, every such session is signed, and is encrypted only when the
+    /// client chooses to. Applies to the sessions set up after it is changed.
+    /// </summary>
+    public bool EncryptData { get; set; }
+
+    /// <summary>
+    /// Starts the server. It serves SMB 3.1.1, and SMB 3.0 to clients without it; SMB1, SMB 2.0.2 and SMB 2.1 are
+    /// not supported.
     /// </summary>
     public void Start(IPAddress serverAddress, SMBTransportType transport)
     {
@@ -328,8 +338,8 @@ public partial class SMBServer
     }
 
     /// <summary>
-    /// Processes the next packet if it is an SMB2 message. The request chain is read straight from the receive buffer,
-    /// so the message is not copied first. Each request copies the data it keeps.
+    /// Processes the next packet if it is an SMB2 message, plain or encrypted. The request chain is read straight from
+    /// the receive buffer, so the message is not copied first. Each request copies the data it keeps.
     /// </summary>
     /// <returns>false if the next packet is not an SMB2 message, and is still in the buffer</returns>
     private bool TryProcessSMB2Packet(NBTConnectionReceiveBuffer receiveBuffer, ref ConnectionState state)
@@ -340,7 +350,8 @@ public partial class SMBServer
             return false;
         }
         ReadOnlySpan<byte> message = packetBytes.Slice(SessionPacket.HeaderLength);
-        if (!SMB2Header.IsValidSMB2Header(message))
+        bool isEncrypted = message.StartsWith(SMB2TransformHeader.ProtocolSignature);
+        if (!isEncrypted && !SMB2Header.IsValidSMB2Header(message))
         {
             return false;
         }
@@ -354,19 +365,63 @@ public partial class SMBServer
         }
 
         List<SMB2Command> requestChain;
+        byte[]? decryptedBuffer = null;
         try
         {
-            requestChain = SMB2Command.ReadRequestChain(message, 0);
+            ReadOnlySpan<byte> smb2Message = message;
+            if (isEncrypted)
+            {
+                if (state is not SMB2ConnectionState encryptedState || !TryDecrypt(message, encryptedState, out decryptedBuffer, out int decryptedLength))
+                {
+                    // [MS-SMB2] 3.3.5.2.1.1 A message that cannot be decrypted disconnects the connection
+                    state.LogToServer(Severity.Warning, "Rejected encrypted SMB2 message: it is not valid, its session is unknown or cannot be encrypted, or it was changed on the way");
+                    m_connectionManager.ReleaseConnection(state);
+                    return true;
+                }
+                smb2Message = decryptedBuffer.AsSpan(0, decryptedLength);
+                if (!SMB2Header.IsValidSMB2Header(smb2Message))
+                {
+                    state.LogToServer(Severity.Warning, "Rejected encrypted SMB2 message: it does not hold an SMB2 message");
+                    m_connectionManager.ReleaseConnection(state);
+                    return true;
+                }
+            }
+
+            try
+            {
+                requestChain = SMB2Command.ReadRequestChain(smb2Message, 0);
+            }
+            catch (Exception ex)
+            {
+                state.LogToServer(Severity.Warning, "Invalid SMB2 request chain: " + ex.Message);
+                m_connectionManager.ReleaseConnection(state);
+                return true;
+            }
+
+            if (isEncrypted && !IsChainOfSession(requestChain, SMB2Cipher.ReadTransformSessionID(message)))
+            {
+                // [MS-SMB2] 3.3.5.2.1.1 The decrypted requests must belong to the session the message was encrypted for
+                state.LogToServer(Severity.Warning, "Rejected encrypted SMB2 message: it holds a request of another session");
+                m_connectionManager.ReleaseConnection(state);
+                return true;
+            }
+
+            if (state is SMB2ConnectionState checkedState)
+            {
+                CheckRequests(smb2Message, requestChain, checkedState, isEncrypted);
+            }
+            else if (requestChain.Count == 1 && requestChain[0] is NegotiateRequest negotiateRequest && negotiateRequest.Dialects.Contains(SMB2Dialect.SMB311))
+            {
+                // [MS-SMB2] 3.3.5.4 Hashed into the preauth integrity hash
+                negotiateRequest.ReceivedMessageBytes = smb2Message.ToArray();
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            state.LogToServer(Severity.Warning, "Invalid SMB2 request chain: " + ex.Message);
-            m_connectionManager.ReleaseConnection(state);
-            return true;
-        }
-        if (state is SMB2ConnectionState signedState)
-        {
-            CheckRequestSignatures(message, requestChain, signedState);
+            if (decryptedBuffer != null)
+            {
+                ArrayPool<byte>.Shared.Return(decryptedBuffer);
+            }
         }
         int packetLength = packetBytes.Length;
         receiveBuffer.RemovePacket();
@@ -393,9 +448,60 @@ public partial class SMBServer
         return true;
     }
 
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.2.1.1 Decrypts a message with the key of the session its transform header names, into a pooled
+    /// buffer that the caller gives back.
+    /// </summary>
+    /// <returns>false if the message is not valid, its session is unknown or has no key (a guest session), or it does
+    /// not decrypt</returns>
+    private static bool TryDecrypt(ReadOnlySpan<byte> message, SMB2ConnectionState state, [NotNullWhen(true)] out byte[]? decryptedBuffer, out int decryptedLength)
+    {
+        decryptedBuffer = null;
+        decryptedLength = 0;
+        if (!SMB2Cipher.TryReadTransformHeader(message, out ulong sessionID, out int originalMessageSize))
+        {
+            return false;
+        }
+        SMB2Cipher? decryptor = state.GetSession(sessionID)?.Decryptor;
+        if (decryptor == null)
+        {
+            return false;
+        }
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(originalMessageSize);
+        if (!decryptor.TryDecrypt(message, buffer.AsSpan(0, originalMessageSize)))
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            return false;
+        }
+        decryptedBuffer = buffer;
+        decryptedLength = originalMessageSize;
+        return true;
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.2.1.1 The first request is of the session, and so is each later one: a related request by being
+    /// related, or by naming the session.
+    /// </summary>
+    private static bool IsChainOfSession(List<SMB2Command> requestChain, ulong sessionID)
+    {
+        for (int index = 0; index < requestChain.Count; index++)
+        {
+            SMB2Header header = requestChain[index].Header;
+            bool related = index > 0 && header.IsRelatedOperations;
+            if (header.SessionID != sessionID && !(related && header.SessionID == UInt64.MaxValue))
+            {
+                return false;
+            }
+            if (index == 0 && header.IsRelatedOperations)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
     private bool AcceptSMB2(ConnectionState state)
     {
-        return (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB300);
+        return (state.Dialect == SMBDialect.NotSet || state.Dialect == SMBDialect.SMB300 || state.Dialect == SMBDialect.SMB311);
     }
 
     private void ProcessPacket(SessionPacket packet, ref ConnectionState state)

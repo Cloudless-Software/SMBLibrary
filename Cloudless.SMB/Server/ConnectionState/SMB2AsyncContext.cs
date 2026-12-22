@@ -19,15 +19,19 @@ internal sealed class SMB2AsyncContext : IDisposable
     private readonly TaskCompletionSource m_interimResponseQueued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     private volatile bool m_isCleanup;
 
-    public SMB2AsyncContext(SMB2ConnectionState connection, ulong asyncID, ulong messageID, FileID fileID, ulong sessionID, uint treeID, CancellationToken connectionClosing)
+    /// <param name="requestCancellation">
+    /// Cancelled by an SMB2 CANCEL that names the request by its MessageID while the request is still in its lane
+    /// </param>
+    public SMB2AsyncContext(SMB2ConnectionState connection, ulong asyncID, ulong messageID, FileID fileID, ulong sessionID, uint treeID, bool isEncrypted, CancellationToken requestCancellation, CancellationToken connectionClosing)
     {
+        IsEncrypted = isEncrypted;
         Connection = connection;
         AsyncID = asyncID;
         MessageID = messageID;
         FileID = fileID;
         SessionID = sessionID;
         TreeID = treeID;
-        m_cancellation = CancellationTokenSource.CreateLinkedTokenSource(connectionClosing);
+        m_cancellation = CancellationTokenSource.CreateLinkedTokenSource(requestCancellation, connectionClosing);
     }
 
     /// <summary>
@@ -44,6 +48,11 @@ internal sealed class SMB2AsyncContext : IDisposable
     public ulong SessionID { get; }
 
     public uint TreeID { get; }
+
+    /// <summary>
+    /// The request came encrypted, so its final response goes encrypted
+    /// </summary>
+    public bool IsEncrypted { get; }
 
     public CancellationToken CancellationToken
     {

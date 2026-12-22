@@ -69,28 +69,55 @@ internal class NegotiateHelper
     }
 
     /// <summary>
-    /// SMB 3.0 is the only dialect served. SMB 2.0.2 and 2.1 are not supported: they have no encryption.
+    /// The ciphers the server encrypts with, most preferred first. AES-128-GCM is faster than AES-128-CCM.
+    /// </summary>
+    private static readonly CipherAlgorithm[] ServerCiphers = { CipherAlgorithm.Aes128Gcm, CipherAlgorithm.Aes128Ccm };
+
+    /// <summary>
+    /// SMB 3.1.1 is served, or SMB 3.0 to a client without it. SMB 2.0.2 and 2.1 are not supported: they have no
+    /// encryption.
     /// </summary>
     internal static SMB2Command GetNegotiateResponse(NegotiateRequest request, GSSProvider securityProvider, ConnectionState state, SMBTransportType transportType, Guid serverGuid, DateTime serverStartTime)
     {
         NegotiateResponse response = new NegotiateResponse();
-        if (request.Dialects.Contains(SMB2Dialect.SMB300))
+        if (request.Dialects.Contains(SMB2Dialect.SMB311))
+        {
+            NTStatus status = Negotiate311(request, response, state);
+            if (status != NTStatus.STATUS_SUCCESS)
+            {
+                return new ErrorResponse(request.CommandName, status);
+            }
+            state.Dialect = SMBDialect.SMB311;
+            response.DialectRevision = SMB2Dialect.SMB311;
+        }
+        else if (request.Dialects.Contains(SMB2Dialect.SMB300))
         {
             state.Dialect = SMBDialect.SMB300;
             response.DialectRevision = SMB2Dialect.SMB300;
+            // [MS-SMB2] 3.3.5.4 For SMB 3.0, encryption is offered with SMB2_GLOBAL_CAP_ENCRYPTION when the client
+            // has it, and the cipher is AES-128-CCM
+            if ((request.Capabilities & Capabilities.Encryption) > 0 && SMB2Cipher.IsSupported(CipherAlgorithm.Aes128Ccm))
+            {
+                state.Cipher = CipherAlgorithm.Aes128Ccm;
+            }
         }
         else
         {
             // [MS-SMB2] 3.3.5.4 If a common dialect is not found, the server MUST fail the request with STATUS_NOT_SUPPORTED
-            state.LogToServer(Severity.Verbose, "Negotiate failure: the client does not offer SMB 3.0");
+            state.LogToServer(Severity.Verbose, "Negotiate failure: the client offers neither SMB 3.1.1 nor SMB 3.0");
             return new ErrorResponse(request.CommandName, NTStatus.STATUS_NOT_SUPPORTED);
         }
         // [MS-SMB2] 3.3.5.4 The server requires every session to be signed (RequireMessageSigning)
         response.SecurityMode = SecurityMode.SigningEnabled | SecurityMode.SigningRequired;
         response.ServerGuid = serverGuid;
+        if (state.Dialect == SMBDialect.SMB300 && state.Cipher.HasValue)
+        {
+            // For SMB 3.1.1 the encryption context carries the cipher instead, and the flag is not sent
+            response.Capabilities |= Capabilities.Encryption;
+        }
         if (transportType == SMBTransportType.DirectTCPTransport)
         {
-            response.Capabilities = Capabilities.LargeMTU;
+            response.Capabilities |= Capabilities.LargeMTU;
             response.MaxTransactSize = ServerMaxTransactSizeLargeMTU;
             response.MaxReadSize = ServerMaxReadSizeLargeMTU;
             response.MaxWriteSize = ServerMaxWriteSizeLargeMTU;
@@ -115,6 +142,62 @@ internal class NegotiateHelper
         response.ServerStartTime = serverStartTime;
         response.SecurityBuffer = securityProvider.GetSPNEGOTokenInitBytes();
         return response;
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.4 Reads the client's negotiate contexts, chooses the hash and the cipher, adds the server's
+    /// contexts to the response, and starts the preauth integrity hash with the request.
+    /// </summary>
+    private static NTStatus Negotiate311(NegotiateRequest request, NegotiateResponse response, ConnectionState state)
+    {
+        List<PreAuthIntegrityCapabilities> preauthContexts = request.NegotiateContextList.OfType<PreAuthIntegrityCapabilities>().ToList();
+        List<EncryptionCapabilities> encryptionContexts = request.NegotiateContextList.OfType<EncryptionCapabilities>().ToList();
+        int signingContextCount = request.NegotiateContextList.Count(context => context.ContextType == NegotiateContextType.SMB2_SIGNING_CAPABILITIES);
+        if (preauthContexts.Count != 1 || encryptionContexts.Count > 1 || signingContextCount > 1)
+        {
+            // [MS-SMB2] 3.3.5.4 One preauth integrity context is required, and no context type may be sent twice
+            state.LogToServer(Severity.Verbose, "Negotiate failure: SMB 3.1.1 needs one preauth integrity context, and at most one encryption and one signing context");
+            return NTStatus.STATUS_INVALID_PARAMETER;
+        }
+        if (!preauthContexts[0].HashAlgorithms.Contains(HashAlgorithm.SHA512))
+        {
+            state.LogToServer(Severity.Verbose, "Negotiate failure: the client does not offer SHA-512 for preauth integrity");
+            return NTStatus.STATUS_SMB_NO_PREAUTH_INTEGRITY_HASH_OVERLAP;
+        }
+        if (request.ReceivedMessageBytes == null)
+        {
+            throw new InvalidOperationException("The bytes of the SMB 3.1.1 NEGOTIATE request were not kept");
+        }
+
+        PreAuthIntegrityCapabilities preauthResponse = new PreAuthIntegrityCapabilities();
+        preauthResponse.HashAlgorithms.Add(HashAlgorithm.SHA512);
+        // [MS-SMB2] 3.3.5.4 The salt is random; Windows sends 32 bytes
+        preauthResponse.Salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        response.NegotiateContextList.Add(preauthResponse);
+
+        if (encryptionContexts.Count == 1)
+        {
+            List<CipherAlgorithm> clientCiphers = encryptionContexts[0].Ciphers;
+            CipherAlgorithm? cipher = null;
+            foreach (CipherAlgorithm serverCipher in ServerCiphers)
+            {
+                if (clientCiphers.Contains(serverCipher) && SMB2Cipher.IsSupported(serverCipher))
+                {
+                    cipher = serverCipher;
+                    break;
+                }
+            }
+            state.Cipher = cipher;
+            // [MS-SMB2] 3.3.5.4 The response names the cipher chosen, or 0 when there is none in common
+            EncryptionCapabilities encryptionResponse = new EncryptionCapabilities();
+            encryptionResponse.Ciphers.Add(cipher ?? 0);
+            response.NegotiateContextList.Add(encryptionResponse);
+        }
+
+        // [MS-SMB2] 3.3.5.4 The hash starts as 64 zero bytes; the request is hashed in now, and the response once it
+        // is written (see SMBServer.EnqueueResponseChain)
+        state.PreauthIntegrityHashValue = SMB2Cryptography.ComputePreauthIntegrityHash(new byte[SMB2Cryptography.PreauthIntegrityHashLength], request.ReceivedMessageBytes);
+        return NTStatus.STATUS_SUCCESS;
     }
 
     private const int SMB1HeaderLength = 32;

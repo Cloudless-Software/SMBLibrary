@@ -51,15 +51,18 @@ public class FileTransferTests
 
     /// <summary>
     /// Writes and reads in the largest pieces the server allows (1 MB), larger than the client's first receive buffer,
-    /// and in small pieces that share a receive with the next reply.
+    /// and in small pieces that share a receive with the next reply; signed, or encrypted.
     /// </summary>
     [TestMethod]
-    [DataRow(false, false)]
-    [DataRow(false, true)]
-    [DataRow(true, false)]
-    [DataRow(true, true)]
-    public async Task WriteAndRead_ReturnsTheSameData(bool signed, bool smallPieces)
+    [DataRow(false, false, false)]
+    [DataRow(false, true, false)]
+    [DataRow(true, false, false)]
+    [DataRow(true, true, false)]
+    [DataRow(false, false, true)]
+    [DataRow(false, true, true)]
+    public async Task WriteAndRead_ReturnsTheSameData(bool signed, bool smallPieces, bool encrypted)
     {
+        m_server.EncryptData = encrypted;
         SMB2Client client = new SMB2Client();
         client.RequireSigning = signed;
         ISMBFileStore share = await ConnectAsync(client);

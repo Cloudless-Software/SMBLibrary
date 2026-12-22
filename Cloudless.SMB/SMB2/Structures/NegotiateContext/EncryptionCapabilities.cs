@@ -27,7 +27,8 @@ public class EncryptionCapabilities : NegotiateContext
         ushort cipherCount = LittleEndianConverter.ToUInt16(Data, 0);
         for (int index = 0; index < cipherCount; index++)
         {
-            Ciphers.Add((CipherAlgorithm)LittleEndianConverter.ToUInt16(Data, index * 2));
+            // The ciphers follow the 2-byte CipherCount. Before, they were read from offset 0, so the count was read as the first cipher.
+            Ciphers.Add((CipherAlgorithm)LittleEndianConverter.ToUInt16(Data, 2 + index * 2));
         }
     }
 

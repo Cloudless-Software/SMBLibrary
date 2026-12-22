@@ -4,7 +4,7 @@ Cloudless.SMB is Cloudless Software's fork of [SMBLibrary](https://github.com/Ta
 a modified version of SMBLibrary, maintained by Cloudless Software separately from the original project, and built for
 .NET 10. What has changed, and when, is listed in [CHANGES.md](CHANGES.md).
 
-Cloudless.SMB is an open-source C# SMB 3 server (SMB 3.0) and client (SMB 3.0, 3.0.2 and 3.1.1) implementation. SMB 1.0/CIFS, SMB 2.0.2 and SMB 2.1 are not supported.  
+Cloudless.SMB is an open-source C# SMB 3 server (SMB 3.1.1 and 3.0) and client (SMB 3.1.1, 3.0.2 and 3.0) implementation. SMB 1.0/CIFS, SMB 2.0.2 and SMB 2.1 are not supported. The server signs every session, and can encrypt every session (SMBServer.EncryptData); both sides encrypt with AES-128-GCM or AES-128-CCM.  
 It gives .NET developers an easy way to share a directory / file system / virtual file system or to connect to an existing share, with any operating system that supports the SMB protocol.  
 It is modular, you can take advantage of Integrated Windows Authentication and the Windows storage subsystem on a Windows host (Cloudless.SMB.Win32) or use independent implementations that allow for cross-platform compatibility.  
 

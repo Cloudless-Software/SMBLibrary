@@ -34,6 +34,10 @@ internal class ConnectionState
     public uint MaxReadSize;
     /// <summary>The largest SMB2 WRITE the client may send, as negotiated</summary>
     public uint MaxWriteSize;
+    /// <summary>The cipher the connection's sessions encrypt with, as negotiated, or null when the client cannot encrypt</summary>
+    public Cloudless.SMB.SMB2.CipherAlgorithm? Cipher;
+    /// <summary>SMB 3.1.1: the hash of the NEGOTIATE request and response, which each session setup starts from</summary>
+    public byte[]? PreauthIntegrityHashValue;
 
     public ConnectionState(Socket clientSocket, IPEndPoint clientEndPoint, LogDelegate logToServerHandler)
     {
@@ -63,6 +67,8 @@ internal class ConnectionState
         Dialect = state.Dialect;
         MaxReadSize = state.MaxReadSize;
         MaxWriteSize = state.MaxWriteSize;
+        Cipher = state.Cipher;
+        PreauthIntegrityHashValue = state.PreauthIntegrityHashValue;
     }
 
     /// <summary>

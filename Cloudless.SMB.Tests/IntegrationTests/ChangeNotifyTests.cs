@@ -47,9 +47,13 @@ public class ChangeNotifyTests
         m_server.Stop();
     }
 
+    /// <param name="encrypted">The interim and the final response go encrypted</param>
     [TestMethod]
-    public async Task StoreReportsAChange_ClientGetsTheStoresBuffer()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task StoreReportsAChange_ClientGetsTheStoresBuffer(bool encrypted)
     {
+        m_server.EncryptData = encrypted;
         SMB2Client client = await ConnectAsync();
         (ISMBFileStore share, object folder) = await OpenFolderAsync(client, "Watch");
         Task<NTResult<byte[]>> notify = share.NotifyChangeAsync(folder, Filter, false, 1024, CancellationToken.None).AsTask();
@@ -86,9 +90,13 @@ public class ChangeNotifyTests
     /// <summary>
     /// Before, cancelling a watch needed a separate Cancel call on the store with the request object it handed out.
     /// </summary>
+    /// <param name="encrypted">The CANCEL goes encrypted</param>
     [TestMethod]
-    public async Task ClientCancelsTheWatch_StoresWatchIsCancelled()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ClientCancelsTheWatch_StoresWatchIsCancelled(bool encrypted)
     {
+        m_server.EncryptData = encrypted;
         SMB2Client client = await ConnectAsync();
         (ISMBFileStore share, object folder) = await OpenFolderAsync(client, "Watch");
         using CancellationTokenSource cancellation = new CancellationTokenSource();

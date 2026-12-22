@@ -17,15 +17,28 @@ public abstract class SMB2Command
 
     /// <summary>
     /// Set by the server when it receives the request: STATUS_SUCCESS, or the status to fail the request with because
-    /// its signature is wrong or missing ([MS-SMB2] 3.3.5.2.4).
+    /// its signature is wrong or missing ([MS-SMB2] 3.3.5.2.4), or because it was not encrypted on a session that
+    /// must be encrypted ([MS-SMB2] 3.3.5.2.9).
     /// </summary>
-    internal NTStatus SignatureCheckStatus = NTStatus.STATUS_SUCCESS;
+    internal NTStatus SecurityCheckStatus = NTStatus.STATUS_SUCCESS;
 
     /// <summary>
-    /// Set by the server on a response whose session ended with it (LOGOFF): the key of that session, which the
-    /// response is still signed with.
+    /// On a request the server received: it came encrypted. On a response the server sends: it goes encrypted.
     /// </summary>
-    internal byte[]? EndedSessionSigningKey;
+    internal bool IsEncrypted;
+
+    /// <summary>
+    /// Set by the server on a response whose session ended with it (LOGOFF): that session, whose keys the response
+    /// is still signed or encrypted with.
+    /// </summary>
+    internal Server.SMB2Session? EndedSession;
+
+    /// <summary>
+    /// The message as it was received, kept for the SMB 3.1.1 messages whose bytes are hashed or checked later: the
+    /// NEGOTIATE and SESSION_SETUP requests the server receives, and the final SESSION_SETUP response the client
+    /// receives.
+    /// </summary>
+    internal byte[]? ReceivedMessageBytes;
 
     public SMB2Command(SMB2CommandName commandName)
     {

@@ -26,6 +26,8 @@ internal class SMB2ConnectionState : ConnectionState
     // Cancelled when the connection is released: everything still running for it stops
     private readonly CancellationTokenSource m_connectionClosing = new CancellationTokenSource();
     private Task m_sessionsClosed = Task.CompletedTask;
+    // [MS-SMB2] 3.3.1.7 Connection.PreauthSessionTable: SMB 3.1.1, the hash of each session setup in progress, by SessionID
+    private readonly Dictionary<ulong, byte[]> m_preauthSessionTable = new Dictionary<ulong, byte[]>();
 
     public SMB2ConnectionState(ConnectionState state) : base(state)
     {
@@ -52,14 +54,42 @@ internal class SMB2ConnectionState : ConnectionState
         return null;
     }
 
-    public SMB2Session CreateSession(ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey)
+    public SMB2Session CreateSession(ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey, SMB2Cipher? encryptor, SMB2Cipher? decryptor, bool encryptData)
     {
-        SMB2Session session = new SMB2Session(this, sessionID, userName, machineName, sessionKey, accessToken, signingRequired, signingKey);
+        SMB2Session session = new SMB2Session(this, sessionID, userName, machineName, sessionKey, accessToken, signingRequired, signingKey, encryptor, decryptor, encryptData);
         lock (m_sessions)
         {
             m_sessions.Add(sessionID, session);
         }
         return session;
+    }
+
+    /// <summary>
+    /// SMB 3.1.1: the hash of the session setup in progress, or null when there is none for the session
+    /// </summary>
+    public byte[]? GetPreauthSessionHash(ulong sessionID)
+    {
+        lock (m_preauthSessionTable)
+        {
+            m_preauthSessionTable.TryGetValue(sessionID, out byte[]? hash);
+            return hash;
+        }
+    }
+
+    public void SetPreauthSessionHash(ulong sessionID, byte[] hash)
+    {
+        lock (m_preauthSessionTable)
+        {
+            m_preauthSessionTable[sessionID] = hash;
+        }
+    }
+
+    public void RemovePreauthSessionHash(ulong sessionID)
+    {
+        lock (m_preauthSessionTable)
+        {
+            m_preauthSessionTable.Remove(sessionID);
+        }
     }
 
     public SMB2Session? GetSession(ulong sessionID)
@@ -173,7 +203,7 @@ internal class SMB2ConnectionState : ConnectionState
     /// file and by releasing the connection.
     /// </summary>
     /// <returns>null when every async ID is in use</returns>
-    public SMB2AsyncContext? CreateAsyncContext(ulong messageID, FileID fileID, ulong sessionID, uint treeID)
+    public SMB2AsyncContext? CreateAsyncContext(ulong messageID, FileID fileID, ulong sessionID, uint treeID, bool isEncrypted, CancellationToken requestCancellation)
     {
         lock (m_pendingRequests)
         {
@@ -182,7 +212,7 @@ internal class SMB2ConnectionState : ConnectionState
             {
                 return null;
             }
-            SMB2AsyncContext context = new SMB2AsyncContext(this, asyncID.Value, messageID, fileID, sessionID, treeID, m_connectionClosing.Token);
+            SMB2AsyncContext context = new SMB2AsyncContext(this, asyncID.Value, messageID, fileID, sessionID, treeID, isEncrypted, requestCancellation, m_connectionClosing.Token);
             m_pendingRequests.Add(asyncID.Value, context);
             return context;
         }
@@ -196,6 +226,29 @@ internal class SMB2ConnectionState : ConnectionState
             m_pendingRequests.TryGetValue(asyncID, out context);
         }
         return context;
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.3.5.16 A CANCEL without an async ID names its request by MessageID. The client may send it after the
+    /// request has gone async, before the interim response with the async ID reached it.
+    /// </summary>
+    /// <returns>false if the session has no async request with that MessageID</returns>
+    public bool CancelAsyncRequest(ulong messageID, ulong sessionID)
+    {
+        SMB2AsyncContext? found = null;
+        lock (m_pendingRequests)
+        {
+            foreach (SMB2AsyncContext context in m_pendingRequests.Values)
+            {
+                if (context.MessageID == messageID && context.SessionID == sessionID)
+                {
+                    found = context;
+                    break;
+                }
+            }
+        }
+        found?.Cancel();
+        return found != null;
     }
 
     public void RemoveAsyncContext(SMB2AsyncContext context)

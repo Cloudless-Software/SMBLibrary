@@ -41,7 +41,6 @@ public class SMB2Client : ISMBClient
     private ConnectionState? m_connectionState;
     private SMB2RequestTable? m_requests;
     private int m_responseTimeoutInMilliseconds;
-    private bool m_enableSMB311Support = false;
     private bool m_resolveDfsNamespace = true;
 
     // Serializes what each request does in order: taking credits and a message ID, signing, and sending
@@ -53,15 +52,20 @@ public class SMB2Client : ISMBClient
     private bool m_signingRequired;
     private byte[]? m_signingKey;
     private bool m_encryptSessionData;
-    private byte[]? m_encryptionKey;
-    private byte[]? m_decryptionKey;
+    // The cipher the connection encrypts with, or null when the server cannot encrypt
+    private CipherAlgorithm? m_cipher;
+    private SMB2Cipher? m_encryptor;
+    private SMB2Cipher? m_decryptor;
     private uint m_maxTransactSize;
     private uint m_maxReadSize;
     private uint m_maxWriteSize;
     private ulong m_sessionID;
     private byte[]? m_securityBlob;
     private byte[]? m_sessionKey;
-    private byte[]? m_preauthIntegrityHashValue; // SMB 3.1.1
+    // SMB 3.1.1: the hash of the NEGOTIATE request and response, which each session setup starts from
+    private byte[]? m_connectionPreauthIntegrityHashValue;
+    // SMB 3.1.1: the hash of the session setup in progress, from which its keys are made
+    private byte[]? m_preauthIntegrityHashValue;
     private bool m_connectionSupportsMultiCredit = false;
     private IAuthenticationClient? m_authenticationClient;
 
@@ -69,15 +73,7 @@ public class SMB2Client : ISMBClient
     {
     }
 
-    public SMB2Client(int responseTimeoutInMilliseconds) : this(responseTimeoutInMilliseconds, false)
-    {
-    }
-
-    public SMB2Client(bool enableSMB311Support) : this(DefaultResponseTimeoutInMilliseconds, enableSMB311Support)
-    {
-    }
-
-    public SMB2Client(int responseTimeoutInMilliseconds, bool enableSMB311Support) : this(responseTimeoutInMilliseconds, enableSMB311Support, true)
+    public SMB2Client(int responseTimeoutInMilliseconds) : this(responseTimeoutInMilliseconds, true)
     {
     }
 
@@ -90,10 +86,9 @@ public class SMB2Client : ISMBClient
     /// namespace server the referral names. When false, every tree connect goes to the server
     /// this client is connected to. Referrals below a namespace root are followed either way.
     /// </param>
-    public SMB2Client(int responseTimeoutInMilliseconds, bool enableSMB311Support, bool resolveDfsNamespace)
+    public SMB2Client(int responseTimeoutInMilliseconds, bool resolveDfsNamespace)
     {
         m_responseTimeoutInMilliseconds = responseTimeoutInMilliseconds;
-        m_enableSMB311Support = enableSMB311Support;
         m_resolveDfsNamespace = resolveDfsNamespace;
     }
 
@@ -246,8 +241,8 @@ public class SMB2Client : ISMBClient
         m_isLoggedIn = false;
         m_signingKey = null;
         m_encryptSessionData = false;
-        m_encryptionKey = null;
-        m_decryptionKey = null;
+        m_encryptor = null;
+        m_decryptor = null;
         m_sessionKey = null;
     }
 
@@ -304,16 +299,11 @@ public class SMB2Client : ISMBClient
         // SMB 2.0.2 and 2.1 are not offered: they have no encryption
         request.Dialects.Add(SMB2Dialect.SMB300);
         request.Dialects.Add(SMB2Dialect.SMB302);
-        if (m_enableSMB311Support)
-        {
-            request.Dialects.Add(SMB2Dialect.SMB311);
-            request.NegotiateContextList = GetNegotiateContextList();
-            m_preauthIntegrityHashValue = new byte[64];
-        }
-        else
-        {
-            m_preauthIntegrityHashValue = null;
-        }
+        request.Dialects.Add(SMB2Dialect.SMB311);
+        request.NegotiateContextList = GetNegotiateContextList();
+        // [MS-SMB2] 3.2.4.2.2.2 The hash starts as 64 zero bytes; the request and the response are hashed in as
+        // they are sent and received
+        m_preauthIntegrityHashValue = new byte[SMB2Cryptography.PreauthIntegrityHashLength];
 
         SMB2Command reply = await SendRequestAsync(request, false, false, null, cancellationToken).ConfigureAwait(false);
         if (reply is NegotiateResponse response && response.Header.Status == NTStatus.STATUS_SUCCESS)
@@ -325,6 +315,11 @@ public class SMB2Client : ISMBClient
                 return false;
             }
             m_dialect = response.DialectRevision;
+            if (!TryReadNegotiatedCipher(response, out m_cipher))
+            {
+                return false;
+            }
+            m_connectionPreauthIntegrityHashValue = (m_dialect == SMB2Dialect.SMB311) ? m_preauthIntegrityHashValue : null;
             // [MS-SMB2] 3.3.5.7 If Connection.Dialect is "3.1.1" and Session.IsAnonymous and Session.IsGuest
             // are set to FALSE and the request is not signed or not encrypted, then the server MUST disconnect the connection.
             m_signingRequired = (response.SecurityMode & SecurityMode.SigningRequired) > 0 ||
@@ -361,9 +356,12 @@ public class SMB2Client : ISMBClient
 
         if (m_requireSigning)
         {
-            // A guest session has no signing key, so the session setup below turns signing off again for one
+            // A guest session cannot be signed, so the session setup below refuses one
             m_signingRequired = true;
         }
+
+        // [MS-SMB2] 3.2.5.3.1 Each session setup hashes its messages from the hash of the NEGOTIATE
+        m_preauthIntegrityHashValue = m_connectionPreauthIntegrityHashValue;
 
         // NegotiateDialect set the security blob before the connection was marked as established
         byte[]? negotiateMessage = authenticationClient.InitializeSecurityContext(m_securityBlob!);
@@ -397,31 +395,57 @@ public class SMB2Client : ISMBClient
         }
         else if (response is SessionSetupResponse finalSessionSetupResponse)
         {
-            m_isLoggedIn = (response.Header.Status == NTStatus.STATUS_SUCCESS);
-            if (m_isLoggedIn)
+            if (response.Header.Status != NTStatus.STATUS_SUCCESS)
             {
-                m_sessionID = response.Header.SessionID;
-                m_sessionKey = authenticationClient.GetSessionKey();
-                m_authenticationClient = authenticationClient;
-                SessionFlags sessionFlags = finalSessionSetupResponse.SessionFlags;
-                if ((sessionFlags & SessionFlags.IsGuest) > 0)
+                return response.Header.Status;
+            }
+            m_sessionID = response.Header.SessionID;
+            byte[] sessionKey = authenticationClient.GetSessionKey();
+            SessionFlags sessionFlags = finalSessionSetupResponse.SessionFlags;
+            bool isGuest = (sessionFlags & SessionFlags.IsGuest) > 0;
+            if (isGuest)
+            {
+                if (m_requireSigning)
                 {
-                    // [MS-SMB2] 3.2.5.3.1 If the SMB2_SESSION_FLAG_IS_GUEST bit is set in the SessionFlags field of the SMB2
-                    // SESSION_SETUP Response and if RequireMessageSigning is FALSE, Session.SigningRequired MUST be set to FALSE.
-                    m_signingRequired = false;
+                    // A guest session cannot be signed
+                    Log("The server logged on as a guest, which cannot be signed");
+                    return NTStatus.STATUS_ACCESS_DENIED;
                 }
-                else
+                // [MS-SMB2] 3.2.5.3.1 If the SMB2_SESSION_FLAG_IS_GUEST bit is set in the SessionFlags field of the SMB2
+                // SESSION_SETUP Response and if RequireMessageSigning is FALSE, Session.SigningRequired MUST be set to FALSE.
+                m_signingRequired = false;
+            }
+            else
+            {
+                byte[] signingKey = SMB2Cryptography.GenerateSigningKey(sessionKey, m_dialect, m_preauthIntegrityHashValue);
+                // [MS-SMB2] 3.2.5.3.1 The final response of a session that is not a guest session is signed. For SMB
+                // 3.1.1 the key is made from the hash of every message of the NEGOTIATE and the session setup, so a
+                // correct signature shows that no one changed them on the way (such as to take encryption away).
+                bool mustBeSigned = (m_dialect == SMB2Dialect.SMB311) || m_signingRequired;
+                if (finalSessionSetupResponse.ReceivedMessageBytes == null ||
+                    (mustBeSigned && !finalSessionSetupResponse.Header.IsSigned) ||
+                    (finalSessionSetupResponse.Header.IsSigned && !SMB2Cryptography.VerifySignature(finalSessionSetupResponse.ReceivedMessageBytes, m_dialect, signingKey)))
                 {
-                    m_signingKey = SMB2Cryptography.GenerateSigningKey(m_sessionKey, m_dialect, m_preauthIntegrityHashValue);
+                    Log("The final SESSION_SETUP response is not signed correctly");
+                    return NTStatus.STATUS_ACCESS_DENIED;
                 }
-
-                if (m_dialect >= SMB2Dialect.SMB300)
+                m_signingKey = signingKey;
+                m_encryptSessionData = (sessionFlags & SessionFlags.EncryptData) > 0;
+                if (m_cipher.HasValue)
                 {
-                    m_encryptSessionData = (sessionFlags & SessionFlags.EncryptData) > 0;
-                    m_encryptionKey = SMB2Cryptography.GenerateClientEncryptionKey(m_sessionKey, m_dialect, m_preauthIntegrityHashValue);
-                    m_decryptionKey = SMB2Cryptography.GenerateClientDecryptionKey(m_sessionKey, m_dialect, m_preauthIntegrityHashValue);
+                    m_encryptor = new SMB2Cipher(m_cipher.Value, SMB2Cryptography.GenerateClientToServerCipherKey(sessionKey, m_dialect, m_preauthIntegrityHashValue));
+                    m_decryptor = new SMB2Cipher(m_cipher.Value, SMB2Cryptography.GenerateServerToClientCipherKey(sessionKey, m_dialect, m_preauthIntegrityHashValue));
+                }
+                else if (m_encryptSessionData)
+                {
+                    // Nothing could be sent: the server refuses what is not encrypted
+                    Log("The server requires encryption, but no cipher was agreed");
+                    return NTStatus.STATUS_ACCESS_DENIED;
                 }
             }
+            m_sessionKey = sessionKey;
+            m_authenticationClient = authenticationClient;
+            m_isLoggedIn = true;
             return response.Header.Status;
         }
         else
@@ -643,28 +667,22 @@ public class SMB2Client : ISMBClient
     {
         int requiredBufferLength = 0;
         Span<byte> messageBytes;
-        bool isEncrypted = m_dialect >= SMB2Dialect.SMB300 && SMB2TransformHeader.IsTransformHeader(message, 0);
+        bool isEncrypted = message.StartsWith(SMB2TransformHeader.ProtocolSignature);
         if (isEncrypted)
         {
-            try
+            // [MS-SMB2] 3.2.5.1.1.1 The client MUST disconnect if the message is not valid, is not for the session, or
+            // does not decrypt. Keys exist only once a session is set up, so nothing sent before that is encrypted.
+            SMB2Cipher? decryptor = m_decryptor;
+            byte[] decrypted;
+            if (decryptor == null || !SMB2Cipher.TryReadTransformHeader(message, out ulong sessionID, out int originalMessageSize) ||
+                sessionID != m_sessionID || !decryptor.TryDecrypt(message, decrypted = new byte[originalMessageSize]))
             {
-                if (m_decryptionKey == null)
-                {
-                    // Keys exist only once a session is set up, so nothing sent before that can be encrypted
-                    throw new System.Security.Cryptography.CryptographicException("Encrypted message received before the session was set up");
-                }
-                SMB2TransformHeader transformHeader = new SMB2TransformHeader(message, 0);
-                byte[] encryptedMessage = ByteReader.ReadBytes(message, SMB2TransformHeader.Length, (int)transformHeader.OriginalMessageSize);
-                messageBytes = SMB2Cryptography.DecryptMessage(m_decryptionKey, transformHeader, encryptedMessage);
-            }
-            catch (Exception ex)
-            {
-                // Before, this threw on the socket's receive thread, which ended the whole process
-                Log("Invalid encrypted SMB2 response: " + ex.Message);
+                Log("Invalid encrypted SMB2 response");
                 state.ClientSocket.Close();
                 state.ReceiveBuffer.Dispose();
                 return 0;
             }
+            messageBytes = decrypted;
         }
         else
         {
@@ -684,9 +702,14 @@ public class SMB2Client : ISMBClient
             return 0;
         }
 
-        if (m_preauthIntegrityHashValue != null && (command is NegotiateResponse || (command is SessionSetupResponse sessionSetupResponse && sessionSetupResponse.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)))
+        if (m_preauthIntegrityHashValue != null && !isEncrypted && (command is NegotiateResponse || (command is SessionSetupResponse sessionSetupResponse && sessionSetupResponse.Header.Status == NTStatus.STATUS_MORE_PROCESSING_REQUIRED)))
         {
-            m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, [.. m_preauthIntegrityHashValue, .. messageBytes]);
+            m_preauthIntegrityHashValue = SMB2Cryptography.ComputePreauthIntegrityHash(m_preauthIntegrityHashValue, messageBytes);
+        }
+        if (command is SessionSetupResponse finalResponse && finalResponse.Header.Status == NTStatus.STATUS_SUCCESS && !isEncrypted)
+        {
+            // Its signature is checked once the session's signing key is made from it
+            finalResponse.ReceivedMessageBytes = messageBytes.ToArray();
         }
 
         if (m_transport == SMBTransportType.DirectTCPTransport && command is NegotiateResponse negotiateResponse)
@@ -840,7 +863,7 @@ public class SMB2Client : ISMBClient
             PendingRequest pendingRequest = requests.Add(m_messageID, creditsRequested, completesOnInterimResponse, request.Header.TreeID, encryptData);
             // A request takes one message ID for each credit it is charged ([MS-SMB2] 3.2.4.1.6)
             m_messageID += (ulong)creditCharge;
-            if (!await TrySendRequestAsync(request, packet, encryptData ? m_encryptionKey : null).ConfigureAwait(false))
+            if (!await TrySendRequestAsync(request, packet, encryptData ? RequireEncryptor() : null).ConfigureAwait(false))
             {
                 requests.Remove(pendingRequest);
                 return (null, NTStatus.STATUS_CONNECTION_DISCONNECTED);
@@ -932,7 +955,7 @@ public class SMB2Client : ISMBClient
                 return;
             }
             PooledSessionMessagePacket packet = SerializeRequest(request, pendingRequest.EncryptData, true);
-            await TrySendRequestAsync(request, packet, pendingRequest.EncryptData ? m_encryptionKey : null).ConfigureAwait(false);
+            await TrySendRequestAsync(request, packet, pendingRequest.EncryptData ? RequireEncryptor() : null).ConfigureAwait(false);
         }
         finally
         {
@@ -979,22 +1002,84 @@ public class SMB2Client : ISMBClient
         System.Diagnostics.Debug.Print(message);
     }
 
+    /// <summary>
+    /// The ciphers offered, most preferred first. AES-128-GCM is faster than AES-128-CCM.
+    /// </summary>
+    private static readonly CipherAlgorithm[] OfferedCiphers = { CipherAlgorithm.Aes128Gcm, CipherAlgorithm.Aes128Ccm };
+
     /// <remarks>SMB 3.1.1 only</remarks>
     private List<NegotiateContext> GetNegotiateContextList()
     {
         PreAuthIntegrityCapabilities preAuthIntegrityCapabilities = new PreAuthIntegrityCapabilities();
         preAuthIntegrityCapabilities.HashAlgorithms.Add(HashAlgorithm.SHA512);
-        preAuthIntegrityCapabilities.Salt = new byte[32];
-        new Random().NextBytes(preAuthIntegrityCapabilities.Salt);
+        preAuthIntegrityCapabilities.Salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 
         EncryptionCapabilities encryptionCapabilities = new EncryptionCapabilities();
-        encryptionCapabilities.Ciphers.Add(CipherAlgorithm.Aes128Ccm);
-
-        return new List<NegotiateContext>()
+        foreach (CipherAlgorithm cipher in OfferedCiphers)
         {
-            preAuthIntegrityCapabilities,
-            encryptionCapabilities
-        };
+            if (SMB2Cipher.IsSupported(cipher))
+            {
+                encryptionCapabilities.Ciphers.Add(cipher);
+            }
+        }
+
+        List<NegotiateContext> result = new List<NegotiateContext>() { preAuthIntegrityCapabilities };
+        if (encryptionCapabilities.Ciphers.Count > 0)
+        {
+            result.Add(encryptionCapabilities);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.2.5.2 Reads the cipher the server chose. SMB 3.0 and 3.0.2 encrypt with AES-128-CCM when the server
+    /// has the encryption capability; SMB 3.1.1 with the cipher of the server's encryption context.
+    /// </summary>
+    /// <returns>false if the response breaks the protocol</returns>
+    private bool TryReadNegotiatedCipher(NegotiateResponse response, out CipherAlgorithm? cipher)
+    {
+        cipher = null;
+        if (response.DialectRevision != SMB2Dialect.SMB311)
+        {
+            if ((response.Capabilities & Capabilities.Encryption) > 0 && SMB2Cipher.IsSupported(CipherAlgorithm.Aes128Ccm))
+            {
+                cipher = CipherAlgorithm.Aes128Ccm;
+            }
+            return true;
+        }
+
+        List<PreAuthIntegrityCapabilities> preauthContexts = response.NegotiateContextList.OfType<PreAuthIntegrityCapabilities>().ToList();
+        if (preauthContexts.Count != 1 || preauthContexts[0].HashAlgorithms.Count != 1 || preauthContexts[0].HashAlgorithms[0] != HashAlgorithm.SHA512)
+        {
+            // [MS-SMB2] 3.2.5.2 The response must name one hash, which the client offered
+            Log("Invalid SMB 3.1.1 negotiate response: it must have one preauth integrity context, naming SHA-512");
+            return false;
+        }
+        List<EncryptionCapabilities> encryptionContexts = response.NegotiateContextList.OfType<EncryptionCapabilities>().ToList();
+        if (encryptionContexts.Count > 1)
+        {
+            Log("Invalid SMB 3.1.1 negotiate response: more than one encryption context");
+            return false;
+        }
+        if (encryptionContexts.Count == 1)
+        {
+            if (encryptionContexts[0].Ciphers.Count != 1)
+            {
+                Log("Invalid SMB 3.1.1 negotiate response: the encryption context must name one cipher");
+                return false;
+            }
+            CipherAlgorithm chosen = encryptionContexts[0].Ciphers[0];
+            if ((ushort)chosen != 0)
+            {
+                if (!OfferedCiphers.Contains(chosen) || !SMB2Cipher.IsSupported(chosen))
+                {
+                    Log("The server chose cipher " + chosen.ToString() + ", which was not offered");
+                    return false;
+                }
+                cipher = chosen;
+            }
+        }
+        return true;
     }
 
     public uint MaxTransactSize
@@ -1063,22 +1148,41 @@ public class SMB2Client : ISMBClient
         }
     }
 
+    /// <summary>
+    /// The cipher of a request that must be encrypted. A request is never sent unencrypted in its place.
+    /// </summary>
+    private SMB2Cipher RequireEncryptor()
+    {
+        return m_encryptor ?? throw new InvalidOperationException("The request must be encrypted, but the session has no encryption key");
+    }
+
     /// <param name="packet">The request, serialized (and signed if it is signed)</param>
     /// <returns>False when the connection is closed.</returns>
-    private async Task<bool> TrySendRequestAsync(SMB2Command request, PooledSessionMessagePacket packet, byte[]? encryptionKey)
+    private async Task<bool> TrySendRequestAsync(SMB2Command request, PooledSessionMessagePacket packet, SMB2Cipher? encryptor)
     {
-        if (encryptionKey != null)
+        if (encryptor != null)
         {
-            SessionMessagePacket encryptedPacket = new SessionMessagePacket();
-            encryptedPacket.Trailer = SMB2Cryptography.TransformMessage(encryptionKey, packet.MessageBuffer.AsSpan(0, packet.MessageLength).ToArray(), request.Header.SessionID);
-            packet.ReturnBuffer();
+            PooledSessionMessagePacket encryptedPacket = new PooledSessionMessagePacket(SMB2Cipher.GetEncryptedLength(packet.MessageLength));
+            try
+            {
+                encryptor.Encrypt(packet.MessageBuffer.AsSpan(0, packet.MessageLength), request.Header.SessionID, encryptedPacket.MessageBuffer.AsSpan(0, encryptedPacket.MessageLength));
+            }
+            catch
+            {
+                encryptedPacket.ReturnBuffer();
+                throw;
+            }
+            finally
+            {
+                packet.ReturnBuffer();
+            }
             return await TrySendPacketAsync(encryptedPacket).ConfigureAwait(false);
         }
         else
         {
             if (m_preauthIntegrityHashValue != null && (request is NegotiateRequest || request is SessionSetupRequest))
             {
-                m_preauthIntegrityHashValue = SMB2Cryptography.ComputeHash(HashAlgorithm.SHA512, [.. m_preauthIntegrityHashValue, .. packet.MessageBuffer.AsSpan(0, packet.MessageLength)]);
+                m_preauthIntegrityHashValue = SMB2Cryptography.ComputePreauthIntegrityHash(m_preauthIntegrityHashValue, packet.MessageBuffer.AsSpan(0, packet.MessageLength));
             }
             return await TrySendPacketAsync(packet).ConfigureAwait(false);
         }
@@ -1129,7 +1233,7 @@ public class SMB2Client : ISMBClient
             return null;
         }
 
-        SMB2Client targetClient = new SMB2Client(m_responseTimeoutInMilliseconds, m_enableSMB311Support, m_resolveDfsNamespace);
+        SMB2Client targetClient = new SMB2Client(m_responseTimeoutInMilliseconds, m_resolveDfsNamespace);
         try
         {
             if (!await targetClient.ConnectAsync(serverName, m_transport, cancellationToken).ConfigureAwait(false))

@@ -20,6 +20,9 @@ internal class SMB2Session
     private DateTime m_creationDT;
     private bool m_signingRequired;
     private byte[]? m_signingKey;
+    private SMB2Cipher? m_encryptor;
+    private SMB2Cipher? m_decryptor;
+    private bool m_encryptData;
 
     // Key is TreeID
     private Dictionary<uint, ISMBShare> m_connectedTrees = new Dictionary<uint, ISMBShare>();
@@ -33,8 +36,11 @@ internal class SMB2Session
     private Dictionary<ulong, OpenSearch> m_openSearches = new Dictionary<ulong, OpenSearch>();
 
 
-    public SMB2Session(SMB2ConnectionState connection, ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey)
+    public SMB2Session(SMB2ConnectionState connection, ulong sessionID, string userName, string? machineName, byte[]? sessionKey, object? accessToken, bool signingRequired, byte[]? signingKey, SMB2Cipher? encryptor, SMB2Cipher? decryptor, bool encryptData)
     {
+        m_encryptor = encryptor;
+        m_decryptor = decryptor;
+        m_encryptData = encryptData;
         m_connection = connection;
         m_sessionID = sessionID;
         m_sessionKey = sessionKey;
@@ -340,6 +346,41 @@ internal class SMB2Session
         get
         {
             return m_signingKey;
+        }
+    }
+
+    /// <summary>
+    /// Encrypts what the server sends on the session, or null when the session cannot be encrypted (a guest session,
+    /// or a client that cannot encrypt)
+    /// </summary>
+    public SMB2Cipher? Encryptor
+    {
+        get
+        {
+            return m_encryptor;
+        }
+    }
+
+    /// <summary>
+    /// Decrypts what the client sends on the session, or null when the session cannot be encrypted
+    /// </summary>
+    public SMB2Cipher? Decryptor
+    {
+        get
+        {
+            return m_decryptor;
+        }
+    }
+
+    /// <summary>
+    /// [MS-SMB2] 3.3.1.8 Session.EncryptData: every request after the session setup must be encrypted, and every
+    /// response is
+    /// </summary>
+    public bool EncryptData
+    {
+        get
+        {
+            return m_encryptData;
         }
     }
 }

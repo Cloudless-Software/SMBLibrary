@@ -13,8 +13,6 @@ namespace Cloudless.SMB.SMB2;
 
 internal class SMB2Cryptography
 {
-    private const int AesCcmNonceLength = 11;
-
     public static byte[] CalculateSignature(byte[] signingKey, SMB2Dialect dialect, ReadOnlySpan<byte> buffer, int offset, int paddedLength)
     {
         RequireSMB3(dialect);
@@ -53,7 +51,7 @@ internal class SMB2Cryptography
         byte[] label = GetNullTerminatedAnsiString(labelString);
         byte[] context = (dialect == SMB2Dialect.SMB311) ? preauthIntegrityHashValue ?? throw new ArgumentNullException(nameof(preauthIntegrityHashValue)) : GetNullTerminatedAnsiString("SmbSign");
 
-        HMACSHA256 hmac = new HMACSHA256(sessionKey);
+        using HMACSHA256 hmac = new HMACSHA256(sessionKey);
         return SP800_1008.DeriveKey(hmac, label, context, 128);
     }
 
@@ -68,88 +66,50 @@ internal class SMB2Cryptography
         }
     }
 
-    public static byte[] GenerateClientEncryptionKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)
+    /// <summary>
+    /// [MS-SMB2] 3.2.5.3.1 / 3.3.5.5.3 The key of the messages the client sends: the client's EncryptionKey and the
+    /// server's DecryptionKey.
+    /// </summary>
+    public static byte[] GenerateClientToServerCipherKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)
     {
-        string labelString = (dialect == SMB2Dialect.SMB311) ? "SMBC2SCipherKey" : "SMB2AESCCM";
-        byte[] label = GetNullTerminatedAnsiString(labelString);
-        byte[] context = (dialect == SMB2Dialect.SMB311) ? preauthIntegrityHashValue ?? throw new ArgumentNullException(nameof(preauthIntegrityHashValue)) : GetNullTerminatedAnsiString("ServerIn ");
-
-        HMACSHA256 hmac = new HMACSHA256(sessionKey);
-        return SP800_1008.DeriveKey(hmac, label, context, 128);
-    }
-
-    public static byte[] GenerateClientDecryptionKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)
-    {
-        string labelString = (dialect == SMB2Dialect.SMB311) ? "SMBS2CCipherKey" : "SMB2AESCCM";
-        byte[] label = GetNullTerminatedAnsiString(labelString);
-        byte[] context = (dialect == SMB2Dialect.SMB311) ? preauthIntegrityHashValue ?? throw new ArgumentNullException(nameof(preauthIntegrityHashValue)) : GetNullTerminatedAnsiString("ServerOut");
-
-        HMACSHA256 hmac = new HMACSHA256(sessionKey);
-        return SP800_1008.DeriveKey(hmac, label, context, 128);
+        return GenerateCipherKey(sessionKey, dialect, preauthIntegrityHashValue, "SMBC2SCipherKey", "ServerIn ");
     }
 
     /// <summary>
-    /// Encyrpt message and prefix with SMB2 TransformHeader
+    /// [MS-SMB2] 3.2.5.3.1 / 3.3.5.5.3 The key of the messages the server sends: the server's EncryptionKey and the
+    /// client's DecryptionKey.
     /// </summary>
-    public static byte[] TransformMessage(byte[] key, byte[] message, ulong sessionID)
+    public static byte[] GenerateServerToClientCipherKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue)
     {
-        byte[] nonce = GenerateAesCcmNonce();
-        byte[] signature;
-        byte[] encryptedMessage = EncryptMessage(key, nonce, message, sessionID, out signature);
-        SMB2TransformHeader transformHeader = CreateTransformHeader(nonce, message.Length, sessionID);
-        transformHeader.Signature = signature;
-
-        byte[] buffer = new byte[SMB2TransformHeader.Length + message.Length];
-        transformHeader.WriteBytes(buffer, 0);
-        ByteWriter.WriteBytes(buffer, SMB2TransformHeader.Length, encryptedMessage);
-        return buffer;
-    }
-    
-    public static byte[] EncryptMessage(byte[] key, byte[] nonce, byte[] message, ulong sessionID, out byte[] signature)
-    {
-        SMB2TransformHeader transformHeader = CreateTransformHeader(nonce, message.Length, sessionID);
-        byte[] associatedata = transformHeader.GetAssociatedData();
-        return Utilities.AesCcm.Encrypt(key, nonce, message, associatedata, SMB2TransformHeader.SignatureLength, out signature);
+        return GenerateCipherKey(sessionKey, dialect, preauthIntegrityHashValue, "SMBS2CCipherKey", "ServerOut");
     }
 
-    public static byte[] DecryptMessage(byte[] key, SMB2TransformHeader transformHeader, byte[] encryptedMessage)
+    /// <param name="smb311Label">The label for SMB 3.1.1, whose context is the preauth integrity hash</param>
+    /// <param name="smb30Context">The context for SMB 3.0 and 3.0.2, whose label is "SMB2AESCCM"</param>
+    private static byte[] GenerateCipherKey(byte[] sessionKey, SMB2Dialect dialect, byte[]? preauthIntegrityHashValue, string smb311Label, string smb30Context)
     {
-        byte[] associatedData = transformHeader.GetAssociatedData();
-        byte[] aesCcmNonce = ByteReader.ReadBytes(transformHeader.Nonce, 0, AesCcmNonceLength);
-        return Utilities.AesCcm.DecryptAndAuthenticate(key, aesCcmNonce, encryptedMessage, associatedData, transformHeader.Signature);
+        RequireSMB3(dialect);
+        byte[] label = GetNullTerminatedAnsiString((dialect == SMB2Dialect.SMB311) ? smb311Label : "SMB2AESCCM");
+        byte[] context = (dialect == SMB2Dialect.SMB311) ? preauthIntegrityHashValue ?? throw new ArgumentNullException(nameof(preauthIntegrityHashValue)) : GetNullTerminatedAnsiString(smb30Context);
+
+        // [MS-SMB2] 3.1.4.2 L is 128 for the AES-128 ciphers
+        using HMACSHA256 hmac = new HMACSHA256(sessionKey);
+        return SP800_1008.DeriveKey(hmac, label, context, 128);
     }
+    /// <summary>
+    /// [MS-SMB2] 3.2.5.2 / 3.3.5.4 The length of the preauth integrity hash: SHA-512, the only hash defined
+    /// </summary>
+    public const int PreauthIntegrityHashLength = 64;
 
-    public static byte[] ComputeHash(HashAlgorithm hashAlgorithm, byte[] buffer)
+    /// <summary>
+    /// [MS-SMB2] 3.2.5.2 / 3.3.5.4 SHA-512 of the hash so far followed by the message.
+    /// </summary>
+    public static byte[] ComputePreauthIntegrityHash(byte[] previousHashValue, ReadOnlySpan<byte> message)
     {
-        if (hashAlgorithm == HashAlgorithm.SHA512)
-        {
-            return SHA512.Create().ComputeHash(buffer);
-        }
-        else
-        {
-            throw new NotSupportedException($"Hash algorithm {hashAlgorithm} is not supported");
-        }
-    }
-
-    private static SMB2TransformHeader CreateTransformHeader(byte[] nonce, int originalMessageLength, ulong sessionID)
-    {
-        byte[] nonceWithPadding = new byte[SMB2TransformHeader.NonceLength];
-        Array.Copy(nonce, nonceWithPadding, nonce.Length);
-
-        SMB2TransformHeader transformHeader = new SMB2TransformHeader();
-        transformHeader.Nonce = nonceWithPadding;
-        transformHeader.OriginalMessageSize = (uint)originalMessageLength;
-        transformHeader.Flags = SMB2TransformHeaderFlags.Encrypted;
-        transformHeader.SessionId = sessionID;
-
-        return transformHeader;
-    }
-
-    private static byte[] GenerateAesCcmNonce()
-    {
-        byte[] aesCcmNonce = new byte[AesCcmNonceLength];
-        new Random().NextBytes(aesCcmNonce);
-        return aesCcmNonce;
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA512);
+        hash.AppendData(previousHashValue);
+        hash.AppendData(message);
+        return hash.GetHashAndReset();
     }
 
     private static byte[] GetNullTerminatedAnsiString(string value)

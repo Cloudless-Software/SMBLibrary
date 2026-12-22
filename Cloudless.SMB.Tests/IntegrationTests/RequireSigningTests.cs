@@ -238,7 +238,8 @@ public class RequireSigningTests
             while (true)
             {
                 await clientStream.ReadExactlyAsync(header);
-                int length = ((header[1] & 0x01) << 16) | (header[2] << 8) | header[3];
+                // Direct TCP: a 24-bit length ([MS-SMB2] 2.1)
+                int length = (header[1] << 16) | (header[2] << 8) | header[3];
                 byte[] message = new byte[length];
                 await clientStream.ReadExactlyAsync(message);
                 if (!m_tampered && m_tamper(message))

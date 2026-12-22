@@ -368,6 +368,45 @@ changed as follows:
     signs, a request changed on the way and a request with its signature removed both fail with
     STATUS_ACCESS_DENIED; plus a guest session stays unsigned) and `AesCmacTests` (7 cases: two parts give the MAC
     of the whole message).
+- SMB 3.1.1 and encryption ([MS-SMB2] 3.1.4.3, 3.3.5.4, 3.3.5.5.3, 3.3.5.2.1.1, 3.3.4.1.4).
+  - The server serves SMB 3.1.1, and SMB 3.0 to a client without it. For 3.1.1 it checks the client's negotiate
+    contexts (one preauth integrity context, SHA-512; at most one encryption and one signing context, else
+    STATUS_INVALID_PARAMETER or STATUS_SMB_NO_PREAUTH_INTEGRITY_HASH_OVERLAP), answers with its own, and keeps the
+    preauth integrity hash of the NEGOTIATE and of each session setup, from which the session's keys are made. The
+    final SESSION_SETUP response is always signed, also for a session that is to be encrypted.
+  - The server encrypts. `SMBServer.EncryptData` (new, default false) encrypts every session that is not a guest
+    session, and refuses the logon of a client that cannot encrypt; on such a session a request that is not encrypted
+    fails with STATUS_ACCESS_DENIED. Without it, the response to an encrypted request is encrypted. An encrypted
+    message that is not valid, is for an unknown session or does not decrypt disconnects the connection. A guest
+    session is neither signed nor encrypted.
+  - Ciphers: AES-128-GCM (preferred) and AES-128-CCM, through .NET's `AesGcm` and `AesCcm`, which use the operating
+    system's AES. They replace the hand-written `Utilities.AesCcm` (removed, with `AesCcmTests`). `SMB2Cipher` (new)
+    gives each message a nonce made of a random prefix and a counter, so no nonce is used twice with a key. Before,
+    the client's nonce came from `System.Random`, which is not a cryptographic random generator.
+    `SMB2Cipher.IsSupported` tells whether the platform has the cipher; a cipher it lacks is not offered or chosen.
+  - The client always offers SMB 3.1.1 (the `enableSMB311Support` constructor parameter is removed), offers
+    AES-128-GCM before AES-128-CCM, and checks the server's negotiate contexts. For SMB 3.1.1 it checks the signature
+    of the final SESSION_SETUP response with the new session's key, so a NEGOTIATE changed on the way (such as to take
+    encryption away) makes the logon fail with STATUS_ACCESS_DENIED. Each logon on a connection now starts its hash
+    from the NEGOTIATE's (before, a second logon went on from the first one's). The client's preauth salt comes from
+    `RandomNumberGenerator`. With `RequireSigning`, a guest logon now fails with STATUS_ACCESS_DENIED: a guest
+    session cannot be signed (before, signing was silently turned off).
+  - Fix: `EncryptionCapabilities` read its ciphers from offset 0, so the CipherCount field was read as the first
+    cipher.
+  - `SMB2Cryptography`: `GenerateClientToServerCipherKey` and `GenerateServerToClientCipherKey` replace
+    `GenerateClientEncryptionKey` and `GenerateClientDecryptionKey`; `TransformMessage`, `EncryptMessage` and
+    `DecryptMessage` are replaced by `SMB2Cipher`; `ComputePreauthIntegrityHash` replaces `ComputeHash`.
+  - Fix: an SMB2 CANCEL without an async ID was lost when its request had gone async before the client had the
+    interim response, and the request went on. The server now also looks for the request among its async requests by
+    MessageID, and a change notification that is still in its lane is cancelled through the lane's token.
+  - Tests: `SMB2EncryptionTests` checks the keys, encryption and decryption against Microsoft's published SMB 3.0 and
+    3.1.1 examples (AES-128-CCM and AES-128-GCM), and that a changed message does not decrypt and no nonce repeats.
+    `EncryptionTests` (6, new): 3.1.1 with AES-GCM is chosen; with `EncryptData` every message after the session setup
+    is encrypted; a guest session is not; a changed encrypted request disconnects; an unencrypted request is refused;
+    a NEGOTIATE changed on the way makes the client refuse the session. `FileTransferTests` and `ChangeNotifyTests`
+    also run encrypted (1 MB reads and writes, interim and final responses, CANCEL).
+  - Checked with Windows 11's own SMB client (build 26100) against the server on another port: SMB 3.1.1 logon,
+    folder listing, and a 5 MB file copied both ways byte for byte, signed and with `EncryptData`.
 - New tests: `AuthenticationProviderTests` (11 tests: NTLM v2 logon, LMv2 without NT response, culture, SPNEGO
   tokens with missing fields, DER lengths, login counter).
 - Code for net20 and pre-.NET Standard 2.0 targets (`#if NET20`, `#if NETSTANDARD2_0_OR_GREATER || NET5_0_OR_GREATER`)
